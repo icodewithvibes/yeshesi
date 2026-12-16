@@ -1,0 +1,66 @@
+import {random,underground,clamp,approach} from './sim.js'
+export class Storm{
+ constructor(el){
+  this.canvas=el;this.ctx=el.getContext('2d')
+  const rand=random(444)
+  this.streaks=Array.from({length:470},()=>[rand(),rand(),rand(),rand()])
+  this.alpha=0;this.time=0;this.visible=false
+ }
+ draw(dt,d,menu,view,cfg){
+  const g=this.ctx,w=innerWidth,h=innerHeight
+  if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h}
+  let active=!menu&&(cfg.wet===2||cfg.wet===4)&&!underground(d.s)
+  this.alpha=approach(this.alpha,+active,4,dt)
+  if(this.alpha<.01){
+   if(this.visible)g.clearRect(0,0,w,h)
+   this.visible=false;return
+  }
+  this.visible=true;this.time+=dt
+  let speed=menu?0:d.v/75
+  g.clearRect(0,0,w,h);g.save()
+  if(view===1&&!menu){
+   g.beginPath();g.moveTo(w*.09,h*.09);g.lineTo(w*.92,h*.09);g.lineTo(w,h*.39)
+   g.lineTo(w,h*.699);g.lineTo(w*.215,h*.708);g.closePath();g.clip()
+  }
+  g.globalAlpha=.12*this.alpha;g.fillStyle='#8ea9c2';g.fillRect(0,0,w,h)
+  g.lineWidth=1
+  const total=cfg.wet===4?470:cfg.quality===1?148:321
+  for(let k=0;k<3;k++){
+   g.beginPath();g.globalAlpha=this.alpha*(.085+k*.045)*(cfg.wet===4?1.48:1)
+   g.strokeStyle='#e6f5ff'
+   for(let i=k;i<total;i+=3){
+    const [a,b,v,f]=this.streaks[i]
+    const progress=(this.time*(.7+v*.53+speed*.66)+f)%1
+    const x=(a-.5)*(1+speed*.57*progress)+(b-.5)*.12*progress
+    const y=(progress*1.3-.14)
+    const X=(x+.5)*w,Y=h*y
+    const l=(.004+.011*v)*(cfg.wet===4?1.56:1)
+    g.moveTo(X,Y);g.lineTo(X+w*l*(-.24+x*speed*3.55),Y+h*l*(.99+speed*(y-.46)*3.11))
+   }
+   g.stroke()
+  }
+  if(cfg.wet===4){
+   let t=this.time%13.47
+   if(t>9.22&&t<9.81){
+    g.globalAlpha=.17*Math.exp(-(t-9.22)*5)*this.alpha
+    g.fillStyle='#dce9ff';g.fillRect(0,0,w,h)
+   }
+  }
+  if(view===1&&!menu){
+   const angle=-.11-1.93*(.5-.5*Math.cos(this.time*4.35))
+   const ax=w*.412,ay=h*.726
+   for(let j=0;j<110;j++){
+    const [a,b,v,f]=this.streaks[j]
+    const x=a*w,y=h*((b+this.time*.027*(v+.3))%.75)
+    if(y<h*.15&&a>.53&&a<.79)continue
+    if(Math.atan2(y-ay,x-ax)<angle&&Math.hypot(x-ax,y-ay)<h*.67)continue
+    g.globalAlpha=(.21+.26*v)*this.alpha;g.fillStyle='#c9e3ff'
+    g.beginPath();g.ellipse(x,y,.52+v*1.23,1+v*2.27,a-.5,0,Math.PI*2);g.fill()
+   }
+   g.save();g.translate(ax,ay);g.rotate(angle);g.globalAlpha=this.alpha
+   g.fillStyle='#05090e';g.fillRect(0,-2,h*.48,5);g.rotate(.13);g.fillRect(h*.22,-4,h*.424,8)
+   g.fillStyle='#56616b';g.fillRect(h*.22,-5,h*.424,1);g.restore()
+  }
+  g.restore()
+ }
+}

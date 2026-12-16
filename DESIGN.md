@@ -1,0 +1,69 @@
+# YesHesi · Pacific Loop
+
+## Production brief
+
+Build an original highway driving game that opens in a browser and still plays with the network disabled. The first screen is a working showroom. Give the player a clear view of their car, fast switching across ten distinct silhouettes, and a single Drive action. Remember each car’s paint, finish, livery, accents, badges, wheels, glass tint and spoiler. Keep the Wackhawk, Dinero, Hellcat and Vivet recognizable through proportions and detail even with all marks switched off.
+
+Make a clean pass at speed feel earned. Signal traffic intentions, test space before a lane change, track side clearance through a pass and reward a narrow gap only once the cars clear each other. Provide free driving, a repeatable 90-second daily challenge, automatic and manual shifts, two handling presets and local records. Let players control density and traffic speed. Communicate changes through body motion, the sound of engine load, reflected brake lights and a short HUD response.
+
+Keep the road readable against a layered city, bridge, two tunnels and a wooded ridge. Use independent building sections, light patterns and depth changes. Give roadside objects the same scrutiny as the skyline. Make dry pavement, a wet road after rain, active rain, coastal fog and a storm visibly different at the same location. Add effects in order of value to the driver and reduce reflection resolution, view distance and post-processing first on slower machines.
+
+Check camera clearance, transparent cabins, panel seams, lamp fit, all wheel and wing variants, roadside geometry, traffic transitions and offline startup. Measure frame times. Test game logic separately from rendering. A physical ChromeOS run remains the final hardware check.
+
+## What informed the design
+
+I reviewed sampled frames and audio at selected moments. The footage is reference material. None of the clips or their soundtracks are bundled.
+
+### Driving and traffic
+
+[No Hesi](https://nohesi.gg/) and its [launcher](https://nohesi.gg/garage/no-hesi-launcher-mm7ke7q) describe traffic settings, cars, maps, rankings and online rooms. Traffic V2, Traffic 2.0 and 110 V2 appear under different names in the footage. I kept the references separate.
+
+| Reference | Observation and design choice |
+| --- | --- |
+| [Traffic V2 Legacy at 0:58](https://www.youtube.com/watch?v=3Rm45lSp0ac&t=58s) | The relative speed of near cars sells the pass. The tunnel at 1:26 changes how the road reads. YesHesi changes light and sound at tunnel entries. |
+| [Traffic 2.0 at 0:29](https://www.youtube.com/watch?v=_o5Fq9DpSCE&t=29s) | A high-beam request gives the player a way to interact with traffic. The AI checks the target lane twice and signals before moving. |
+| [110 V2 at 3:07](https://www.youtube.com/watch?v=XiNOP0YMiKQ&t=187s) | Shoulders and greenery give useful speed cues. The loop has close reflectors, segmented walls, drains, rails, trees and a second road level. |
+| [Driving audio at 1:22](https://www.youtube.com/watch?v=qmaKUeGrQFE&t=82s) | Engine pitch drops during shifts. The game synthesizes combustion pulses, wind, tire noise, nearby passes and tunnel echoes with Web Audio. |
+| [Paint at 0:40](https://www.youtube.com/watch?v=XhtKB4kdOYQ&t=40s) and [selection at 0:48](https://www.youtube.com/watch?v=SdKoqtlowtQ&t=48s) | Keep the selected car visible while tuning. Show actual road and weather previews. |
+| [Scoring at 3:34](https://www.youtube.com/watch?v=C7fFfJSS2QU&t=214s), [quick controls at 0:31](https://www.youtube.com/watch?v=Ln2zfS9ewe0&t=31s) and [traffic prediction at 1:40](https://www.youtube.com/watch?v=D6i27Z6zQvM&t=100s) | Short feedback for a clean pass, live lane radar and a chain timer preserve the view ahead. |
+
+In [a discussion about physics](https://www.reddit.com/r/assettocorsa/comments/1qcycvm/no_hesi_needs_actual_realistic_physics/) players praised traffic and activity but criticized the way some cars sound and handle. In [a second discussion](https://www.reddit.com/r/assettocorsa/comments/1mw66e3/why_alot_of_people_despise_nohesi/) players disagreed about the grip and accessibility. These are individual reactions. I kept the responsive Sport setting and offered Street with lower lateral grip, eased steering, braking load and weather-dependent traction. The new game is single-player. Online rooms are available only through the preserved original game in the source checkout.
+
+### Why some viral cars look better
+
+The references were identified from a [collection of game clips](https://agentplugins.pro/ai-games/gpt-6-3-astra/). No specific post was supplied. I watched several candidates including [Bayside Cut](https://x.com/_MaxBlade/status/2131582084250567106) and the [Shibuya driving experiment](https://agentplugins.pro/ai-games/gpt-6-3-astra/shibuya-open-world-driving-game/).
+
+[LINEA GT](https://x.com/skirano/status/2131468244158726622) shows the showroom near 0:07, wet running near 0:22 and a bridge near 0:30. The strongest cue is how a highlight moves along a shoulder and wheel arch. [SHUTO / EDENFALL](https://x.com/TokenGremlin/status/2132062028676112460) shows city reflections at 0:16 and a side-view color change around 0:39. The [reported workflow](https://amusehall.com/games/shuto-edenfall/) describes Blender projects generated with Python and synthesized sound. I could not independently verify the complete development history of these posts.
+
+YesHesi builds curved body panels, window openings, pillars, interior parts, lamp housings, door hardware and trim in Blender. The game adds rotating wheels and spoilers and captures the surroundings in a cube map. A separate mirrored pass makes the road reflect changing traffic. The distant skyline and foliage use texture layers. Repeated materials and a finite loop are deliberate performance constraints.
+
+### Four reference builds
+
+- **Wackhawk** draws on the [Trackhawk walkaround](https://www.youtube.com/watch?v=8ZQLxENkC3k) at 0:05, 0:16 and 0:35, [vehicle specifications](https://www.caranddriver.com/jeep/grand-cherokee-trackhawk/specs) and the [head and lettering grille badge](https://www.blackopsautoworks.com/products/srt-hawk-head-grille-badge). The game uses a wolf, a WRT grille mark and a roof-mounted spoiler.
+- **Dinero** uses the [Camaro ZL1 1LE walkaround](https://www.youtube.com/watch?v=412Ev9NGXyc) at 0:10, 0:20 and 1:00 for its hood, cooling openings and wing. The [fender lettering](https://gscreations.com/6th-gen-chevrolet-camaro-chrome-or-black-oem-fender-badge-w-logo-set-of-2/) informed the narrow tricolor insert. The car has a bull emblem.
+- **Vivet** takes cues from the [Stingray walkaround](https://www.youtube.com/watch?v=NuUXGabtbJA) at 0:18, 0:27, 0:36 and 0:54. The [crossed flag emblem](https://accessories.chevrolet.com/product/front-crossed-flags-emblem-in-carbon-flash-metallic-86563245) informed the red and checkered inserts in the original split chevron.
+
+- **Hellcat** takes its wide arches, front openings and continuous rear light from the [Charger widebody walkaround](https://www.youtube.com/watch?v=KqvQnZAtbFU) at 0:22, 0:33, 0:55 and 1:18. A black cat and lettering follow the rear quarter. Only this car and the Wackhawk get large side vinyl. The other cars use small emblems.
+
+The [Traffic 2.0 update](https://nohesi.gg/garage/huge-traffic-2-0-update-1-v3vx3gh) and [Series 7 modes](https://nohesi.gg/garage/traffic-2-fixed-series-7-game-modes-dvmm2cp) informed the yield request, aborting an unsafe merge, scoring and timed runs. In [Big Bodies at 3:15](https://www.youtube.com/watch?v=WDq9jOU3h4o&t=195s), the driver reverses steering between a red car and a white one. The game checks for consecutive close passes on opposite sides and cancels the bonus on impact. [Daylight footage at 3:05](https://www.youtube.com/watch?v=WNrSADrWq4Y&t=185s) informed the chase view, contact shadows and brake lights.
+
+### Assets and credits
+
+All car meshes and game logic were built for this project. Image Gen supplied the new sky, façade and tree atlases and nine chrome emblem designs and the two vinyl motifs. The game uses original fictional marks. No prior game textures are loaded by YesHesi. The project includes the MIT license for Three.js and the OFL notices for Geist and Instrument Serif. The garage uses selected design tokens, motion and chrome controls from the owner's interface kit. No private channel footage or channel artwork is included.
+
+New [Poly Haven CC0](https://polyhaven.com/license) material sources include [asphalt](https://polyhaven.com/a/asphalt_02), [concrete wall](https://polyhaven.com/a/concrete_wall_004), [leather](https://polyhaven.com/a/fabric_leather_01), [tile](https://polyhaven.com/a/square_tiled_wall), [chipped concrete](https://polyhaven.com/a/chipped_concrete) and [concrete panels](https://polyhaven.com/a/concrete_panels).
+
+
+## Checks on the packaged game
+
+Chrome ran the standalone HTML with its network disabled. The browser exercise loaded every vehicle, accelerated, changed views, started all six districts and five weather conditions, checked a saved build after reload and retried a daily run. The simulation tests cover 20 full 90-second scenarios at a 100 Hz step. The model tests validate the dimensions and triangle indices of all ten detailed shells and ten traffic versions. The browser test also cycled through all 60 car and rim combinations.
+
+Short frame timing samples used the Wackhawk with rush hour traffic in a storm. The viewport was 1366 × 768. The test used headless Chrome and a Radeon RX 6600 XT. The numbers describe browser animation callbacks under those conditions.
+
+| Preset | Camera | Render width | CPU slowdown | Average FPS | 95th percentile frame interval |
+| --- | --- | --- | --- | --- | --- |
+| Adaptive | Chase | 1366 | 1× | 240 | 4.3 ms |
+| Chromebook | Chase | 854 | 4× | 224 | 8.3 ms |
+| Chromebook | Cockpit | 854 | 4× | 70 | 20.8 ms |
+
+The CPU slowdown leaves the desktop graphics card in place. Actual Chromebook graphics, battery use, sustained performance, and physical controller behavior remain unverified. The gameplay recording is a separate session with scripted controls and native game audio.

@@ -1,0 +1,491 @@
+"""YesHesi vehicle workshop. Run with Blender --background --factory-startup --python tools/coachwork.py"""
+import bpy, math, struct
+from pathlib import Path
+from math import sin,cos,pi,sqrt,exp
+from mathutils import Vector
+base=Path(__file__).resolve().parent.parent
+bpy.ops.wm.read_factory_settings(use_empty=True)
+kinds={10:('Enamel',0x699dce),11:('Privacy glass',0x162535),12:('LED',0xffffff),13:('Composite',0x202227),16:('Rear lens',0xff2010),25:('Brightwork',0xa5b0bc),26:('Brake',0xff3312)}
+slots={}
+for k,(name,v) in kinds.items():
+ m=bpy.data.materials.new(name)
+ m.diffuse_color=tuple(((v>>i&255)/255)**2.2 for i in [16,8,0])+(1,)
+ m.metallic=.6 if k in [10,25] else .1;m.roughness=.19 if k in [10,11,25] else .58
+ slots[k]=m
+body=(10,0xffffff);black=(13,0x13171c);glass=(11,0x101b29);carbon=(13,0x2b3037);steel=(25,0x8b959f);lamp=(12,0xe3f7ff);red=(16,0xff271b);darkred=(16,0x98121a)
+def grid(rows,mat,closed=False):
+ # Sample patches along the two original parameter axes. Preserve shared endpoints.
+ if lite and not closed:
+  stride=3 if len(rows)>=18 else 2 if len(rows)>9 else 1
+  if stride>1:rows=rows[:-1:stride]+rows[-1:]
+  if len(rows[0])>6:rows=[r[:-1:2]+[r[-1]] for r in rows]
+ start=len(pts);w=len(rows[0])
+ for row in rows:pts.extend(row)
+ for j in range(len(rows)-1):
+  for i in range(w if closed else w-1):
+   a=start+w*j+i;b=start+w*j+(i+1)%w
+   faces.append((a,b,b+w,a+w));styles.append(mat)
+def tube(line,r,mat,N=6):
+ if lite:
+  if r<.018 and mat[0] not in (12,16):return
+  N=4
+  if len(line)>9:line=line[:-1:3]+line[-1:]
+ rows=[]
+ for i,p in enumerate(line):
+  t=(Vector(line[min(i+1,len(line)-1)])-Vector(line[max(i-1,0)])).normalized()
+  e=t.cross(Vector((0,1,0) if abs(t.y)<.93 else (1,0,0))).normalized()*r;f=t.cross(e)
+  rows.append([Vector(p)+e*cos(2*pi*j/N)+f*sin(2*pi*j/N) for j in range(N)])
+ grid(rows,mat,True)
+def sp(a,q):return math.copysign(abs(a)**q,a)
+def solid(x,y,z,w,h,d,mat,q=.27,N=16,tilt=0):
+ # Latitude sets height and ring radius. Longitude runs around each ring.
+ rows=[]
+ if lite:
+  if max(w,h,d)<.18 and mat[0] not in (12,16):return
+  if min(w,h,d)<.026 and mat[0] not in (12,16):return
+  N=6
+ rings=4 if lite else 8
+ for i in range(rings+1):
+  a=-pi/2+pi*i/rings;v=0 if i in (0,rings) else sp(cos(a),q)
+  row=[]
+  for j in range(N):
+   u=pi*2*j/N
+   dx=w*.5*sp(cos(u),q)*v
+   row.append((x+dx,y+h*.5*sp(sin(a),q)+tilt*dx,z+d*.5*sp(sin(u),q)*v))
+  rows.append(row)
+ assert max(p[1] for p in rows[-1])-min(p[1] for p in rows[0])>h*.99
+ grid(rows,mat,True)
+def interp(q,anchors):
+ for i in range(len(anchors)-1):
+  a,b=anchors[i:i+2]
+  if q<=b[0]:
+   t=max(0,(q-a[0])/(b[0]-a[0]))
+   return a[1]+(b[1]-a[1])*t*t*(3-2*t)
+ return anchors[-1][1]
+for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo S','Falcon 69','Wackhawk','Dinero','Vivet','Hellcat']*2):
+ M=index%10;lite=index>=10
+ pts=[];faces=[];styles=[]
+ L=[2.29,2.255,2.128,2.45,2.018,2.435,2.404,2.416,2.316,2.55][M];H=[1.345,1.16,1.44,1.78,1.24,1.31,1.726,1.334,1.235,1.479][M];W=[.963,1.005,.918,1.01,.933,.992,.972,.957,.967,1.014][M];axle=[1.37,1.365,1.264,1.483,1.198,1.444,1.458,1.407,1.359,1.526][M]
+ zs=[[-1.084,-.268,.455,1.637],[-1.36,-.384,.289,1.413],[-1.027,-.324,.644,1.624],[-1.16,-.43,1.78,2.317],[-.944,-.296,.427,.817],[-.823,-.153,.761,1.631],[-1.24,-.47,1.57,2.245],[-.963,-.277,.676,1.626],[-1.368,-.241,.296,1.47],[-1.21,-.373,.751,1.893]][M]
+ def shape(z):
+  t=z/L
+  arch=exp(-((abs(z)-axle)/.55)**2)
+  muscle=[.067,.109,.055,.041,.089,.059,.046,.074,.115,.068][M]
+  width=W*(1-muscle+muscle*arch+.013*t-(.062 if M in (3,5,6,7,9) else .073)*abs(t)**7)
+  width+=.023*exp(-((z-axle)/.66)**2)
+  deck=interp(t,[(-1,[.63,.50,.675,.918,.552,.718,.994,.731,.525,.754][M]),(-.68,[.776,.684,.845,1.05,.78,.806,1.072,.866,.696,.88][M]),(-.42,[.853,.73,.918,1.11,.836,.813,1.105,.961,.795,.948][M]),(.13,[.89,.79,.94,1.12,.822,.862,1.102,.981,.822,.961][M]),(.67,[.968,.867,1.01,1.162,.882,.924,1.144,1.012,.911,1.009][M]),(.935,[.978,.887,1,1.13,.874,.935,1.148,.969,.898,.982][M]),(1,[.915,.818,.921,1.09,.798,.89,1.103,.931,.819,.941][M])])
+  return width,deck,arch
+ # Continuous compound-curvature shoulder. The sill splits around each axle.
+ for s in [-1,1]:
+  band=[];lip=[]
+  for j in range(129):
+   z=L*(j/64-1);w,h,a=shape(z)
+   g=abs(abs(z)-axle)
+   low=.146 if g>.382 else .348+sqrt(max(0,.382**2-g*g))
+   belt=max(low+.022,h-.128+.076*a)
+   band.append([(s*x,y,z) for x,y in [
+   (.911*w,low),(.956*w,low+.012),(.972*w,low+.03),
+   (w*(.98+.015*a),low+.26*(belt-low)),(w*(.986+.013*a),low+.67*(belt-low)),
+   (w,belt-.019),(w,belt),(w*.996,belt+.026),
+   (w*.981,max(h-.061,belt+.039)),(w*.949,max(h-.016+.054*a,belt+.052)),
+   (w*.861,h+.063*a),(w*.744,h+.052*a),(w*.628,h+.015*a),
+   (w*.534,h+.009),(w*.3,h+.023),(0,h+.026)]])
+  grid([row[:11] for row in band],body)
+  left=round(64*(1+(zs[0]+.124)/L));right=round(64*(1+(zs[3]-.122)/L))
+  grid([row[10:] for row in band[:left+1]],body)
+  grid([row[10:] for row in band[right:]],body)
+  grid([[(s*shape(row[0][2])[0]*.84,.31,row[0][2]),row[10]] for row in band[left:right+1]],black)
+  for z0 in [-axle,axle]:
+   arc=[]
+   for j in range(37):
+    a=-.08+(pi+.16)*j/36
+    z=z0+.381*cos(a);w=shape(z)[0]
+    arc.append([(s*(w+dx),.348+r*sin(a),z0+r*cos(a)) for dx,r in [(-.145,.365),(-.009,.365),(.002,.377),(.004,.388),(-.002,.398)]])
+   grid(arc,black)
+   tube([row[-1] for row in arc],.009,body)
+  solid(s*W*.947,.147,0,.125,.114,axle*2-.71,carbon)
+  solid(s*W*.979,.139,0,.092,.035,axle*2-.715,body)
+  # Contoured rocker beneath the doors. The upper line fades into each wheel opening.
+  scallop=[]
+  for j in range(29):
+   z=(axle-.402)*(2*j/28-1);w,h,a=shape(z)
+   u=sin(pi*j/28);rise=(1-u)**2
+   y=.189+(.096 if M in (1,8,9) else .056)*rise
+   scallop.append([(s*(w*dx),y+dy,z) for dx,dy in [(.933,-.052),(1.01,-.017),(1.018,0),(1,.019),(.975,.053),(.958,.112)]])
+  grid(scallop,body)
+  tube([row[2] for row in scallop],.009,carbon)
+  # Door cuts, pull handles, side intakes and mirrors.
+  for z0 in [[-.89,.733],[-1.005,.448],[-.859,.128,.832],[-.932,.136,1.045],[-.791,.655],[-.722,.841],[-1.022,.106,1.025],[-.829,.797],[-1.024,.407],[-1.023,.092,1.057]][M]:
+   line=[]
+   for i in range(12):
+    z=z0+(.055 if z0<0 else -.105)*(1-i/11)**3;w,h,a=shape(z)
+    y=.22+(h-.26)*i/11
+    line.append((s*(w*(1.001+.004*sin(i*.235))),y,z))
+   tube(line,.0042,black,5)
+  for z in [[.515],[.238],[-.071,.617],[-.065,.825],[.466],[.654],[-.09,.789],[.608],[.012],[-.099,.817]][M]:
+   w,h,a=shape(z);y=h-.156+.072*a
+   solid(s*(w-.004),y,z,.046,.066,.217,black,.59)
+   solid(s*(w+.024),y+.006,z,.032,.033,.182,steel if M!=1 else body,.42)
+   solid(s*(w+.039),y+.014,z,.006,.006,.137,(12,0x9db4c8))
+   solid(s*(w+.046),y+.006,z+.058,.01,.017,.012,black)
+  if s>0 and M!=9:
+   ring=[]
+   for j in range(31):
+    ang=2*pi*j/30;z=axle+.19+.092*cos(ang);w,h,a=shape(z)
+    ring.append((w+.001,h-.096+.069*sin(ang),z))
+   tube(ring,.004,black,4)
+  tube([(s*shape(z)[0],shape(z)[1]-.092,z) for z in [-.82,-.54,0,.39,.71]],.004,steel)
+  if M==1:
+   grid([[(s*.988,.305,.64),(s*.999,.669,.86)],[(s*.958,.202,.91),(s*1.003,.732,1.12)]],black)
+   tube([(s*.977,.259,.632),(s*1.005,.576,.892),(s*.995,.682,1.09)],.017,body)
+  if M==6:
+   tube([(s*.929,.546,-1.018),(s*.943,.542,.277),(s*.956,.53,1.032)],.033,body)
+   tube([(s*.954,.579,-1.018),(s*.952,.571,.213),(s*.963,.561,1.02)],.008,steel)
+   solid(s*.942,.286,.021,.041,.08,1.946,black)
+   solid(s*.754,.476,L+.034,.135,.034,.054,darkred)
+   for j in range(6):
+    z=-1.68+j*.061;w,h,a=shape(z)
+    solid(s*.382,h+.027,z,.275,.024,.047,black)
+  if M==7:
+   solid(s*.93,.145,0,.118,.079,2.113,black)
+   for j in range(3):solid(s*.975,.31+j*.079,-1.046,.025,.037,.18,carbon)
+  if M==8:
+   grid([[(s*.928,.764,.149),(s*.934,.833,.136)],[(s*.981,.548,.722),(s*.974,.813,.829)],[(s*.958,.355,.579),(s*.976,.582,.987)]],black)
+   tube([(s*.923,.818,.092),(s*.946,.764,.442),(s*.977,.649,.816),(s*.981,.566,.962),(s*.965,.388,.677)],.028,carbon)
+   tube([(s*.907,.255,-.935),(s*.94,.266,.059),(s*.958,.379,.668)],.023,body)
+   for j in range(6):solid(s*.499,.947,1.48+j*.074,.266,.025,.052,carbon)
+  if M==9:
+   # Projecting body-color arch extensions follow each tire, with inset dark liners.
+   for cz in (-axle,axle):
+    flare=[]
+    for t in range(37):
+     a=-.11+t*(pi+.22)/36
+     z=cz+.416*cos(a);w=shape(z)[0]
+     flare.append([(s*(w+x),.35+r*sin(a),cz+r*cos(a)) for x,r in [(-.021,.38),(.026,.382),(.033,.396),(.018,.432),(-.011,.451)]])
+    grid(flare,body)
+    tube([v[0] for v in flare],.015,black)
+   solid(s*.981,.18,0,.079,.115,2.27,carbon,.55)
+   tube([(s*(shape(z)[0]+.002),.659+.051*cos(z*2),z) for z in [-1,-.86,-.69,-.54,-.21,.1,.36,.57,.75,.99]],.012,body)
+   solid(s*.961,.606,-1.988,.028,.126,.032,(12,0xf68638))
+  mz=zs[0]+.301;mh=shape(mz)[1]+.082
+  tube([(s*.792,mh-.089,mz),(s*.938,mh-.019,mz+.04),(s*1.018,mh,mz+.041)],.023,black)
+  solid(s*1.029,mh+.035,mz,.235,.114,.178,body,.67)
+  solid(s*1.029,mh+.027,mz+.067,.208,.089,.064,black,.6)
+  solid(s*1.029,mh+.029,mz+.086,.179,.074,.039,steel,.68)
+  tube([(s*1.129,mh+.02,mz+.035),(s*1.143,mh+.03,mz-.03),(s*1.105,mh+.035,mz-.073)],.006,lamp)
+ solid(0,.162,0,W*1.68,.073,L*1.95,black)
+ # Glazed canopy and separate A, B and C pillars.
+
+ def cabin(z):
+  front=(z-zs[0])/(zs[1]-zs[0]);back=(zs[3]-z)/(zs[3]-zs[2])
+  t=max(0,min(1,front,back));w,h,a=shape(z)
+  center=(zs[1]+zs[2])*.5
+  crown=max(0,1-((z-center)/(zs[2]-zs[1]+.29))**2)
+  apex=H-.084+(.033 if M in (3,6) else .058)*crown
+  roof=h+.002+(apex-h)*(1-(1-t)**(1.42 if M in (3,5,6) else 1.62))
+  return .886*w,.889*w-t*[.157,.186,.128,.091,.11,.117,.106,.179,.183,.152][M],h,roof
+ for s in [-1,1]:
+  for k in range(3):
+   patch=[];edge=[]
+   for j in range(23):
+    z=zs[k]+(zs[k+1]-zs[k])*j/22
+    w,w2,h,y=cabin(z)
+    patch.append([(s*w2*f,y+.058*(1-f*f),z+.069*(1-f*f)*(k-1)*sin(pi*j/22)) for f in [0,.2,.39,.56,.71,.83,.91,.97,1]])
+    edge.append((s*w2,y,z))
+   if M!=4 or k==0:
+    grid(patch,body if k==1 else glass)
+    tube(edge,.036,body,9)
+    if k!=1:tube(patch[0 if k==0 else -1],.022,black)
+   if k==2 and M not in [3,4,6]:
+    for row in patch[3:19:3]:tube(row,.0024,carbon,4)
+   if k==2 and M==5:
+    for row in patch[3:19:3]:tube([(x,y+.022,z) for x,y,z in row],.023,black,5)
+   if k==1 and M in [3,6]:
+    tube([(x,y+.047,z) for x,y,z in edge],.024,steel)
+    for p in [edge[2],edge[-3]]:tube([p,(p[0],p[1]+.07,p[2])],.024,black)
+   if k==1 and M==4:
+    tube(patch[0],.028,black)
+    tube([(s*.183,.809,.41),(s*.245,1.091,.41),(s*.34,1.17,.41),(s*.51,1.147,.41),(s*.577,.819,.41)],.038,steel)
+  window=[];border=[]
+  for j in range(65):
+   z=zs[0]+(zs[-1]-zs[0])*j/64
+   w,w2,h,y=cabin(z)
+   window.append([(s*(w*(1-u)+w2*u+.037*sin(pi*u)),h+(y-h)*u,z) for u in [0,.18,.52,.84,1]])
+  if M!=4:grid(window[:56],glass)
+  tube([a[0] for a in window],.022,black);tube([(x+s*.019,y+.009,z) for x,y,z in [a[0] for a in window]],.005,steel)
+  if M!=4:tube([a[-1] for a in window],.022,body)
+  post=round(64*([.73,.448,.128,.136,.655,.841,.106,.797,.407,.092][M]-zs[0])/(zs[-1]-zs[0]))
+  for j in ([] if M==4 else [2,post,55]):
+   tube(window[j],.025 if j<50 else .031,black if j==post else body)
+  if M!=4:grid(window[55:],body)
+  if M in [2,3,6,9]:tube(window[round(64*([0,0,.832,1.045,0,0,1.025,0,0,1.057][M]-zs[0])/(zs[-1]-zs[0]))],.037,black)
+  for z in [-.38,.54]:
+   if zs[1]<z<zs[2]:
+    a,b,h,y=cabin(z);tube([(s*b*f,y+.047*(1-f*f),z) for f in [0,.25,.5,.75,1]],.005,black)
+ # Cabin hardware lives inside a cut opening below the beltline.
+ dy=shape(-.55)[1]-.046
+ solid(0,.269,0,1.65,.112,1.945,black)
+ solid(0,dy-.063,-.704,1.58,.172,.481,carbon,.44)
+ solid(0,dy-.012,-.513,1.52,.027,.023,steel)
+ solid(0,.514,0,.253,.373,.982,black)
+ solid(0,.654,-.056,.183,.052,.244,steel)
+ solid(0,.707,-.056,.067,.112,.071,black)
+ solid(0,dy+.047,-.539,.292,.181,.043,black)
+ solid(0,dy+.047,-.514,.263,.149,.007,(12,0x28445e))
+ for j in range(3):solid(-.034,dy+.083-j*.033,-.507,.15-j*.022,.008,.008,(12,0xa6d2e7),.21,6)
+ for j in [-1,1]:
+  sy=H-.219
+  x=j*.388
+  solid(x,dy-.268,.124,.553,.184,.564,black,.61)
+  solid(x,sy-.164,.344,.493,.616,.179,(13,0xc1c3be if M==6 else 0x482b23 if M==8 else 0x48505b),.51)
+  solid(x,sy+.042,.381,.271,.235,.153,(13,0x39414b),.53)
+  solid(x,sy+.04,.456,.112,.033,.022,(26,0xd02f29))
+  for side in [-1,1]:
+   solid(x+side*.205,sy-.176,.273,.103,.437,.191,carbon,.65)
+   tube([(x+side*.143,sy-.29,.235),(x+side*.143,sy-.035,.235),(x+side*.103,sy+.01,.235)],.007,(26,0xd42616))
+   solid(x+side*.061,sy-.023,.444,.069,.043,.025,black,.58)
+  solid(j*.763,dy-.206,0,.068,.336,1.44,carbon)
+  solid(j*.729,dy-.106,-.146,.021,.021,.195,steel)
+ if M not in [1,4,8]:
+  solid(0,.642,.967,1.479,.425,.251,carbon)
+  for side in [-1,1]:solid(side*.417,shape(.913)[1]-.027,1.014,.269,.195,.159,carbon,.56)
+ if M==4:solid(0,.712,.596,1.56,.263,.319,body)
+ solid(-.393,dy+.013,-.528,.464,.149,.273,black,.62)
+ tube([(-.393+.171*cos(i*pi/20),dy+.167*sin(i*pi/20),-.312-.023*sin(i*pi/20)) for i in range(41)],.019,black,8)
+ for j in [-1,1]:tube([(-.393,dy,-.341),(-.393+j*.153,dy+.022,-.311)],.023,steel)
+ solid(-.393,dy,-.317,.147,.103,.109,black,.63)
+ if M!=4:
+  tube([(0,H-.025,zs[1]),(0,H-.139,zs[1]+.061)],.014,black)
+  solid(0,H-.142,zs[1]+.066,.231,.076,.044,black)
+  solid(0,H-.142,zs[1]+.091,.211,.066,.012,steel)
+ if M==7:
+  solid(0,.911,-1.546,.651,.109,.827,carbon,.54)
+  for j in range(6):solid(0,.953,-1.767+j*.063,.429,.033,.048,black)
+ if M==8:
+  solid(0,.813,.932,1.327,.19,.802,black)
+  for i in [-1,1]:
+   solid(i*.215,.93,1.017,.273,.131,.646,(13,0x80342e))
+   for j in range(5):solid(i*.217,1.003,.79+j*.084,.256,.027,.037,steel)
+  solid(0,.723,-.074,.235,.24,.662,carbon)
+ if M==5:
+  solid(0,.886,-1.563,.63,.156,.945,body,.45)
+  solid(0,.917,-2.017,.561,.054,.087,black)
+ # Wraparound bumpers, lower trim and diffuser.
+ for side in [-1,1]:
+  w,top,a=shape(L*side)
+  band=[]
+  for j in range(65):
+   f=j/32-1;z=side*(L+.026*(1-f*f))
+   band.append([(f*w*mul,y,z+side*off) for mul,y,off in [(.9,.136,-.057),(.982,.164,-.021),(1,.265,.005),(1.008,.42,.016),(1.004,.52,.015),(1,top-.095,.005),(.97,top-.026,0),(.92,top+.003,-.011),(.81,top+.016,-.095)]])
+  grid(band,body)
+  solid(0,.134,side*(L-.039),w*2.045,.092,.31,black)
+  solid(0,.152,side*(L+.028),w*2.017,.021,.22,steel)
+  for s in [-1,1]:
+   solid(s*w*.823,.294,side*(L+.028),.247,.181,.099,black,.48)
+   for j in range(3):solid(s*w*.816,.237+j*.053,side*(L+.084),.205,.019,.028,carbon)
+ # Front lamps, vents and bonnet lines.
+ solid(0,.319,-L-.066,1.095,.301,.106,black,.44)
+ for j in range(7):solid(0,.206+.034*j,-L-.126,.978-.016*j,.012,.022,carbon)
+ for s in [-1,1]:
+  y=[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621][M]
+  if M not in [6,7,8,9]:solid(.527*s,y,-L-.012,.534,.177,.109,black,.33,20,s*.035)
+  if M==6:
+   solid(s*.667,y,-L-.022,.372,.157,.125,black,.36)
+   tube([(s*x,y+z,-L-.09) for x,z in [(.502,-.034),(.731,-.034),(.803,.019),(.8,.046),(.562,.044)]],.01,lamp)
+   solid(s*.696,y,-L-.081,.077,.052,.024,lamp,.66)
+   solid(s*.166,.581,-L-.05,.272,.042,.044,black)
+  if M==7:
+   solid(s*.581,y,-L-.013,.493,.119,.108,black,.31,20,.055*s)
+   tube([(s*x,y+z,-L-.077) for x,z in [(.381,-.017),(.677,-.016),(.768,.035)]],.011,lamp)
+   solid(s*.647,y+.014,-L-.071,.077,.049,.023,lamp,.6)
+   solid(s*.752,.307,-L-.066,.247,.32,.139,black,.44)
+   for j in range(4):solid(s*.753,.218+.052*j,-L-.145,.201,.015,.022,carbon)
+  if M==8:
+   row=[]
+   for j in range(12):
+    f=j/11;z=-L+.872*f;w,h,a=shape(z)
+    row.append([(s*(w*(.503+.26*f)),h+.053*a+.042,z),(s*(w*(.86+.07*f)),h+.047*a+.027,z)])
+   grid(row,black);tube([v[0] for v in row],.012,lamp)
+   tube([row[1][0],row[3][1],row[9][1]],.013,lamp)
+   solid(s*.697,.332,-L-.02,.31,.275,.133,black,.52)
+   for j in range(4):solid(s*.678,.233+j*.049,-L-.089,.265,.022,.029,carbon)
+  if M==9:
+   solid(s*.643,y,-L-.032,.482,.174,.121,black,.41,20,s*.088)
+   tube([(s*x,y+dy,-L-.097) for x,dy in [(.436,.035),(.664,.047),(.842,.083),(.839,-.002),(.78,-.033),(.516,-.046)]],.012,lamp,8)
+   solid(s*.708,y+.012,-L-.099,.096,.085,.041,steel,.9)
+   solid(s*.708,y+.012,-L-.123,.061,.055,.018,lamp,.88)
+   solid(s*.746,.317,-L-.053,.289,.299,.16,black,.38)
+   for j in range(5):solid(s*.744,.228+.044*j,-L-.137,.218,.012,.025,carbon)
+   tube([(s*.49,.499,-L-.089),(s*.591,.437,-L-.143),(s*.566,.217,-L-.17)],.029,body)
+   for j in range(6):
+    z=-1.824+j*.062
+    solid(s*.49,shape(z)[1]+.026,z,.224,.026,.051,black,.35)
+  if M in [4,5]:
+   for x in [.415,.638]:
+    for r,mat in [(.077,steel),(.061,lamp)]:
+     tube([(s*x+r*cos(i*pi/10),y+r*sin(i*pi/10),-L-.073) for i in range(21)],.009,mat,7)
+    solid(s*x,y,-L-.069,.077,.077,.034,lamp,.86)
+  elif M not in [6,7,8,9]:
+   for i in [-1,1]:
+    tube([(s*(.311+j*.041),y+i*.026+.001*j+.017*(j/10)**4,-L-.074+.006*(j/10)**2) for j in range(11)],.009,lamp)
+   for x in [.449,.602]:
+    solid(s*x,y,-L-.069,.051,.036,.021,lamp,.86)
+  line=[]
+  for i in range(18):
+   z=-L+.127+i*.062;w,h,a=shape(z)
+   line.append((s*w*(.52+i*.013),h+.015+.034*a,z))
+  tube(line,.006,black,4)
+  if M==1:
+   for j in range(6):solid(.726*s,.754+j*.004,-1.459+j*.061,.184,.022,.045,black)
+ if M==6:
+  for j in range(-3,4):
+   solid(j*.128,.825,-L-.049,.12,.206,.07,steel,.44)
+   solid(j*.128,.825,-L-.066,.096,.182,.061,black,.35)
+   for p in [-1,0,1]:solid(j*.128+p*.025,.825,-L-.1,.005,.146,.01,carbon)
+  solid(0,.376,-L-.037,1.215,.27,.158,black,.44)
+  solid(0,.526,-L-.039,1.244,.066,.123,body)
+  solid(0,.598,-L-.047,1.29,.074,.086,black)
+  for s in (-1,1):
+   solid(s*.735,.373,-L-.071,.296,.306,.17,black,.53)
+   for j in range(4):solid(s*.733,.279+.061*j,-L-.155,.211,.015,.018,carbon)
+   tube([(s*.546,.539,-L-.102),(s*.627,.499,-L-.12),(s*.67,.216,-L-.158)],.029,body)
+   tube([(s*.485,.699,-L-.083),(s*.699,.692,-L-.067),(s*.83,.697,-L-.04),(s*.849,.777,-L-.042)],.018,body)
+   solid(s*.641,.831,-L-.086,.095,.09,.043,steel,.91)
+   solid(s*.641,.831,-L-.111,.056,.056,.014,lamp,.88)
+  solid(0,.178,-L-.09,1.691,.072,.123,carbon,.36)
+  tube([(-.736,.317,L+.067),(-.65,.388,L+.067),(.65,.388,L+.067),(.736,.317,L+.067)],.022,carbon)
+  tube([(-.43,1.257,2.181),(.23,1.231,2.205),(.305,1.217,2.222)],.014,black)
+  solid(0,1.145,2.37,.277,.044,.045,steel)
+ if M==7:
+  solid(0,.343,-L-.061,1.102,.422,.156,black,.31)
+  for j in range(8):solid(0,.174+j*.047,-L-.145,.982,.009,.017,carbon)
+  solid(0,.617,-L-.039,.813,.106,.081,black,.29)
+  solid(0,.133,-L-.092,1.789,.042,.263,carbon)
+ if M==8:
+  solid(0,.284,-L-.069,.945,.256,.117,black,.39)
+  for j in range(-5,6):solid(j*.077,.29,-L-.131,.011,.124,.018,carbon)
+ if M==9:
+  solid(0,.625,-L-.057,.965,.182,.123,black,.34)
+  solid(0,.323,-L-.094,1.149,.313,.094,black,.39)
+  for j in range(-9,10):
+   solid(j*.046,.622,-L-.121,.01,.144,.012,carbon)
+   solid(j*.052,.336,-L-.146,.013,.258,.012,carbon)
+  for j in range(6):solid(0,.213+.042*j,-L-.145,1.04,.01,.017,carbon)
+  solid(0,.141,-L-.101,1.822,.043,.252,carbon)
+  solid(0,.926,-1.641,.778,.123,.739,body,.61)
+  solid(0,.918,-1.972,.486,.06,.104,black,.52)
+  for i in range(4):solid(0,.522-i*.031,L+.056,1.166,.012,.018,carbon)
+ # Model-specific rear signatures.
+ h=[.746,.658,.781,.917,.644,.718,.917,.763,.673,.785][M]
+ solid(0,h,L+.027,1.552,.215,.111,black,.26,32)
+ solid(0,h+.114,L+.026,1.536,.022,.122,body,.36)
+ solid(0,h-.119,L+.026,1.553,.027,.113,body,.32)
+ solid(0,.45,L+.084,.61,.205,.083,black)
+ solid(0,.222,L+.063,1.355,.18,.154,black)
+ for j in range(-4,5):solid(j*.119,.17,L+.082,.023,.163,.253,carbon)
+ for s in [-1,1]:
+  if M==0:
+   for x,r in [(.436,.081),(.642,.074)]:
+    solid(x*s,h,L+.072,r*2.18,r*2.18,.042,(13,0x41040b),.94,24)
+    for w in [r*.93,r*.7]:
+     tube([(x*s+w*sin(a*pi/16),h+w*cos(a*pi/16),L+.098) for a in range(33)],.009,red,6)
+    solid(s*x,h,L+.093,r*.93,r*.93,.017,black,.85)
+  elif M==1:
+   for offset in [0,.026]:
+    tube([(s*x*.865,y-offset,L+.092) for x,y in [(0,h+.059),(.34,h+.059),(.46,h+.058),(.565,h-.046),(.718,h-.044),(.819,h+.055)]],.012,red)
+   for j in range(5):solid(.659*s,h+.24,1.39+j*.104,.297,.026,.063,black)
+  elif M==6:
+   solid(s*.626,h,L+.047,.441,.176,.12,(13,0x590918),.43)
+   tube([(s*x,h+y,L+.114) for x,y in [(.443,-.014),(.479,.059),(.79,.058),(.805,-.014),(.466,-.014)]],.014,red)
+   solid(s*.622,h-.048,L+.107,.322,.013,.016,steel)
+   solid(s*.739,.479,L+.071,.144,.032,.024,red)
+  elif M==7:
+   for x in [.425,.659]:
+    solid(s*x,h,L+.066,.216,.137,.074,(13,0x370812),.4)
+    tube([(s*(x+.085*sp(cos(j*pi/9),.46)),h+.046*sp(sin(j*pi/9),.46),L+.109) for j in range(19)],.009,red)
+  elif M==8:
+   for x in [.356,.587]:
+    tube([(s*(x+dx),h+dy,L+.093) for dx,dy in [(0,-.044),(.147,-.021),(.195,.06),(.051,.049)]],.013,red)
+   solid(s*.682,.444,L+.051,.263,.205,.096,black,.42)
+  elif M==9:
+   solid(s*.417,h,L+.049,.858,.213,.136,black,.28)
+   tube([(s*x,h+dy,L+.124) for x,dy in [(0,.077),(.647,.077),(.777,.062),(.806,.041),(.782,-.041),(.72,-.074),(.417,-.074),(.361,-.051),(0,-.051)]],.014,red,8)
+   tube([(s*x,h+dy,L+.124) for x,dy in [(.384,-.029),(.454,.035),(.728,.035),(.701,-.033),(.388,-.029)]],.009,darkred)
+   solid(s*.637,h-.005,L+.119,.15,.023,.019,steel)
+   solid(s*.757,.427,L+.052,.126,.239,.063,black)
+   for j in range(5):solid(s*.752,.358+j*.037,L+.091,.093,.013,.014,carbon)
+  elif M==3:
+   tube([(s*.681,h+.071,L+.092),(s*.681,h-.079,L+.092),(s*.455,h-.079,L+.092)],.016,red)
+   tube([(s*.624,h+.071,L+.092),(s*.624,h-.051,L+.092)],.013,red)
+  elif M==4:
+   for x in [.349,.529,.65]:
+    solid(s*x,h,L+.086,.095,.095,.021,red,.79)
+  elif M==5:
+   for j in range(3):
+    solid(s*(.379+j*.122),h,L+.088,.093,.148,.019,darkred,.27)
+    solid(s*(.379+j*.122),h,L+.098,.039,.134,.017,red,.27)
+  else:
+   tube([(s*x*.86,y,L+.093) for x,y in [(.386,h+.051),(.77,h+.051),(.812,h+.02),(.817,h-.066),(.578,h-.066)]],.016,red)
+   for i in range(5):solid(s*(.436+i*.053),h-.004,L+.094,.037,.059,.021,darkred,.28,8)
+  for j in range(1 if M==9 else 2):
+   x=([.59,.249,.561,.568,.34,.583,.598,.537,.544,.647][M]+j*.135)*s
+   tip=.195 if M==9 else .144
+   solid(x,.239,L+.098,tip,tip,.116,black,.86)
+   for r in ([.091,.083] if M==9 else [.068,.059]):
+    tube([(x+r*sin(a*pi/10),.237+r*cos(a*pi/10),L+.158) for a in range(21)],.006,steel)
+  solid(.734*s,.409,L+.089,.166,.018,.031,darkred)
+
+ solid(0,.568,L+.097,1.51,.011,.019,carbon)
+ # Wrap the front and rear around each car. The same surface map shapes the lamp lenses,
+ # ducts and bumper supports before normal generation, keeping panel boundaries attached.
+ def smooth(t):
+  t=min(max(t,0),1)
+  return t*t*(3-2*t)
+ def finishPanel(v):
+  x,y,z=v;side=1 if z>0 else -1;d=abs(z)
+  u=min(1.15,abs(x)/W)
+  front=[.265,.345,.229,.215,.277,.174,.219,.261,.359,.255][M]
+  rear=[.195,.258,.208,.171,.209,.163,.166,.194,.238,.193][M]
+  bend=smooth((d-axle-.367)/(L-axle-.367))
+  top=1-smooth((y-1.116)/.36)
+  amount=(front if side<0 else rear)*bend*top
+  # The central grille is crowned, the outer corners have a faster radius.
+  sweep=amount*(.63*u*u+.58*u**6)
+  z-=side*(sweep+bend*.057*smooth((.44-y)/.26))
+  if d>L-.19:
+   z-=side*.037*smooth((d-L+.19)/.24)
+  # Shoulder and rocker shaping only between axles, with concave door skins.
+  mid=1-smooth((abs(v[2])-.43)/.68)
+  weight=mid*smooth((abs(x)-.65)/.21)
+  waist=[.044,.061,.036,.029,.05,.037,.031,.061,.068,.049][M]
+  scoop=exp(-((y-.397-.048*v[2])/.155)**2)
+  ridge=exp(-((y-(.71 if M not in (3,6) else .89))/.091)**2)
+  x+=(1 if x>0 else -1)*weight*(.008*ridge-waist*scoop)
+  # Roll the outer shoulder down and blend the windscreen header into the roof.
+  f=smooth((u-.63)/.34)
+  y-=f*bend*.079*smooth((y-.39)/.33)
+  y+=.017*sin(min(1,max(0,(abs(v[2])-axle+.48)/.96))*pi)*smooth((u-.57)/.32)*smooth((y-.57)/.29)
+  return x,y,z
+ pts=[finishPanel(v) for v in pts]
+ # Write indexed GPU mesh using Blender's evaluated vertex normals.
+ me=bpy.data.meshes.new(name);me.from_pydata([(p[0],-p[2],p[1]) for p in pts],[],faces);me.update()
+ obj=bpy.data.objects.new(name,me);bpy.context.collection.objects.link(obj);obj.location.x=(M%3-1)*3.7;obj.location.y=(M//3)*6.2
+ for m in slots.values():me.materials.append(m)
+ for poly,(k,c) in zip(me.polygons,styles):poly.material_index=list(slots).index(k);poly.use_smooth=True
+ me.calc_loop_triangles()
+ out=bytearray();style=[None]*len(pts)
+ for p,mat in zip(me.polygons,styles):
+  for i in p.vertices:style[i]=mat
+ for v,(k,c) in zip(me.vertices,style):
+  p=v.co;n=v.normal
+  out.extend(struct.pack('<3h3b4B',*[round(x*9000) for x in (p.x,p.z,-p.y)],*[round(x*127) for x in (n.x,n.z,-n.y)],c>>16,c>>8&255,c&255,k))
+ for tri in sorted(me.loop_triangles,key=lambda t:list(slots)[t.material_index]==11):out.extend(struct.pack('<3H',*tri.vertices))
+ if lite:
+  assert all(abs(v.co.x)<1.25 and -.1<v.co.z<2 and abs(v.co.y)<L+.26 for v in me.vertices)
+ (base/'drive'/(('traffic%d.bin' if lite else 'shell%d.bin')%M)).write_bytes(struct.pack('<I',len(pts))+out)
+ print(name,len(pts),len(me.loop_triangles))
+ if lite:
+  bpy.data.objects.remove(obj,do_unlink=True)
+  bpy.data.meshes.remove(me)
+bpy.context.preferences.filepaths.save_version=0
+bpy.ops.wm.save_as_mainfile(filepath=str(base/'tools'/'Coachwork.blend'),compress=True)

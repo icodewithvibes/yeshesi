@@ -1,0 +1,376 @@
+export const vert=`
+attribute vec4 shade;
+uniform float travel,reflection,inStudio,wheelPhase,wheelTurn;
+varying vec3 local;
+varying vec3 wp, n, albedo;
+varying vec2 tc;
+varying float type;
+void main(){
+ vec3 at=position,nn=normal;
+ if(uv.x>3. && (shade.w==13.||shade.w==25.||shade.w==26.||shade.w==28.||shade.w>=58.)){
+  vec3 hub=vec3(uv.y,.35,uv.x-5.);
+  at-=hub;
+  if(shade.w!=26.&&shade.w!=61.){
+   float c=cos(wheelPhase),s=sin(wheelPhase);
+   mat2 spin=mat2(c,-s,s,c);
+   at.yz=spin*at.yz;nn.yz=spin*nn.yz;
+  }
+  if(hub.z<0.){
+   float c=cos(wheelTurn),s=sin(wheelTurn);
+   mat2 turn=mat2(c,s,-s,c);
+   at.xz=turn*at.xz;nn.xz=turn*nn.xz;
+  }
+  at+=hub;
+ }
+ vec3 p=(modelMatrix*vec4(at,1.)).xyz;
+ float d=-p.z;
+ // Two horizontal bends and a crest, expressed in the tangent frame of the car.
+ float a=travel*.0072722052,b=travel*.01272636;
+ float f=d*.0072722052,g=d*.01272636;
+ if(inStudio<.5)p.x+=26.*(sin(a+f)-sin(a)-f*cos(a))+6.*(cos(b+g)-cos(b)+g*sin(b));
+ if(inStudio<.5)p.y+=2.65*(sin(b+g)-sin(b)-g*cos(b));
+ local=position;
+ if(reflection>.5)p.y=-p.y;
+ wp=p;tc=uv;n=mat3(modelMatrix)*nn;type=shade.w;albedo=shade.rgb;
+ gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+}`
+export const frag=`
+uniform sampler2D tyre,forest,chip,panels,grainWall,grainRoad;
+uniform float mist,storm;
+uniform sampler2D road,wall,tiles,city,sky,signs,plate,tree;
+uniform vec3 paint,rimColor,accent,caliper;
+uniform vec2 buf,badgeFit;
+uniform float insignia,spray,special,sun;
+uniform sampler2D puddles;
+uniform samplerCube probe;
+uniform float inStudio,reflection,probeReady,finish,design,glassTint,rainTime;
+varying vec3 local;
+uniform float travel,px,beam,stopLight,turn,wet,night,hero;
+varying vec3 wp,n,albedo;
+varying vec2 tc;
+varying float type;
+float sat(float a){return clamp(a,0.,1.);}
+float sq(float a){return a*a;}
+// The badge atlas is packed next to the plate to stay within 16 WebGL samplers.
+vec4 badgeSample(vec2 uv,bool word){
+ vec2 loc=word?vec2(.5+uv.x*.5,.75+uv.y*.25):vec2(.5*uv.x,uv.y);
+ vec4 ink=texture2D(plate,loc);
+ if(!word&&ink.r>ink.b+.27&&insignia>1.5)ink.rgb=accent;
+ else if(insignia>2.5)ink.rgb=vec3(.026,.034,.041)+ink.rgb*.145;
+ else ink.rgb*=.84+.24*pow(.5+.5*sin(22.*uv.y+cameraPosition.x),3.);
+ return ink;
+}
+void main(){
+ int k=int(type+.5);
+ if(reflection>.5&&(k==1||k==21||k==22||k==40)) discard;
+ vec3 eye=wp-cameraPosition;
+ float dist=length(eye);
+ vec3 dir=eye/max(.01,dist);
+ vec3 N=normalize(n);
+ if(dot(dir,N)>0.)N=-N;
+ float z=travel-wp.z;
+ float section=abs(mod(z,1728.)-864.);
+ float inside=1.-smoothstep(279.,297.,section);
+ if(inStudio>.5)inside=0.;
+ float phase=fract(z/24.);
+ float lit=.5+.5*cos(phase*6.28318);
+ vec3 tint=mix(vec3(.8,.91,1.06),vec3(1.13,.88,.68),inside);
+ vec3 col=albedo;
+ float alpha=1.;
+ float head=sat(1.-abs(wp.x-px)/(2.6+max(0.,-wp.z)*.33))*smoothstep(1.,5.,-wp.z)*(1.-smoothstep(9.,45.+beam*30.,-wp.z));
+ float direct=sun*(1.-inside);
+ tint=mix(tint,vec3(1.04,1.012,.971),direct);
+ float lux=(.415+.21*lit)*night+.34*inside+direct*(.58-.16*lit);
+ if(k==40){
+  vec2 pos=local.xz;
+  float r=length(pos);
+  vec3 grain=texture2D(wall,pos*.177).rgb;
+  float grout=1.-smoothstep(.002,.009,min(abs(fract(pos.x*.43)-.5),abs(fract(pos.y*.43)-.5)));
+  float grain2=texture2D(road,pos*.095).g;
+  col=vec3(.91,.99,1.09)*(.07+.28*grain.r+.17*grain2);
+  col*=.77+.61*(1.-smoothstep(1.,7.2,r))-.37*grout;
+  vec2 st=gl_FragCoord.xy/buf;
+  if(wet>.001){
+   vec2 jitter=(grain.xy-.47)*.009;
+   vec3 mirror=texture2D(puddles,st+jitter).rgb;
+   col=col*.71+mirror*.46;
+  }
+  col+=.26*(1.-smoothstep(.008,.019+fwidth(r),abs(r-3.32)));
+  col+=.094*(1.-smoothstep(.005,.011+fwidth(r),abs(r-3.4)));
+  col*=.44+.56*smoothstep(.21,1.28,length(pos*vec2(.91,.43)));
+ }else if(k==1){
+  // Worn asphalt, longitudinal aggregate, retroreflective stripes and pools of light.
+  vec2 uv=vec2(tc.x,z);
+  float noise=texture2D(road,uv*vec2(.36,.19)).r;
+  float aggregate=texture2D(road,uv*vec2(.093,.041)).r;
+  float x=abs(tc.x), lane=abs(mod(x+1.99,3.98)-1.99);
+  float tracks=1.-smoothstep(.15,.62,abs(lane-1.01));
+  float grains=texture2D(road,uv*vec2(.86,.58)).g;
+  vec2 rNormal=texture2D(grainRoad,uv*vec2(.24,.143)).rg-.5;
+  float base=.097+.39*noise+.18*aggregate+.124*grains-.064*tracks;
+  float joint=abs(mod(z+.016*noise,19.27)-.057);
+  base*=.75+.25*smoothstep(.007,.048+fwidth(z),joint);
+  col=tint*(base+rNormal.x*.17+rNormal.y*.093)*(lux+.21*head);
+  float aa=clamp(fwidth(lane),.009,.16);
+  float stripe=(1.-smoothstep(.074-aa,.074+aa,lane))*1.;
+  stripe*=max(step(7.3,x),step(mod(z,12.),4.));
+  float seam=1.-smoothstep(.006,.034+aa,abs(lane-.19));
+  col*=1.-.22*seam;
+  col=mix(col,tc.x< -7.3?vec3(.92,.59,.14):vec3(.88,.9,.97),stripe*(.47+noise*.46+head*.34));
+  float spec=pow(max(0.,lit),4.)/(1.+sq((x-6.1+noise*.85)*.84));
+  col+=tint*(.55+wet)*spec*(.07+.5*aggregate)*(.48+noise)*smoothstep(0.,7.,abs(wp.z));
+  col+=vec3(.64,.78,1.)*head*(.119+.114*beam)*(.73+noise);
+  if(wet>.0&&reflection<.5&&inside<.99){
+   vec2 st=gl_FragCoord.xy/buf;
+   float ripple=texture2D(road,vec2(tc.x*.414,z*.41+rainTime*.075)).r-.37;
+   float grain=(noise-.36)*.013+ripple*.026;
+   vec3 refl=texture2D(puddles,st+(vec2(grain*.51,grain*2.5)+rNormal*vec2(.013,.041))).rgb;
+   float puddleMask=smoothstep(.21,.46,texture2D(road,vec2(tc.x*.17,z*.041)).r);
+   float fresnel=pow(1.-sat(abs(dir.y)),2.);
+   float water=wet*.86*(1.-inside)*(1.-smoothstep(54.,115.,dist));
+   col=col*(1.-water*.39)+refl*water*(.37+.44*puddleMask)*(.43+.73*fresnel);
+   col+=.25*water*max(refl-vec3(.5),vec3(0.));
+  }
+  col*=1.-.45*smoothstep(7.83,8.52,x);
+ }else if(k>=44&&k<=46){
+  vec4 leaf=texture2D(forest,vec2((.012+.976*tc.x+float(k-44))/3.,tc.y));
+  if(leaf.a<.45)discard;
+  col=leaf.rgb*vec3(.59,.74,.92)*(.57+.43*tc.y);
+ }else if(k==41||k==42||k==43){
+  vec2 uv=vec2(z,abs(wp.y));
+  vec3 norm=texture2D(grainWall,uv*vec2(.38,.69)).rgb*2.-1.;
+  float rough=texture2D(chip,uv*vec2(.27,.71)).g;
+  float panel=texture2D(panels,uv*vec2(.17,.33)).r;
+  float dirt=texture2D(road,uv*vec2(.58,.09)).r;
+  if(k==42){
+   col=(col*.67+vec3(.12*rough+.13*norm.y))*(.48+.57*lit+.44*head)*tint;
+   col+=.29*pow(sat(1.-abs(dir.y)),8.)*lit;
+  }else{
+   float occlusion=.42+.58*smoothstep(.01,.91,abs(wp.y));
+   float seam=abs(mod(z,6.)-3.);
+   float mark=1.-smoothstep(.022,.064+fwidth(uv.x),abs(sin(z*.72)*.037+uv.y-.487));
+   float grain=.41*panel+.66*rough+.39*dirt+.17*norm.x-.135*norm.y;
+   col*=grain*(.59+.34*lit+.43*head)*tint*occlusion;
+   if(k==41){
+    col*=.77+.23*smoothstep(.04,.13,3.-seam);
+    col*=1.-mark*.37;
+    float stud=length(vec2(abs(mod(z,2.)-1.),abs(uv.y-.744)));
+    col*=.48+.52*smoothstep(.011,.029+fwidth(uv.x),stud);
+   }
+   col+=wet*lit*sat(.53+.38*norm.x)*.12*tint;
+  }
+ }else if(k==2||k==3){
+  vec2 uv=abs(N.x)>.5?vec2(z,wp.y):abs(N.y)>.5?vec2(wp.x,z):wp.xy;
+  float grain=k==2?texture2D(wall,uv*.22).r:texture2D(tiles,uv*.19).r;
+  float form=abs(fract((uv.x+.001)/3.1)-.5);
+  if(k==2){
+   grain*=.65+.35*smoothstep(.002,.007+fwidth(form),form);
+   float bolt=length(vec2(min(abs(form-.07),abs(form-.43)),abs(fract(uv.y*1.6)-.5)*.21));
+   grain*=.51+.49*smoothstep(.003,.008+fwidth(form),bolt);
+   grain*=.79+.49*texture2D(wall,uv*vec2(.71,.19)).g;
+  }
+  if(k==3)grain+=.19*pow(lit,4.)*max(0.,1.-abs(wp.y-3.)*.23);
+  col*=grain*tint*(lux+.27*head)*(.76+.24*max(0.,N.y));
+  if(k==3)col*=.65+.45*lit;
+  if(k==2&&abs(N.x)>.5&&wp.y<1.3)col*=.57+.51*wp.y;
+ }else if(k==4||k>=30&&k<=33){
+  float id=max(0.,type-30.);
+  vec2 tile=vec2(mod(floor(id+.1),2.),floor((id+.01)*.5));
+  vec2 coord=tc*.984+.008;
+  vec2 uv=(tile+coord)*.5;
+  col*=texture2D(city,uv).rgb*vec3(.97,1.08,1.28);
+  vec2 grid=vec2(12.,12.);
+  if(k==30)grid=vec2(8.,6.);
+  if(k==31)grid=vec2(7.,7.);
+  if(k==33)grid=vec2(6.,8.);
+  vec2 pane=floor(tc*grid);
+  float hash=fract(sin(dot(pane+floor(z*.007),vec2(13.39,43.74)))*24176.23);
+  vec2 cell=fract(tc*grid);
+  float paneMask=smoothstep(.05,.13,min(cell.x,1.-cell.x))*smoothstep(.1,.21,min(cell.y,1.-cell.y));
+  col+=paneMask*step(.81,hash)*vec3(.42,.318,.19)*(.42+hash*.53);
+  col*=.74+.26*smoothstep(0.,17.,wp.y);
+  if(k==32)col+=texture2D(sky,vec2(.5+.44*reflect(dir,N).x,.28+.28*dir.y)).rgb*.19;
+  if(abs(N.y)>.6)col*=.12;
+ }else if(k>=34&&k<=37){
+  col=texture2D(tree,vec2((tc.x+float(k-34))*.25,tc.y)).rgb*1.36;
+ }else if(k>=50&&k<56){
+  col=texture2D(signs,vec2(tc.x,(tc.y+55.-float(k))/6.)).rgb*(.91+.2*head);
+ }else if(k==5){
+  col=texture2D(signs,tc).rgb*(.77+.2*head);
+ }else if(k==6){
+  vec4 sampleTree=texture2D(tree,tc);
+  if(sampleTree.a<.52)discard;
+  col=sampleTree.rgb*vec3(.42,.52,.72);
+ }else if(k==7){
+  float r=length(tc-.5)*2.;
+  alpha=(.38-.34*direct)*pow(sat(1.-r),3.);
+ }else if(k==10||k==11||k==25||k==28){
+  vec3 ref=reflect(dir,N);
+  vec2 uv=vec2(.5+ref.x*.43+.065*sin(travel*.006),clamp(.13+ref.y*.85,.018,.985));
+  vec3 env=texture2D(sky,uv).rgb;
+  float fres=pow(sat(1.+dot(dir,N)),3.);
+  float line=pow(sat(1.-abs(ref.y-.28+.12*sin(ref.x*5.))),18.);
+  float spot=pow(sat(1.-abs(ref.x-.65*sin(z*.26))),14.)*sat(ref.y+.26);
+  env=mix(env,vec3(.49,.33,.21)*(.41+lit),inside);
+  float grad=direct*(.134+.224*max(dot(N,normalize(vec3(-.54,1.,.23))),0.))+.25+.43*sat(N.y+.16)+.25*lit+.07*abs(N.x)+.18*head;
+  if(inStudio>.5){
+   grad=.48+.28*sat(N.y+.16)+.13*sat(dot(N,normalize(vec3(.8,.4,.57))));
+   env*=1.25;
+   spot*=.16;
+   vec3 R=normalize(ref);
+   float strip=pow(sat(1.-abs(R.y-.584+R.x*.14)),60.)+pow(sat(1.-abs(R.y-.69+R.x*.14)),80.);
+   env+=vec3(.83,.927,1.)*(strip*.726);
+   col*=1.;
+  }
+  vec3 base=k==28?rimColor:(k==25?albedo:paint);
+  if(hero>.5&&k==10){
+   float stripe=abs(local.x),y=local.y,zl=local.z;
+   if(design==1.&&stripe<.223&&stripe>.023&&y>.49)base=accent;
+   if(design==2.&&stripe>.803&&abs(y-.42-.13*sin(zl*1.9))<.08)base=accent;
+   if(design==3.&&(abs(stripe-.33)<.051||abs(stripe-.23)<.012)&&y>.48)base=accent;
+   if(design==4.&&stripe>.62&&fract(zl*.92-y*1.8)<.32&&zl>.11)base=accent;
+  }
+  float gloss=hero>.5&&k==10?(finish<.5?1.:finish<1.5?.29:1.44):1.;
+  if(probeReady>.5&&hero>.5){
+   vec3 reflected=textureCube(probe,vec3(-ref.x,ref.y,ref.z)).rgb;
+   env=mix(env,reflected,.78);
+  }
+  float halo=pow(sat(1.-abs(ref.y-.43+.11*cos(z*.24+ref.x*3.))),38.);
+  float sheen=pow(sat(1.-abs(ref.x-.72*sign(ref.x))),40.)*sat(ref.y+.1);
+  float coat=.17+.52*fres+.16*sat(N.y+.35);
+  col=(k==11?albedo*.16:base*grad*.83)*tint;
+  if(k==11)coat=(hero>.5?.49-glassTint*.094:.32)+fres*.26;
+  if(k==28||k==25)coat=.38;
+  col+=gloss*(env*coat+tint*(line*.063+spot*.35+halo*.135+sheen*.315));
+  if(k==10&&finish>1.5&&hero>.5)col=mix(col,env*.93+.078*base,.55);
+  if(k==11){
+   float g=hero>.5?glassTint:1.;
+   col=vec3(.023,.045,.069)+env*(.51-.088*g+fres*.35)+vec3(spot*.13+line*.067);
+   alpha=.26+.19*g+.18*fres;
+  }
+  if(hero>.5&&special>.5&&insignia>1.5&&local.x*(cameraPosition.x-px)>.18&&abs(local.x)>.635&&abs(N.x)>.31&&(k==10||k==11||k==25)){
+   // One projector per quarter so glass, wheel flares and paint align across panel gaps.
+   bool wolf=special<1.5;
+   vec2 dims=wolf?vec2(1.924,1.331):vec2(.93,.824);
+   vec2 origin=wolf?vec2(1.114,.953):vec2(.584,.618);
+   vec2 project=vec2(origin.x-local.z,local.y-origin.y)/dims+.5;
+   float mask=0.;
+   if(all(lessThan(abs(project-.5),vec2(.485))))mask=texture2D(plate,project*vec2(.5,1.)).a;
+   if(!wolf){
+    vec2 word=vec2((1.636-local.z)*sign(local.x)/1.384+.5,(local.y-.881)/.172+.5);
+    if(all(lessThan(abs(word-.5),vec2(.499))))mask=max(mask,texture2D(plate,.5*vec2(1.+word.x,1.5+.5*word.y)).a);
+   }
+   vec3 vinyl=insignia>2.5?vec3(.036):accent;
+   col=mix(col,vinyl*(.84+.16*grad)+.064*env,mask);
+   alpha=mix(alpha,1.,mask);
+  }
+  if(k==10){
+   float flake=texture2D(road,vec2(local.x+local.y,local.z+local.y)*1.14).g;
+   col+=(flake-.36)*.092*gloss;
+   if(hero>.5&&(special<.5||insignia<1.5)&&insignia>.5&&abs(local.x)>.78&&abs(N.x)>.67){
+    bool wide=insignia>1.5;
+    float diameter=wide?(badgeFit.y>.6?.458:.358):.215;
+    vec2 point=vec2(local.z-badgeFit.x,local.y-badgeFit.y);
+    if(!wide)point+=vec2(.204,.01);
+    vec2 uv=point/diameter+.5;
+    if(all(lessThan(abs(uv-.5),vec2(.495)))){
+     vec4 decal=badgeSample(uv,false);
+     col=mix(col,decal.rgb*(.88+.16*lit)+env*.067,decal.a);
+    }
+    float side=-sign(local.x);
+    vec2 word=vec2((local.z-badgeFit.x)*side/.588+.5,(local.y-(badgeFit.y>.72?.418:.305))/.099+.5);
+    if(all(lessThan(abs(word-.5),vec2(.49)))){
+     vec4 decal=badgeSample(word,true);
+     col=mix(col,decal.rgb*.91+env*.053,decal.a);
+    }
+   }
+  }
+  col*=.63+.37*smoothstep(.14,.65,abs(wp.y));
+ }else if(k==58||k==59||k==60){
+  vec2 wheel=vec2((local.z-tc.x+5.)*sign(tc.y),local.y-.35);
+  float angle=atan(wheel.y,wheel.x)/6.283185+.5;
+  float radius=length(wheel);
+  if(k==58){
+   float height=clamp((radius-.281)*18.18,.004,.995);
+   float raised=texture2D(tyre,vec2(angle,height)).r;
+   float edge=1.-smoothstep(.00045,.0018,min(abs(radius-.278),abs(radius-.33)));
+   float rib=.004*cos(angle*1357.);
+   col=vec3(.067+.027*smoothstep(.29,.345,radius)+.117*raised+edge*.039+rib);
+  }else if(k==59){
+   float width=abs(local.x-tc.y);
+   float cut=abs(fract(width*19.)-.5);
+   float chevron=abs(fract(angle*72.+width*6.)-.5);
+   col=vec3(.045+.056*smoothstep(.05,.14,min(cut,chevron)));
+  }else{
+   float cut=length(vec2(fract(angle*28.+radius*19.)-.5,(fract(radius*37.)-.5)*.83));
+   float machine=.017*sin(radius*2400.);
+   col=vec3(.289+.06*wheel.y+machine)*(.26+.74*smoothstep(.076,.143,cut));
+  }
+  col*=tint*(.48+.49*inStudio+.37*direct+.39*lit+.18*N.y);
+ }else if(k==61){col=vec3(.072);
+ }else if(k==26){col=caliper*(.82+.22*abs(N.x));}else if(k==13){
+  col*=tint*(lux+.29*head+.17*max(0.,N.y)+inStudio*.205);
+  if(hero>.5)col*=.73+.66*texture2D(wall,vec2(local.x+local.z,local.y)*3.).r;
+ }else if(k==14){
+  col=texture2D(plate,vec2(.503+tc.x*.494,.379+tc.y*.305)).rgb;
+ }else if(k==49){
+  if(insignia<.5)discard;
+  vec4 trim=texture2D(plate,vec2(.5+tc.x*.5,tc.y*.35));
+  if(trim.a<.25)discard;
+  col=insignia>2.5?trim.rgb*.17:trim.rgb;alpha=trim.a;
+ }else if(k==47||k==48){
+  if(insignia<.5)discard;
+  vec4 ink=badgeSample(tc,k==48);
+  if(ink.a<.25)discard;
+  col=special>.5&&k==47?vec3(.774):ink.rgb;alpha=ink.a;
+ }else if(k==15||k==16){
+  col=col*(.77+.16*night)+stopLight*vec3(.68,.24,.16);
+ }else if(k==17||k==18){
+  if((k==17?turn>-0.5:turn<.5))col*=.085;
+ }else if(k==19||k==20){
+  if((k==20&&dir.z>0.)||(k==19&&dir.z<0.))discard;
+  vec2 p=(tc-.5)*2.;
+  alpha=pow(sat(1.-length(p)),2.)*(k==19?.62:.53+stopLight*.42)*smoothstep(.06,.52,abs(dir.z));
+ }else if(k==57){
+  if(direct<.02||reflection>.5)discard;
+  vec2 uv=abs(tc-.5)*2.;
+  alpha=.67*direct*(1.-smoothstep(.52,.995,uv.x))*(1.-smoothstep(.64,.994,uv.y));
+ }else if(k==56){
+  if(wet<.55||inside>.93||reflection>.5||inStudio>.5||spray<.14)discard;
+  float grain=texture2D(road,tc*vec2(.72,.19)+vec2(wp.x,rainTime*1.8)).r;
+  alpha=sat(1.-abs(tc.x-.5)*2.)*pow(1.-tc.y,1.74)*(.08+.47*grain)*spray*wet*(1.-inside);
+  col=mix(vec3(.62,.67,.74),vec3(.89,.33,.36),stopLight*.58);
+ }else if(k==21){
+  vec2 p=abs(tc-.5)*2.;
+  alpha=(1.-smoothstep(.55,1.,p.x))*(1.-smoothstep(.58,1.,p.y))*.85;
+ }else if(k==22){
+  if(inStudio>.5)discard;
+  vec2 p=vec2((tc.x-.5)*2.,tc.y);
+  float jitter=texture2D(road,vec2(wp.x*.7,z*.79)).r;
+  alpha=sat(1.-abs(abs(p.x)-.46)*2.3)*p.y*p.y*(1.-smoothstep(.79,1.,p.y))*(.12+wet*.42+stopLight*.27)*(.28+jitter);
+ }else if(k==0){
+  col*=tint*(lux+.12*N.y+.2*head)*(.76+.44*texture2D(wall,vec2(local.x+local.z,local.y)*.26).r);
+ }
+ if(alpha<.012)discard;
+ if(direct>.01){
+  if(k==1||k==2||k==41||k==42||k==43||k==10||k==11){
+   float span=abs(mod(z+wp.x*.46+wp.y*.32-228.+144.,288.)-144.);
+   float shadow=1.-smoothstep(6.,7.5,span);
+   float exposed=mod(z,3456.);
+   if(exposed>1152.&&exposed<1728.)shadow=0.;
+   if(exposed>2880.||exposed<576.){
+    float treeShade=texture2D(road,vec2(z*.065,wp.x*.12+z*.02)).r;
+    shadow=max(shadow,smoothstep(.39,.53,treeShade)*smoothstep(3.,8.,abs(wp.x))*.71);
+   }
+   col*=1.-.39*direct*shadow;
+  }
+  if(k>=44&&k<=46)col*=vec3(1.62,1.94,1.45);
+  if(k>=30&&k<=33)col*=1.47;
+ }
+ vec3 fog=mix(vec3(.32,.39,.515)*night,vec3(.27,.205,.172),inside);
+ fog=mix(fog,vec3(.68,.788,.896),direct);
+ fog=mix(fog,vec3(.45,.535,.608),mist);
+ float haze=1.-exp(-dist*(.0026+.0127*mist+.002*storm));
+ col=mix(col,fog,sat(haze+smoothstep(315.,544.,dist)*.55));
+ gl_FragColor=vec4(col,alpha);
+}`

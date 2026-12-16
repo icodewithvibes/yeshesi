@@ -1,0 +1,378 @@
+import {paintMarks,ready} from './marks.js'
+import {shoulder} from './roadside.js'
+import {studio} from './studio.js'
+import {block,towerAds} from './city.js'
+import {readShell,buildHero,profile} from './garage.js'
+import * as T from './three.js'
+import {Batch,palette} from './mesh.js'
+import {mod,zone,random,clamp,approach} from './sim.js'
+import {Lens,mirrorBox} from './lens.js'
+import {vert,frag} from './shaders.js'
+
+function drawing(w,h,draw){
+ let c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'))
+ return new T.CanvasTexture(c)
+}
+function highway(mat,idx){
+ const light=new Batch(),b=new Batch(),start=idx*96,area=zone(start),tube=area===1||area===4
+ const r=random(700+idx*7381),steel=0x778798,white=0xfff7e2
+ for(let i=0;i<4;i++){
+  const z=-24*i,t=z-12,number=idx*4+i
+  for(let j=0;j<4;j++){
+   const p=b.uv.length
+   b.floor(0,0,z-j*6-3,17.1,6,0xffffff,1)
+   for(let m=p;m<p+8;m+=2)b.uv[m]=b.uv[m]*17.1-8.55
+  }
+  for(const s of [-1,1]){
+   const x=s*8.64
+   shoulder(b,s,z,number,area)
+   if(tube){
+    b.box(x,3.48,t,.32,5.2,24,0xffebdb,3)
+    b.box(x*.979,1.69,t,.084,.24,24,area===1?0xab562b:0x32798e)
+    b.box(x*.981,4.94,t,.14,.47,24,0x544d49)
+    b.box(6.89*s,5.45,t,.39,.185,24,0x554e50)
+    for(let j=0;j<3;j++){
+     b.box(6.87*s,5.34,z-4-j*8,.29,.079,5.9,white,12)
+     light.face(6.87*s,5.27,z-1-j*8,1.55,.75,0xffc47b,7)
+    }
+    if(number%4===2){
+     b.box(s*8.328,1.39,t,.13,2.78,1.79,0x222727)
+     b.box(s*8.294,3,t,.212,.41,1.15,0xa3e7e6,12)
+    }
+   }else{
+    b.bar([x,.92,z],[x,7.51,z],.074,steel)
+    b.bar([x,7.51,z],[6.76*s,8.34,z],.063,steel)
+    b.box(6.55*s,8.32,z,.97,.116,.41,steel)
+    b.box(6.55*s,8.25,z,.87,.061,.339,white,12)
+    light.face(6.55*s,8.2,z+.19,4.43,2.84,0xffdfa8,7)
+    light.face(6.55*s,8.2,z+.2,2.28,.67,0xfff2de,7)
+    if(area===2){
+     for(let h=0;h<3;h++)b.bar([x,1.12+h*.23,z],[x,1.12+h*.23,z-24],.034,steel)
+     if(number%8===0){
+      b.box(s*9.88,14,z,1.76,43,3,0xe1dad6,2)
+      b.box(s*9.88,14,z+1.509,.37,41,.038,0xb4d8ff,12)
+      for(let a=1;a<6;a++)for(const sign of [-1,1])
+       b.bar([s*9.47,32-a*.93,z],[s*9.02,.981,z+sign*17*a],.074,0xabbad2)
+      b.face(s*9.88,35.81,z,1.3,.66,0xff3322,7)
+     }
+    }else if(area===5){
+     b.box(s*9.43,1.47,t,1,3.96,24,0x99a8ba,2)
+     for(let a=0;a<6;a++){
+      let h=9+r()*15,px=s*(15+r()*19),pz=z-a*4
+      const id=44+Math.floor(r()*3)
+      for(let j=0;j<3;j++){
+       const angle=j*Math.PI/3+.18*r(),x=h*.27*Math.cos(angle),y=h*.27*Math.sin(angle)
+       b.quad([px-x,0,pz-y],[px+x,0,pz+y],[px+x,h,pz+y],[px-x,h,pz-y],0xffffff,id)
+      }
+     }
+    }else if(area===3||r()<.69){
+     block(b,r,s,t,area===3,Math.floor(r()*32))
+    }
+   }
+  }
+  if(tube){
+   b.box(0,5.98,t,18,.84,24,0x67615d,2)
+   for(let j=-2;j<=2;j++)b.box(j*1.29,5.52,t,.087,.097,24,0x444244)
+   if(number%24===0)b.box(0,8,z-.36,25,5,1,0xbbc6d4,2)
+  }else if(area===2&&number%8===0){
+   b.box(0,25,z,19,1.7,2.8,0xe2dcd6,2)
+   b.box(0,15,z,19,.86,2.8,steel)
+  }else if(area!==2&&number%12===9){
+   b.box(0,7.97,t,120,1.8,13,0xc3c5c6,2)
+   for(let j=0;j<5;j++)b.box(0,6.75,t-5+j*2.5,97,.65,.64,0x576371)
+   for(let s of [-1,1])b.box(s*12,2,t,2,11,7,0xcfcfcf,2)
+   b.box(0,9,t,95,.52,13.2,0x8998a2)
+  }
+  if(number%12===3&&!tube){
+   b.box(0,6.93,t,18,.28,.31,steel)
+   for(const s of [-1,1])b.box(s*8.62,3.5,t,.24,7,.36,steel)
+   b.box(0,6.96,t,10.62,2.13,.16,0x202b35)
+   b.face(0,6.96,t+.172,10.59,2.10,0xffffff,50+area)
+   for(let j=-3;j<=3;j++)b.box(j*1.53,5.83,t+.38,.59,.054,.35,white,12)
+  }
+ }
+ const mesh=b.mesh(mat)
+ if(light.p.length){
+  const flares=light.mesh(mat.userData.glow);flares.renderOrder=1100;mesh.add(flares)
+ }
+ return mesh
+}
+function farCar(mat,model){
+ let b=new Batch(),h=[1.35,1.16,1.44,1.78,1.24,1.31,1.73,1.33,1.24,1.48][model]
+ b.box(0,.55,0,1.89,.79,4.43,0xffffff,10)
+ b.box(0,h*.5+.42,0,1.58,h-.87,2.61,0x172131,11)
+ b.box(0,h-.031,0,1.54,.062,2.57,0xffffff,10)
+ for(let s of [-1,1]){
+  const height=profile[model][4]
+  b.face(s*.575,height,2.23,.404,.094,0xff2518,16)
+  b.face(s*.575,height,2.24,1.88,1.17,0xff1a0e,20)
+  b.face(s*.73,.61,-2.229,-.38,.127,0xffffff,12)
+  b.box(s*.79,.18,0,.283,.35,3.72,0x121417,13)
+  b.face(s*.77,.92,2.23,.23,.09,0xffa522,s>0?18:17)
+ }
+ return b.mesh(mat)
+}
+function rgb(col,out){out.setRGB((col>>16)/255,((col>>8)&255)/255,(col&255)/255)}
+export class Road {
+ constructor(canvas,cfg){
+  this.cfg=cfg;this.scene=new T.Scene()
+  this.r=new T.WebGLRenderer({canvas,alpha:false,antialias:false,powerPreference:'high-performance'})
+  this.cam=new T.PerspectiveCamera(63,1,.071,720)
+  this.r.info.autoReset=false
+  this.r.setClearColor(0x304261)
+  this.follow=0;this.scale=1;this.loaded=false
+  this.lens=new Lens();this.mirror=new T.PerspectiveCamera(22,4.05,.22,287);this.ready=this.init()
+ }
+ async init(){
+  const loader=new T.TextureLoader(),U={}
+  const names={day:'day.png',forest:'forest.webp',grainRoad:'asphalt_02-map.webp',grainWall:'concrete_wall_004-map.webp',chip:'chipped_concrete-map.webp',panels:'concrete_panels-map.webp',sky:'drive/sky.webp',road:'asphalt_02.webp',city:'facades.webp',wall:'concrete_wall_004.webp',tiles:'square_tiled_wall.webp'}
+  await Promise.all(Object.entries(names).map(async([name,path])=>{
+   const t=await loader.loadAsync(path.includes('/')?path:'drive/'+path)
+   if(!['tree','sky','day'].includes(name))t.wrapS=t.wrapT=T.RepeatWrapping
+   if(name==='road')t.anisotropy=2
+   U[name]={value:t}
+  }))
+  this.skies=[U.sky.value,U.day.value];delete U.day
+  U.tyre={value:drawing(2048,96,g=>{
+   g.fillStyle='black';g.fillRect(0,0,2048,96)
+   g.textAlign='center';g.fillStyle='white';g.font='italic 900 49px Arial'
+   for(let j=0;j<2;j++){
+    const a=1024*j
+    g.fillText('PACIFIC   //   SPORT',a+291,66)
+    g.font='bold 31px Arial';g.fillText('295/35  ZR20    105 Y',a+794,58)
+    for(let i=0;i<5;i++)g.fillRect(a+538+7*i,21,4,49)
+    g.font='italic 900 49px Arial'
+   }
+  })}
+  U.tyre.value.anisotropy=4
+  U.tree={value:drawing(1024,1024,towerAds)}
+  U.buf={value:new T.Vector2()};U.puddles={value:null};U.probe={value:null}
+  U.caliper={value:new T.Color()};U.rimColor={value:new T.Color()};U.accent={value:new T.Color()}
+  for(const key of ['finish','design','glassTint','reflection','probeReady','rainTime','inStudio','mist','storm'])U[key]={value:0}
+  this.poolRT=new T.WebGLRenderTarget(512,288)
+  this.envRT=new T.WebGLCubeRenderTarget(192)
+  this.envCam=new T.CubeCamera(.13,139,this.envRT)
+  this.closeUp=0;this.wheelView=false;this.lastCapture=-10;this.angle=2.22;this.lift=.09;this.zoom=1
+  await ready
+  U.plate={value:drawing(1024,512,c=>paintMarks(c,this.cfg.car))}
+  U.plate.value.anisotropy=4;U.special={value:0};U.sun={value:0};U.insignia={value:1};U.badgeFit={value:new T.Vector2()}
+  U.signs={value:drawing(1280,1536,c=>{
+   const route=['Port Azure','The Narrows','Bay Crossing','Midtown','East Tube','North Ridge']
+   for(let j=0;j<6;j++){
+    c.fillStyle='#144057';c.fillRect(0,0,1280,256)
+    c.strokeStyle='#edfaff';c.lineWidth=7;c.strokeRect(7,7,1266,242)
+    c.textAlign='left';c.fillStyle='#ffffff';c.font='bold 31px Arial'
+    c.fillText('P 0'+(j+1)+'    /    PACIFIC LOOP',54,63)
+    c.font='bold 84px Arial';c.fillText(route[(j+1)%6],48,169,788)
+    c.font='bold 27px Arial';c.fillStyle='#dae9fe'
+    c.fillText('VIA   '+route[j].toUpperCase(),55,218)
+    c.fillStyle='#fff';c.fillRect(889,8,6,240);c.textAlign='center'
+    c.font='bold 35px Arial';c.fillText('THRU',1087,88)
+    c.font='bold 92px Arial';c.fillText('↓    ↓',1087,198)
+    c.translate(0,256)
+   }
+  })}
+  for(let k of ['spray','wheelPhase','wheelTurn','travel','px','beam','stopLight','turn','wet','night','hero'])U[k]={value:0}
+  U.paint={value:new T.Color()}
+  const mat=this.mat=new T.ShaderMaterial({uniforms:U,vertexShader:vert,fragmentShader:frag,side:T.DoubleSide,transparent:true,forceSinglePass:true})
+  const gm=mat.clone();gm.uniforms=U;gm.depthWrite=false;gm.blending=T.AdditiveBlending
+  mat.userData.glow=gm
+  this.U=U
+  const scene=this.scene
+  // Keep the skyline at infinity while letting its bearing follow the camera.
+  const backdrop=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+   uniforms:{sky:U.sky,bearing:{value:0},tilt:{value:0},night:U.night,mist:U.mist,storm:U.storm,aspect:{value:1}},
+   depthWrite:false,depthTest:false,
+   vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,.999,1.);}',
+   fragmentShader:`uniform sampler2D sky;uniform float bearing,tilt,night,aspect,mist,storm;varying vec2 coord;
+   void main(){vec2 uv=vec2(.5+(coord.x-.5)*min(.94,aspect*.483)+bearing,(coord.y-.5)*1.46+.112+tilt);
+   vec3 col=texture2D(sky,uv).rgb*night;gl_FragColor=vec4(mix(col,vec3(.45,.535,.608),mist*.87+storm*.21),1.);}`
+  }))
+  this.bg=backdrop.material.uniforms;backdrop.renderOrder=-300;backdrop.frustumCulled=false;scene.add(backdrop)
+  this.room=studio(mat);this.room.renderOrder=-50;scene.add(this.room)
+  this.track=Array.from({length:36},(_,i)=>highway(mat,i))
+  this.track.forEach(m=>scene.add(m))
+  const ids=profile.map((_,i)=>i)
+  this.shells=await Promise.all(ids.map(i=>readShell(i)))
+  const low=await Promise.all(ids.map(i=>readShell(i,true)))
+  this.models=low.map((v,i)=>new T.Mesh(buildHero(mat,v,i,{wing:0},true),mat))
+
+  this.simple=this.models.map((_,i)=>farCar(mat,i))
+  this.rebuild()
+  let b=new Batch()
+  b.floor(.424,.038,.77,2.88,6.48,0x121517,57)
+  b.floor(0,.048,0,2.7,5.82,0x040614,21)
+  b.floor(0,.045,3.92,2.83,4.87,0xff2915,22)
+  // The two fine sprays grow from rear contact patches. Only visible outdoors on a wet road.
+  for(const side of [-1,1])for(let j=0;j<2;j++){
+   const dir=side*.845,z=2.64+j*.34
+   b.quad([dir-.24,.05,z],[dir+.24,.05,z],[dir+.66,.72,z+.85],[dir-.66,.72,z+.85],0xbbc8d3,56)
+  }
+  this.contact=b.mesh(mat)
+  this.pool=[];this.loaded=true;this.resize()
+ }
+ rebuild(){
+  const c=this.cfg
+  if(this.markIndex!==c.car){
+   const t=this.U.plate.value
+   paintMarks(t.image.getContext('2d'),c.car);t.needsUpdate=true;this.markIndex=c.car
+   this.U.badgeFit.value.set([-.176,-.28,-.364,-.36,-.19,-.11,-.49,-.19,-.44,-.37][c.car],[.564,.521,.57,.654,.541,.556,.786,.576,.533,.578][c.car])
+  }
+  this.heroGeo?.dispose()
+  this.heroGeo=buildHero(this.mat,this.shells[c.car],c.car,c)
+  this.lastCapture=-10
+ }
+ resize(){
+  let q=this.cfg.quality,lim=q===1?854:q===2?1920:1440
+  const scale=Math.min(innerWidth*devicePixelRatio,lim)/innerWidth*(q===0?this.scale:1)
+  this.r.setSize(Math.round(innerWidth*scale),Math.round(innerHeight*scale),false)
+  this.cam.aspect=innerWidth/innerHeight;this.cam.updateProjectionMatrix()
+ }
+ drawCar(model,x,z,yaw,roll,color,brake,turn,hero=false,speed=0){
+  let i=this.count++,obj=this.pool[i]
+  if(!obj){
+   const car=this.models[0].clone(),ground=this.contact.clone()
+   obj={car,ground}
+   for(const mesh of [ground,car]){
+    this.scene.add(mesh);mesh.frustumCulled=false
+    mesh.onBeforeRender=()=>{
+     const u=this.U
+     u.spray.value=obj.spray;u.wheelPhase.value=obj.spin;u.wheelTurn.value=obj.turnAngle
+     rgb(obj.color,u.paint.value);u.stopLight.value=obj.brake;u.turn.value=obj.turn;u.hero.value=obj.hero
+     this.mat.uniformsNeedUpdate=true
+    }
+   }
+   this.pool.push(obj)
+  }
+  obj.spray=clamp(speed/50)
+  obj.spin=this.room.visible?0:mod((this.U.travel.value-z)/.347,Math.PI*2);obj.turnAngle=hero?this.turnAngle:yaw*.49
+  obj.color=color;obj.brake=brake;obj.turn=turn;obj.hero=+hero
+  const m=obj.car,g=obj.ground
+  m.geometry=hero?this.heroGeo:(Math.abs(z)<(this.cfg.quality===1?39:76)?this.models:this.simple)[model].geometry
+
+  g.visible=m.visible=true
+  m.position.set(x,0,z);m.rotation.set(0,-yaw,-roll,'YXZ')
+  g.position.copy(m.position);g.rotation.y=-yaw
+  g.renderOrder=1000-Math.abs(z);m.renderOrder=g.renderOrder+.02
+ }
+ render(d,view,menu,time,dt){
+  if(!this.loaded)return
+  this.r.info.reset()
+  const cfg=this.cfg,U=this.U,cam=this.cam
+  U.special.value=cfg.car===9?2:cfg.car===6?1:0
+  U.insignia.value=cfg.insignia
+  this.room.visible=menu;this.room.position.x=d.x;U.inStudio.value=+menu
+  rgb(cfg.caliper,U.caliper.value);rgb(cfg.rimColor,U.rimColor.value);rgb(cfg.accent,U.accent.value)
+  U.finish.value=cfg.finish;U.design.value=cfg.design;U.glassTint.value=cfg.tint;U.rainTime.value=time
+  const daytime=!menu&&cfg.light===2
+  U.sky.value=this.skies[+daytime];U.sun.value=daytime?(cfg.wet===4?.42:cfg.wet===2?.63:1):0
+  U.travel.value=mod(d.s,3456);U.px.value=d.x;U.wet.value=menu?1:[0,.76,1,.34,1][cfg.wet];U.night.value=menu?1:(cfg.light===1?.53:1)*(cfg.wet===4?.68:1)
+  U.mist.value=+(!menu&&cfg.wet===3);U.storm.value=+(!menu&&cfg.wet===4)
+  U.beam.value=+(d.flash>0&&(d.flash>.32||d.flash<.19))
+  const speed=d.v/88
+  const cockpit=view===1,hood=view===2
+  this.follow=approach(this.follow,menu?0:clamp(d.lat*.079,-.9,.9),8,dt)
+  let fov=menu?40:cockpit?64:hood?59:54
+  cam.fov=fov+(menu?0:speed*10)+Math.max(0,1.42-cam.aspect)*18
+  cam.updateProjectionMatrix()
+  let tilt=.079
+  if(menu){
+   const a=this.angle+.095*Math.sin(time*.25),r=(cam.aspect<1.2?Math.max(8.75,7.05/cam.aspect):Math.max(7.32,12.8/cam.aspect))*this.zoom
+   cam.position.set(d.x+Math.sin(a)*r,1.52+.13*Math.cos(time*.26)+this.lift,Math.cos(a)*r)
+   this.closeUp=approach(this.closeUp,+this.wheelView,8,dt)
+   const f=this.closeUp,axle=profile[cfg.car][1]
+   if(f>.001)cam.position.lerp(new T.Vector3(d.x+2.55,.561,-axle-.42-.09*Math.sin(time*.5)),f)
+   cam.lookAt(d.x+.93*f,.754-.39*f,-axle*f)
+   cam.setViewOffset(innerWidth,innerHeight,cam.aspect>1.2?-innerWidth*.133:0,cam.aspect>1.2?innerHeight*(document.body.dataset.trim==="yes"?.015:.108):innerHeight*.188,innerWidth,innerHeight)
+   tilt=.013
+  }else{
+   cam.clearViewOffset()
+   const j=d.shake*Math.sin(time*87)*.075+speed*.003*Math.sin(time*41)
+   const high=cfg.car===6||cfg.car===3
+   const y=cockpit?(high?1.54:cfg.car===8?1.035:1.218):hood?(high?1.32:1.1):2.425+speed*.29+(high?.26:0)
+   cam.position.set(d.x+(cockpit?-.32:hood?0:-this.follow)+j,y+j,cockpit?-.084:hood?-1.31:6.84+speed*.62)
+   cam.position.y-=.046*d.brake
+   tilt=cockpit?.024:hood?.045:.121
+   cam.rotation.order='YXZ'
+   cam.rotation.set(-tilt-.012*d.brake+.009*d.load+j,-d.yaw*(cockpit?.61:.262)-this.follow*.041,-d.roll*.52-j*.41)
+  }
+  this.bg.bearing.value=.027*Math.sin(d.s*.007272)+cam.rotation.y*.043
+  this.bg.tilt.value=menu?.055:-tilt*1.19;this.bg.aspect.value=cam.aspect
+  const limit=cfg.quality===1?285:480
+  this.track.forEach((m,i)=>{
+   let z=mod(d.s-i*96+1728,3456)-1728
+   m.visible=!menu&&z<(cockpit?276:156)&&z>-limit
+   m.position.z=z;m.renderOrder=-120+z*.19
+  })
+  this.turnAngle=menu?0:d.steer*.126
+  this.count=0
+  if(!menu)for(const t of d.traffic){
+   let z=d.s-t.s
+   if(z>(cockpit?116:10)||z< -limit)continue
+   this.drawCar(t.model,t.x,z,t.rot,0,palette[t.color],t.brake,t.turn&&Math.sin(d.age*11)>0?t.turn:0,false,t.v)
+  }
+  if(menu||view===0)this.drawCar(cfg.car,d.x,0,d.yaw,d.roll,cfg.bodyColor,d.brake,0,true,d.v)
+  for(let i=this.count;i<this.pool.length;i++)this.pool[i].car.visible=this.pool[i].ground.visible=false
+  const r=this.r,cheap=cfg.quality===1||this.scale<.77
+  r.getDrawingBufferSize(U.buf.value)
+  const capture=menu||view===0
+  U.probeReady.value=0
+  if(this.wasMenu!==menu){this.lastCapture=-10;this.wasMenu=menu}
+  if(capture&&time-this.lastCapture>(menu?4:cheap?.22:.067)){
+   this.lastCapture=time
+   const own=this.pool[this.count-1]
+   own.car.visible=own.ground.visible=false
+   U.probe.value=null
+   const hidden=[]
+   const distant=this.track.filter(m=>m.visible&&(m.position.z< -100||m.position.z>136))
+   for(const m of distant)m.visible=false
+   for(let i=0;i<this.count-1;i++){
+    const o=this.pool[i]
+    if(Math.abs(o.car.position.z)>46){o.ground.visible=o.car.visible=false;hidden.push(o)}
+   }
+   this.envCam.position.set(d.x,1.27,0)
+   U.wet.value=0
+   this.envCam.update(r,this.scene)
+   U.wet.value=menu?1:[0,.76,1,.34,1][cfg.wet]
+   for(const m of distant)m.visible=true
+   for(let o of hidden)o.ground.visible=o.car.visible=true
+   own.car.visible=own.ground.visible=true
+   U.probe.value=this.envRT.texture
+  }
+  U.probeReady.value=+capture
+  if(menu||cfg.wet){
+   const width=cheap?288:Math.min(832,Math.floor(U.buf.value.x*.5))
+   this.poolRT.setSize(width,Math.round(width/cam.aspect))
+   U.puddles.value=null;U.reflection.value=1
+   const trim=this.track.filter(m=>m.visible&&(m.position.z< -(cheap?64:158)||m.position.z>120))
+   for(const m of trim)m.visible=false
+   const culled=this.pool.filter(o=>o.car.visible&&Math.abs(o.car.position.z)>(cheap?55:115))
+   for(const o of culled)o.car.visible=o.ground.visible=false
+   r.setRenderTarget(this.poolRT)
+   r.render(this.scene,cam)
+   r.setRenderTarget(null)
+   for(const m of trim)m.visible=true
+   for(const o of culled)o.car.visible=o.ground.visible=true
+   U.puddles.value=this.poolRT.texture;U.reflection.value=0
+  }
+  const msaa=menu&&cfg.quality!==1?4:0
+  if(this.lens.target.samples!==msaa){
+   this.lens.target.dispose();this.lens.target.samples=msaa
+  }
+  if(cheap)this.r.render(this.scene,cam)
+  else this.lens.draw(this.r,this.scene,cam,d,menu)
+  if(cockpit&&!menu){
+   U.wet.value=0
+   const r=this.r,m=this.mirror,[x,y,w,h]=mirrorBox(innerWidth,innerHeight)
+   const sx=r.domElement.width/innerWidth,sy=r.domElement.height/innerHeight
+   m.position.set(d.x,1.35,1.06)
+   m.rotation.set(-.036,Math.PI,0,'YXZ')
+   m.projectionMatrix.elements[0]=-Math.abs(m.projectionMatrix.elements[0])
+   const rect=[x*sx,(innerHeight-y-h)*sy,w*sx,h*sy].map(Math.round)
+   r.setScissorTest(true);r.setViewport(...rect);r.setScissor(...rect)
+   this.bg.tilt.value=-.017
+   r.render(this.scene,m)
+   r.setScissorTest(false);r.setViewport(0,0,r.domElement.width,r.domElement.height)
+  }
+ }
+}
