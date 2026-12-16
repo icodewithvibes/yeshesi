@@ -135,7 +135,7 @@ function garage(){
 function drive(restart=true,remote=false){
  if(duo?.active&&!remote){
   if(restart){duo.restart();return}
-  duo.send({hold:false,epoch:duo.epoch})
+  duo.hold(false)
  }
  if(phase==='load')return
  if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
@@ -156,7 +156,7 @@ function summary(){
 }
 function pause(remote=false){
  if(phase!=='run')return
- if(duo.active&&remote!==true)duo.send({hold:true,epoch:duo.epoch})
+ if(duo.active&&remote!==true)duo.hold(true)
  state('pause');paused()
 }
 function paused(){

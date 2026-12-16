@@ -50,7 +50,7 @@ export class Duo{
   const d=this.d
   if(m.busy)return this.fail('This room already has two drivers.')
   if(Number.isFinite(m.ping))return this.send({pong:m.ping})
-  if(m.pong===this.probe){let ms=clamp(clock()-m.pong,0,2000);this.ping=this.ping?this.ping*.56+.44*ms:ms;return}
+  if(Number.isFinite(m.pong)&&m.pong===this.probe){let ms=clamp(clock()-m.pong,0,2000);this.ping=this.ping?this.ping*.56+.44*ms:ms;return}
   if(!this.active){
    if(!valid(m.hello,[9,0xffffff])||(!this.host&&!valid(m.setup,[5,4,2,2,2])))return
    this.saved=Object.fromEntries(['mode','start','wet','light','flow','density'].map(k=>[k,this.cfg[k]]))
@@ -60,8 +60,15 @@ export class Duo{
    this.ui.start();this.reset()
    return
   }
-  if(this.host&&m.restart){this.restart();return}
-  if(!this.host&&Number.isSafeInteger(m.reset)&&m.reset>this.epoch){this.epoch=m.reset;this.ui.start();this.reset();return}
+  if(this.host&&m.restart&&m.epoch===this.epoch){this.restart();return}
+  if(!this.host&&Number.isSafeInteger(m.reset)&&m.reset>this.epoch){
+   // Keep a pause pressed during the restart round trip, including the open Garage action.
+   const paused=this.pendingPause
+   this.epoch=m.reset;this.restarting=this.pendingPause=false
+   this.ui.start();this.reset()
+   if(paused){this.ui.hold(true);this.hold(true)}
+   return
+  }
   if(m.epoch!==this.epoch)return
   if(m.beam&&this.host){d.beams(d.remote);return}
   if(typeof m.hold==='boolean'){this.ui.hold(m.hold);return}
@@ -92,8 +99,15 @@ export class Duo{
   d.remote={model:this.identity[0],color:this.identity[1],x:lane(this.host?2:1),s:d.s,v:29,yaw:0,roll:0,brake:0,points:0}
   this.packet=null;this.posted=this.trafficAt=-1000
  }
+ hold(value){
+  if(this.restarting)this.pendingPause=value
+  else this.send({hold:value,epoch:this.epoch})
+ }
  restart(){
-  if(!this.host){this.send({restart:true});return}
+  if(!this.host){
+   if(!this.restarting){this.restarting=true;this.pendingPause=false;this.send({restart:true,epoch:this.epoch})}
+   return
+  }
   this.send({reset:++this.epoch});this.ui.start();this.reset()
  }
  tick(dt){
@@ -131,6 +145,7 @@ export class Duo{
    // Keep the current road intact until the driver goes back to the garage.
    this.ui.restore(this.saved);this.saved=null
   }
+  this.restarting=this.pendingPause=false
   this.active=false;this.waiting=0;this.probe=this.last=0
   p?.destroy()
  }
