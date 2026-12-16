@@ -40,7 +40,7 @@ export class Duo{
    if(this.channel!==c)return
    const a=this.cfg
    this.last=clock()
-   this.send({hello:[a.car,a.bodyColor],setup:this.host?[a.start,a.wet,a.light,a.flow,a.density]:null})
+   this.send({profile:this.ui.profile?.(),hello:[a.car,a.bodyColor],setup:this.host?[a.start,a.wet,a.light,a.flow,a.density]:null})
   })
   c.on('data',m=>{if(c===this.channel&&m&&typeof m==='object')this.receive(m)})
   c.on('close',()=>{if(c===this.channel)this.fail('Driver left. You can continue solo.')})
@@ -58,7 +58,9 @@ export class Duo{
    this.saved=Object.fromEntries(['mode','start','wet','light','flow','density'].map(k=>[k,this.cfg[k]]))
    if(!this.host)[this.cfg.start,this.cfg.wet,this.cfg.light,this.cfg.flow,this.cfg.density]=m.setup
    this.cfg.mode=0
-   this.ping=0;this.probe=0;this.identity=m.hello;this.waiting=0;this.active=true;this.epoch=1
+   this.ping=0;this.probe=0;this.identity=m.hello
+   this.profile=Array.isArray(m.profile)&&typeof m.profile[0]==='string'&&/^[a-z0-9]{8}$/.test(m.profile[0])&&Number.isInteger(m.profile[1])&&m.profile[1]>=0&&m.profile[1]<7?m.profile:null
+   this.waiting=0;this.active=true;this.epoch=1
    this.ui.start();this.reset()
    return
   }
@@ -91,6 +93,11 @@ export class Duo{
   this.rx=m.n
   const [s,x,v,lat,y,r,b,points,kick]=m.p
   if(Math.abs(s-d.s)>5000||Math.abs(x)>8||v<0||v>96||Math.abs(lat)>22||Math.abs(y)>2||Math.abs(r)>1||Math.abs(kick)>2)return
+  if(!Number.isSafeInteger(points)||points<0||points>999999999)return
+  if(this.profile&&points>0&&points!==(this.packet?.points||0)){
+   if(Number.isInteger(m.tier)&&m.tier>=0&&m.tier<7)this.profile[1]=m.tier
+   this.ui.rival?.(this.profile[0],this.profile[1],this.identity[0],points)
+  }
   const lag=clamp(this.ping*.0005,0,.115)
   this.packet={s,x,v,lat,y,r,b,points,kick,lag,time:clock()}
   if(Number.isInteger(m.damage)&&m.damage>=0&&m.damage<=4294967295)d.remote.damage=m.damage
@@ -159,7 +166,7 @@ export class Duo{
   }
   if(now-this.posted<23||this.channel?.dataChannel?.bufferedAmount>16384)return
   this.posted=now
-  const m={damage:d.damage,n:this.seq++,epoch:this.epoch,p:[round(d.s),round(d.x),round(d.v),round(d.lat),round(d.yaw),round(d.roll),round(d.brake),d.points,round(d.spin)]}
+  const m={tier:this.ui.profile?.()[1],damage:d.damage,n:this.seq++,epoch:this.epoch,p:[round(d.s),round(d.x),round(d.v),round(d.lat),round(d.yaw),round(d.roll),round(d.brake),d.points,round(d.spin)]}
   if(this.host&&now-this.trafficAt>=72){
    this.trafficAt=now;m.t=[]
    for(const t of d.traffic)m.t.push(round(t.s-d.s),round(t.x),round(t.v),t.model,t.color,round(t.rot+t.spin),t.brake,t.turn,t.damage,t.generation)

@@ -4,6 +4,12 @@
 
 An original WebGL 2 highway game. Choose one of ten cars, drag in the showroom to orbit, scroll to zoom and select Customize for per-car paint, wheel, tint, wing, badge and livery settings. The Garage tab offers a 3.456 km loop with six starting districts, a daily seeded 90-second run, three-minute Sprint, ten-minute Endurance, Cruise and free driving. Records are local. The daily traffic seed changes at UTC midnight. Settings and personal builds persist where the browser permits local storage.
 
+## Leaderboard and credits
+
+Open Leaderboard or press L in the garage. Free drive tracks your ten highest runs. Daily, Sprint and Endurance count finished runs. Rivals compares the best scores seen in your two-driver rooms. The game shares an automatically generated pilot tag, rank and score with your room partner. These are casual local records without server verification. Clearing site data erases them.
+
+Earn one XP per ten points and one credit per six points, rounded up per pass. Threads, cuts and splits add 12, 25 and 35 credits. Seven ranks run from Rookie to Legend. Open Shop to unlock cosmetic sets once and equip them on any car. Cars and repairs are free. Credits have no real-world value.
+
 ## Two-driver free drive
 
 Pick your car, open **Online**, then choose **Create room**. Share the seven-character code privately. Your partner opens **Online**, enters the code and selects **Join**. The session starts automatically. Either driver can pause, resume or restart the pair. Choose Garage to disconnect. The other player can keep driving solo.
@@ -43,6 +49,7 @@ The Badges control cycles through Off, Factory, Signature and Blackout. Signatur
 ## Building and testing
 
 - `node tools/test.mjs` uses Node 26 and checks the fixed-step simulation.
+- `node tools/career-test.mjs` checks credits, rank, purchases and standings.
 - `node tools/contact-test.mjs` checks the collision solver, damage, repairs and traffic density.
 - `node tools/duo-test.mjs` checks multiplayer synchronization.
 - `python tools/package.py YesHesi.html` creates the standalone edition with inline modules, media and textures. Python 3.10+ is sufficient.

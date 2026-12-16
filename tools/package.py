@@ -20,6 +20,7 @@ for f in sorted(assets.glob('*.js')):
  src=src.replace("loader.loadAsync(path.includes('/')?path:'drive/'+path)","loader.loadAsync(window.media[path.includes('/')?path:'drive/'+path])")
  src=src.replace("src=\\\"drive/car'+i+'.jpg\\\"", "src=\\\"'+window.media['drive/car'+i+'.jpg']+'\\\"")
  src=src.replace("""src="drive/car'+i+'.jpg" ""","""src="'+window.media['drive/car'+i+'.jpg']+'" """)
+ src=src.replace('pic.src="drive/car"+car+".jpg"', 'pic.src=window.media["drive/car"+car+".jpg"]')
  src=src.replace("pic.src='drive/'+key+i+'.jpg'","pic.src=window.media['drive/'+key+i+'.jpg']")
  imports['yh/'+f.name]=data('text/javascript',src.encode('utf8'))
 s=(root/'index.html').read_text(encoding='utf8')

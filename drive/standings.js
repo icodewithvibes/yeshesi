@@ -1,0 +1,47 @@
+import {ranks,editions} from './career.js'
+import {specs} from './sim.js'
+
+const number=n=>n.toLocaleString('en-US')
+const hex=n=>'#'+n.toString(16).padStart(6,'0')
+export const handle=driver=>'Pilot '+driver.slice(-4).toUpperCase()
+function medal(tier){
+ const stars=Array.from({length:tier+1},(_,i)=>'<circle cx="'+(40+(i-tier/2)*6)+'" cy="32" r="1.9"/>').join('')
+ return '<svg class="medal" viewBox="0 0 80 86" aria-hidden="true"><defs><linearGradient id="alloy" x1=".1" y1="0" x2=".8" y2="1"><stop stop-color="#8794a8"/><stop offset=".41" stop-color="white"/><stop offset=".63" stop-color="#76849c"/><stop offset="1" stop-color="#e8eaf1"/></linearGradient></defs><g fill="url(#alloy)"><path fill-rule="evenodd" d="M40 3 73 16 69 51 40 81 11 51 7 16ZM40 7 11 19 15 50 40 76 65 50 69 19Z"/><path d="m17 39 23 11 23-11-1 9-22 20-22-20zM16 22 40 12 64 22 40 18z"/>'+stars+'</g></svg>'
+}
+export function standings(panel,c,mode,equip,close){
+ let tab=mode===4?0:mode
+ let notice=''
+ function draw(focus){
+  const store=tab===5,room=tab===4
+  const rows=store?[]:c.boards[tab].filter(r=>tab!==1||r.day===Math.floor(Date.now()/86400000))
+  const tabs=['Free drive','Daily','Sprint','Endurance','Rivals','Shop']
+  const lead=store?'Color collections':room?'Room rivals':'Leaderboard'
+  const empty=room?'Create or join a room in Online. Your best scores appear here as you pass traffic.':tab===0?'Pass your first car in Free drive to place on the board.':'Finish a scored '+['','Daily','Sprint','Endurance'][tab]+' run to place on the board.'
+  const list=rows.map((r,i)=>{
+   const car=r.car,pic=new Image()
+   pic.src="drive/car"+car+".jpg"
+   return '<li><b class="place">'+String(i+1).padStart(2,'0')+'</b><img alt="" src="'+pic.src+'"><span><strong>'+(room?(r.driver===c.driver?'You':handle(r.driver)):specs[car].name)+'</strong><small>'+(room?specs[car].name:new Date(r.time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))+'</small></span><span class="tier">'+ranks[r.rank]+'</span><b class="points">'+number(r.points)+' <small>PTS</small></b></li>'
+  }).join('')
+  const shop=()=>editions.map(([name,cost,rank,paint,accent,rim],i)=>{
+   const own=c.owned[i],locked=!own&&(c.rank<rank||c.credits<cost)
+   const action=own?'Equip':c.rank<rank?ranks[rank]+' rank':number(cost)+' CR'
+   return '<button class="edition" data-item="'+i+'" '+(locked?'disabled':'')+' aria-label="'+name+' '+(own?'Equip':locked?'Locked':'Buy')+' '+action+'"><span style="--paint:'+hex(paint)+';--accent:'+hex(accent)+';--rim:'+hex(rim)+'"></span><strong>'+name+'</strong><small>'+action+'</small></button>'
+  }).join('')
+  const info=store?'Buy once for all cars. Equip replaces the current paint, graphics and wheels.':room?'Best score per driver from your rooms, saved here. Online drivers see your pilot tag and rank.':tab===1?'Today’s best 10 completed runs on this device. Resets at midnight UTC.':'Your 10 best '+(tab?'completed runs':'runs')+' on this device, across cars and setups.'
+  panel.innerHTML='<div class="careerHead"><div>'+medal(c.rank)+'</div><div class="identityCard"><small>'+handle(c.driver)+'</small><h2>'+ranks[c.rank]+'</h2><div class="xp"><i style="width:'+(c.fraction*100)+'%"></i></div><small>'+number(c.xp)+' XP &nbsp; · &nbsp; '+(c.remaining?number(c.remaining)+' to '+ranks[c.rank+1]:'Max rank')+'</small></div><div class="wallet"><small>Balance</small><b>'+number(c.credits)+' <small>CR</small></b></div><button id="dismiss" aria-label="Back to garage">×</button></div>'+
+   '<div class="boardTabs">'+tabs.map((t,i)=>'<button aria-pressed="'+(tab===i)+'" data-tab="'+i+'">'+t+'</button>').join('')+'</div>'+
+   '<div class="boardLabel"><h3>'+lead+'</h3><small>'+(room?'Online rooms':store?'Cosmetics':'Personal')+'</small></div>'+
+   (store?'<div class="editions">'+shop()+'</div>':list?'<ol class="rows">'+list+'</ol>':'<div class="emptyBoard">'+empty+'</div>')+
+   '<p class="boardNote" role="status">'+(c.temporary?'Storage unavailable. This session may not save. ': '')+(notice||info)+'</p><small>Earn XP and credits on passes. Threads, cuts and splits pay extra.</small>'
+  panel.querySelector('#dismiss').onclick=close
+  panel.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=+b.dataset.tab;notice='';draw('[data-tab="'+tab+'"]')})
+  panel.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>{
+   const i=+b.dataset.item
+   if(c.owned[i]){close();equip(editions[i]);return}
+   if(c.buy(i)){notice=editions[i][0]+' unlocked. Equip it on any car.';draw('[data-item="'+i+'"]')}
+  })
+  if(focus)panel.querySelector(focus)?.focus({preventScroll:true})
+ }
+ draw()
+ panel.showModal()
+}

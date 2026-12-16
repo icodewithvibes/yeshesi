@@ -1,3 +1,8 @@
+import {Career,ranks} from './career.js'
+import {standings,handle} from './standings.js'
+let storage
+try{storage=localStorage}catch{}
+const career=new Career(storage)
 import {mass} from './contact.js'
 import {Duo,roomCode} from './duo.js'
 import {badge} from './marks.js'
@@ -57,6 +62,7 @@ function updateMenu(){
  $('specinfo').textContent=specs[cfg.car].label+'  ·  '+speed(specs[cfg.car].limit)+' '+label('units')
  body.dataset.cruise=cfg.mode===4?'yes':'no'
  $('record').textContent=cfg.mode===4?'UNSCORED':'Personal best    /    '+(best[recKey()]||0).toLocaleString()
+ $('balance').textContent=ranks[career.rank]+'   ·   '+career.credits.toLocaleString()+' CR'
  $('sound').textContent=cfg.volume?'Sound on':'Sound off'
  $('colors').innerHTML=finishes.map((c,i)=>'<button style="--p:#'+c.toString(16).padStart(6,'0')+'" aria-label="'+['Silver','Graphite','Red','Blue','White'][i]+'" class="'+(cfg.paint===i?'active':'')+'"></button>').join('')
  Array.from($('colors').children).forEach((el,i)=>el.onclick=()=>{cfg.paint=i;cfg.bodyColor=finishes[i];save();updateMenu()})
@@ -85,11 +91,12 @@ function event(type,a,b,c){
  if(type==='hit')popup('CONTACT   /   CHAIN LOST')
  if(type==='repair')popup('BODY REPAIRED',1)
  if(type==='score'){
-  popup(a+'   +'+b+(a!=='PASS'?'   ·   '+Math.max(0,c).toFixed(2)+' m':''));record()
+  const tier=career.rank,pay=career.score(a,d.points,cfg.car)
+  popup((tier!==career.rank?ranks[career.rank].toUpperCase()+' ↑  ·  ':'')+a+'   +'+b+(a!=='PASS'?'   ·   '+Math.max(0,c).toFixed(2)+' m':'')+'   ·   +'+pay+' CR');record()
  }
  if(type==='yield')popup(a>0?'SIGNAL   →':'←   SIGNAL',.88)
  if(type==='flash')popup('HIGH BEAMS',.66)
- if(type==='finish'){record();state('result');summary()}
+ if(type==='finish'){career.finish(cfg.car);record();state('result');summary()}
 }
 function applyBuild(reset){
  const standard={...defaults,caliper:[0xd7dae1,0xf34927,0xc4422a,0xabb2c3,0xd65831,0x5b6068,0xffed00,0xe91e11,0xe62721,0x9b151a][cfg.car],insignia:1,paint:3,tint:0,bodyColor:0x2c69be,rimColor:0xcdd4de,accent:0xeff4ff,...[{}, {bodyColor:0xc32b34,paint:2,rims:0,wing:2,design:3}, {bodyColor:0xeeeae3,paint:4,rims:1,wing:0,accent:0xd4271a},{bodyColor:0x26303e,paint:1,rims:3,wing:1},{bodyColor:0xefede6,paint:4,rims:0,wing:0,accent:0xca3c21},{bodyColor:0xb43a1d,paint:2,rims:0,wing:0,design:1,accent:0x121212},{bodyColor:0x545962,paint:-1,rims:2,rimColor:0x34363c,wing:1,insignia:2,tint:1,accent:0xffed00},{bodyColor:0xf26019,paint:-1,rims:1,rimColor:0x2e3239,wing:2,accent:0xd21d13},{bodyColor:0xe22114,paint:-1,rims:2,rimColor:0x535967,wing:1,accent:0xd42918},{bodyColor:0xe31018,paint:-1,tint:1,insignia:2,rims:2,rimColor:0x373941,wing:1,accent:0x151618}][cfg.car]}
@@ -166,12 +173,12 @@ function drive(restart=true,remote=false){
  }
  if(phase==='load')return
  if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
- if(restart){record();d.reset();popUntil=0;road.follow=0;showHint=6}
+ if(restart){record();career.start(cfg.mode,duo.active||!!restoreRoad);d.reset();popUntil=0;road.follow=0;showHint=6}
  audio.start();state('run');updateMenu();last=performance.now();timer=last;frames=0;frameTimes=[];slow=0
  $('notes').textContent='WASD    Drive     /     C    Camera     /     H    Flash     /     Esc    Pause'
 }
 function stats(){
- return '<div class="numbers">'+d.points.toLocaleString()+' pts</div><p>'+d.passes+' passes &nbsp; · &nbsp; '+d.close+' close &nbsp; · &nbsp; '+d.hits+' contacts<br>'+d.cuts+' cuts &nbsp; · &nbsp; '+d.splits+' splits<br>Best chain '+d.bestChain+' &nbsp; · &nbsp; Peak '+speed(d.peak)+' '+label('units')+' &nbsp; · &nbsp; '+((d.s-d.start)/1000).toFixed(2)+' km</p>'
+ return '<div class="numbers">'+d.points.toLocaleString()+' pts</div><p>'+d.passes+' passes &nbsp; · &nbsp; '+d.close+' close &nbsp; · &nbsp; '+d.hits+' contacts<br>'+d.cuts+' cuts &nbsp; · &nbsp; '+d.splits+' splits<br>Best chain '+d.bestChain+' &nbsp; · &nbsp; Peak '+speed(d.peak)+' '+label('units')+' &nbsp; · &nbsp; '+((d.s-d.start)/1000).toFixed(2)+' km</p>'+ (career.mode<0?'':'<div class="payout">'+ranks[career.rank]+' &nbsp; · &nbsp; +'+career.gained.toLocaleString()+' XP &nbsp; · &nbsp; +'+career.earned.toLocaleString()+' CR</div>')
 }
 function dialog(html){
  panel.innerHTML=html;if(!panel.open)panel.showModal()
@@ -203,7 +210,7 @@ function setup(){
 }
 function rooms(){
  section='room'
- dialog('<h2>Drive together</h2><p>Pick a car first. The host sets the district, sky, weather and traffic. Both cars can collide. Repairs only affect your own car.</p><button id="create" class="wide primary">Create room</button><p>Or join with a room code</p><input id="code" placeholder="7 letters or digits" spellcheck="false" maxlength="7" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">Two drivers · Direct WebRTC connection via PeerJS</p>')
+ dialog('<h2>Drive together</h2><p>Pick a car first. The host sets the district, sky, weather and traffic. Both cars can collide. Repair your own car for free. Your partner sees your pilot tag, rank and score.</p><button id="create" class="wide primary">Create room</button><p>Or join with a room code</p><input id="code" placeholder="7 letters or digits" spellcheck="false" maxlength="7" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">Two drivers · Direct WebRTC connection via PeerJS</p>')
  $('cancel').onclick=back
  $('create').onclick=()=>connect(true)
  $('join').onclick=()=>connect(false)
@@ -219,7 +226,17 @@ function connect(host){
  try{duo.open(code,host)}catch{duo.fail('Could not start WebRTC. Check your browser settings.')}
 }
 $('online').onclick=rooms
+$('career').onclick=$('balance').onclick=()=>{
+ section='career'
+ panel.classList.add('career')
+ standings(panel,career,cfg.mode,pack=>{
+  const [,,,bodyColor,accent,rimColor,caliper,finish,rims,design]=pack
+  Object.assign(cfg,{paint:-1,bodyColor,accent,rimColor,caliper,finish,rims,design})
+  road.rebuild();trim(false);road.angle=2.24;road.zoom=1.1;road.lift=.33;save();updateMenu()
+ },back)
+}
 function back(){
+ if(section==='career'){panel.close();panel.classList.remove('career');section='menu';updateMenu();return}
  if(section==='room'){duo.close();section='menu';panel.close();return}
  if(section==='choice'){panel.close();section='menu'}
  else if(section==='setup'){if(phase==='pause')paused();else panel.close()}
@@ -262,6 +279,7 @@ function action(code){
  if(code==='KeyM')mute()
  if(code==='KeyF')$('full').click()
  if(phase==='menu'){
+  if(code==='KeyL')$('career').click()
   if(code==='Escape')trim(false)
   if(['Enter','Space'].includes(code))drive()
   if(code==='ArrowRight'||code==='ArrowLeft'){cycle('car',code==='ArrowRight'?1:-1);if(body.dataset.trim==='yes')trim(true)}
@@ -324,7 +342,7 @@ function hud(){
  if(d.remote){
   const t=d.remote,gap=t.s-d.s
   c.fillStyle='#6bc5ff';c.fillRect(101+11.056*t.x,clamp(155-gap*1.38,15,198),16,25)
-  $('signal').textContent=specs[t.model].name+'   ·   '+(gap>=0?'+':'')+Math.round(gap)+' m   ·   '+Math.round(duo.ping)+' ms'
+  $('signal').textContent=(duo.profile?handle(duo.profile[0])+'  ·  '+t.points.toLocaleString()+' pts':specs[t.model].name)+'   ·   '+(gap>=0?'+':'')+Math.round(gap)+' m   ·   '+Math.round(duo.ping)+' ms'
  }else $('signal').textContent=''
  $('where').textContent=districts[zone(d.s)]
  $('dist').textContent=((d.s-d.start)/1000).toFixed(2)+' KM   /   '+d.passes+' PASSES'
@@ -346,7 +364,7 @@ function loop(t){
  if(phase==='load'||document.hidden)return
  const input=controls()
  if(phase==='inspect'){road.render(inspection,0,true,t*.001,dt);return}
- if(phase==='pause'||phase==='result')return
+ if(phase==='pause'||phase==='result'||(panel.open&&section==='career'))return
  if(phase==='run'){
   acc+=dt
   while(acc>=1/100&&phase==='run'){acc-=.01;d.step(.01,input)}
@@ -379,6 +397,8 @@ async function boot(){
   road.cabin.rain=storm
   road.cabin.build(d)
   duo=new Duo(d,{
+   profile:()=>[career.driver,career.rank],
+   rival:(driver,rank,car,points)=>career.rival(driver,rank,car,points),
    start(){drive(true,true)},
    restore(s){restoreRoad=s},
    hold(on){if(on)pause(true);else if(phase==='pause'||phase==='inspect')drive(false,true)},
@@ -386,7 +406,7 @@ async function boot(){
    lost(s){if(phase==='menu'){rooms();$('status').textContent=s}else{popup(s,3);$('signal').textContent='';if(phase==='pause'){$('panel').querySelector('h2').textContent='Driver left · Solo'}}}
   })
   addEventListener('pagehide',()=>duo.close())
-  if(location.search.includes('bench'))window.bench={duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio}
+  if(location.search.includes('bench'))window.bench={career,duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio}
   road.render(d,cfg.camera,true,0,0);state('menu');updateMenu();requestAnimationFrame(loop)
  }catch(e){
   console.error(e)

@@ -172,3 +172,40 @@ body[data-state=inspect] #rain{visibility:hidden}
 #checkBody{position:absolute;top:calc(4vh + 72px);left:3vw;padding:8px 13px;border-radius:10px;font-size:12px;background:#11151dd9;color:#ecf1fb}
 #checkBody[hidden]{display:none}
 @media(max-height:580px){#inspection{padding:7px 12px;bottom:2%}#inspection small{display:none}#inspection button{margin-top:5px}}
+#balance{padding:6px 11px;font-size:12px;letter-spacing:.01em}
+#panel.career{max-width:min(660px,95vw);border:1px solid #ffffff26;color:#ededef;background:radial-gradient(ellipse at 15% -45%,#455268,transparent 60%),linear-gradient(147deg,#191b20f7,#0c0d10fa);padding:26px;font-variant-numeric:tabular-nums;scrollbar-width:thin}
+.careerHead,.boardLabel,.rows li,.boardTabs,.edition,.payout{display:flex;align-items:center}
+.careerHead{gap:16px}.careerHead h2{margin:1px 0 5px;line-height:1.14;font-size:32px;font-weight:650}
+.medal{width:76px;filter:drop-shadow(0 5px 10px #0006)}
+.career small,.payout{font-size:12px;color:#b7bdca;font-weight:450;letter-spacing:0}
+.xp{background:#ffffff17;width:min(31vw,212px);height:4px;border-radius:4px;margin:9px 0 4px;overflow:hidden}
+.xp i{display:block;height:100%;background:linear-gradient(95deg,#7f93b5,#ededef);transform-origin:left;animation:grow .55s var(--yta-ease)}
+@keyframes grow{from{transform:scaleX(0)}}
+.wallet{margin-left:auto;text-align:right}.wallet b{display:block;font-weight:550;font-size:23px;letter-spacing:-.8px}
+#dismiss{width:32px;height:32px;align-self:flex-start;font-size:20px;line-height:1;flex-shrink:0}
+.boardTabs{border-radius:14px;background:#0004;padding:4px;margin:22px 0 21px;border:1px solid #ffffff13;gap:3px}
+.boardTabs button{flex:auto;background:transparent;border:0;color:#bfc4cf;font-size:13px;padding:9px 3px;border-radius:10px}
+.boardTabs button:hover{background:#ffffff10}.boardTabs button[aria-pressed=true]{background:linear-gradient(#fff,#c9d1dc);color:#121214;font-weight:600}
+.boardLabel{justify-content:space-between;margin-bottom:12px}.boardLabel h3{font-weight:560;letter-spacing:-.65px;font-size:21px;margin:0}.boardLabel small,.wallet>small{text-transform:uppercase;letter-spacing:.13em;font-size:10px}
+.rows{padding:0;list-style:none;margin:0;max-height:min(38vh,360px);overflow:auto;scrollbar-width:thin}
+.rows li{gap:15px;border-top:1px solid #ffffff15;padding:11px 12px;font-size:14px}
+.rows li:first-child{background:linear-gradient(115deg,#7f93b52e,#ffffff04);border:1px solid #c9d1dc28;border-radius:13px}
+.rows li:nth-child(2){border:0}.rows strong,.rows small{display:block}.rows strong{font-weight:550;margin-bottom:2px}.rows .points small{display:inline}
+.rows img{width:78px;height:40px;object-fit:cover;border-radius:8px}
+.place{color:#bac3ce;font-size:14px;font-weight:500;font-style:italic}
+.points{margin-left:auto;font-size:18px;letter-spacing:-.6px;white-space:nowrap;font-weight:600}
+.tier{font-size:13px;color:#c9d1dc;margin-left:auto}
+.emptyBoard{border:1px dashed #ffffff24;border-radius:15px;padding:38px 24px;text-align:center;font-size:15px;color:#d4d7de;line-height:1.6}
+.career .boardNote{margin:15px 0 2px}
+.editions{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.edition{padding:14px 10px;gap:10px;text-align:left}.edition:disabled{cursor:default;background:#ffffff02}
+.edition strong{font-size:13px;font-weight:550}.edition small{margin-left:auto}.edition span{display:block;width:46px;height:32px;border-radius:7px;box-shadow:inset 0 0 0 1px #ffffff24;background:linear-gradient(165deg,#ffffff66,transparent 45%,#0005),linear-gradient(108deg,var(--paint) 55%,var(--accent) 55% 66%,var(--paint) 66% 72%,var(--rim) 72%)}
+.payout{border-top:1px solid #ffffff18;padding:12px 0 2px;color:#ededef;font-size:14px}
+@media(max-width:1080px){nav button{padding:8px 10px}.tools{gap:0}.tools button{padding:7px 8px}}
+@media(max-width:710px){
+ #panel.career{padding:15px}.careerHead{gap:8px}.medal{width:44px}.careerHead h2{font-size:23px}.wallet b{font-size:18px}
+ .career small{font-size:10px}.boardTabs{display:grid;grid-template-columns:1fr 1fr 1fr;margin:13px 0}.rows li{padding:8px 5px;gap:8px;font-size:12px}.rows img{width:50px;height:32px}.tier{display:none}.points{font-size:15px}.editions{grid-template-columns:1fr}.edition{padding:9px 10px}
+ header nav button{font-size:10px;padding:7px 6px}
+}
+@media(max-width:385px){header nav button{padding:7px 4px}.rows img,.medal{display:none}}
+@media(prefers-reduced-motion:reduce){.xp i,#panel.career{animation:none}}

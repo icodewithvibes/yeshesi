@@ -1,0 +1,80 @@
+// Credits and progression live on this device. Peers can never write to the wallet.
+export const ranks=['Rookie','Street','Sport','Pro','Elite','Apex','Legend']
+const floors=[0,250,1000,3000,8000,18000,40000]
+const rankFor=xp=>floors.reduce((i,x,j)=>xp>=x?j:i,0)
+export const editions=[
+ ['Moonstone',150,0,0xc3cbd8,0x1a2431,0x434f60,0xb33126,0,3,2],
+ ['Afterglow',400,0,0x841c28,0x181719,0xc2c7d1,0xcb302e,0,1,1],
+ ['Tidal',750,1,0x123869,0xe5edf6,0xb8c4cf,0xecab30,1,5,3],
+ ['Black ice',1350,1,0x16171b,0x798699,0x939ca7,0xb4cce1,2,4,4],
+ ['Porcelain',1900,2,0xedebe2,0x881b23,0x2b292a,0xb81516,0,0,1],
+ ['Quicksilver',3000,3,0x838c9d,0x252631,0x25262a,0xd84b2d,2,2,3]
+]
+const limit=999999999
+const whole=(x,max=limit)=>Number.isSafeInteger(x)&&x>=0&&x<=max
+const id=()=>Math.random().toString(36).slice(2,10).padEnd(8,'0')
+const key='yeshesi.career.v1'
+export class Career{
+ constructor(storage){
+  this.storage=storage
+  let data={}
+  try{data=JSON.parse(storage.getItem(key))||{}}catch{this.temporary=true}
+  this.driver=/^[a-z0-9]{8}$/.test(data.driver)?data.driver:id()
+  this.xp=whole(data.xp)?data.xp:0
+  this.credits=whole(data.credits)?data.credits:0
+  this.owned=editions.map((_,i)=>data.owned?.[i]===true)
+  this.boards=Array.from({length:5},(_,i)=>Array.isArray(data.boards?.[i])?data.boards[i].filter(r=>r&&whole(r.car,9)&&whole(r.points)&&whole(r.rank,6)&&whole(r.time,9e15)&&/^[a-z0-9]{8}$/.test(r.driver)).slice(0,10):[])
+  this.start(0)
+ }
+ get rank(){return rankFor(this.xp)}
+ get remaining(){return (floors[this.rank+1]||this.xp)-this.xp}
+ get fraction(){return this.remaining?(this.xp-floors[this.rank])/(floors[this.rank+1]-floors[this.rank]):1}
+ save(){
+  const {driver,xp,credits,owned,boards}=this
+  try{this.storage.setItem(key,JSON.stringify({driver,xp,credits,owned,boards}));this.temporary=false}catch{this.temporary=true}
+ }
+ start(mode,room=false){
+  this.mode=room?4:mode===4?-1:mode
+  this.run=id();this.day=Math.floor(Date.now()/86400000)
+  this.earned=0;this.gained=0;this.lastPoints=0;this.otherPoints=0
+ }
+ post(driver,rank,car,points){
+  const rows=this.boards[this.mode],time=Date.now()
+  if(!rows||!whole(points)||!points||!whole(car,9)||!whole(rank,6)||!/^[a-z0-9]{8}$/.test(driver))return false
+  const i=rows.findIndex(r=>this.mode===4?r.driver===driver:r.run===this.run)
+  if(i>=0){
+   if(rows[i].points>=points)return false
+   rows.splice(i,1)
+  }
+  rows.push({driver,rank,car,points,time,run:this.run,day:this.day})
+  rows.sort((a,b)=>b.points-a.points||a.time-b.time)
+  if(this.mode===1)for(let i=rows.length-1;i>=0;i--)if(rows[i].day!==this.day)rows.splice(i,1)
+  rows.length=Math.min(rows.length,10)
+  return true
+ }
+ score(tag,points,car){
+  if(this.mode<0||!whole(points)||points<=this.lastPoints)return 0
+  const delta=points-this.lastPoints
+  this.lastPoints=points
+  const pay=Math.ceil(delta/6)+({SPLIT:35,CUT:25,THREAD:12}[tag]||0)
+  const xp=Math.ceil(delta/10)
+  this.gained+=xp;this.earned+=pay
+  this.credits=Math.min(limit,this.credits+pay);this.xp=Math.min(limit,this.xp+xp)
+  if(this.mode===0||this.mode===4)this.post(this.driver,this.rank,car,points)
+  this.save()
+  return pay
+ }
+ finish(car){
+  if(this.mode>0&&this.mode<4&&this.post(this.driver,this.rank,car,this.lastPoints))this.save()
+ }
+ rival(driver,rank,car,points){
+  if(this.mode!==4||driver===this.driver||!whole(points)||points<=this.otherPoints)return
+  this.otherPoints=points
+  if(this.post(driver,rank,car,points))this.save()
+ }
+ buy(i){
+  const pack=editions[i]
+  if(!pack||this.owned[i]||this.rank<pack[2]||this.credits<pack[1])return false
+  this.credits-=pack[1];this.owned[i]=true;this.save();return true
+ }
+}
