@@ -1,18 +1,19 @@
+import {Duo,roomCode} from './duo.js'
 import {badge} from './marks.js'
 import {Storm} from './weather.js'
 import {Drive,clamp,districts,zone,specs,mod} from './sim.js'
 import {Road} from './world.js'
-import {Cabin} from './cabin.js'
 import {Motor} from './audio.js'
 import {finishes} from './mesh.js'
 const $=id=>document.getElementById(id),body=document.body
 const defaults={start:3,mode:0,car:6,paint:-1,finish:0,design:0,rims:2,caliper:0xffed00,wing:1,insignia:2,tint:1,bodyColor:0x545962,accent:0xffed00,rimColor:0x34363c,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
+if(/CrOS/.test(navigator.userAgent))defaults.quality=1
 const cfg={...defaults},best={}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('yeshesi.settings')));Object.assign(best,JSON.parse(localStorage.getItem('yeshesi.records')))}catch{}
-let presets={}
+let duo,restoreRoad,presets={}
 try{presets=JSON.parse(localStorage.getItem('yeshesi.builds'))||{}}catch{}
 const parts=['caliper','insignia','bodyColor','accent','rimColor','rims','wing','tint','finish','design','paint']
-const save=()=>{try{presets[cfg.car]=Object.fromEntries(parts.map(k=>[k,cfg[k]]));localStorage.setItem('yeshesi.builds',JSON.stringify(presets));localStorage.setItem('yeshesi.settings',JSON.stringify(cfg));localStorage.setItem('yeshesi.records',JSON.stringify(best))}catch{}}
+const save=()=>{try{presets[cfg.car]=Object.fromEntries(parts.map(k=>[k,cfg[k]]));localStorage.setItem('yeshesi.builds',JSON.stringify(presets));localStorage.setItem('yeshesi.settings',JSON.stringify({...cfg,...restoreRoad,...duo?.saved}));localStorage.setItem('yeshesi.records',JSON.stringify(best))}catch{}}
 const settings={
  insignia:['Badges','Off','Factory','Signature','Blackout'],wing:['Spoiler','None','Ducktail','Track wing'],design:['Livery','Solid','Twin stripe','Wave','Offset','Slashes'],
  finish:['Finish','Clear coat','Satin','Chrome'],tint:['Window tint','Light','Smoke','Deep'],
@@ -28,11 +29,12 @@ const settings={
 for(let [k,s] of Object.entries(settings))if(!s[1+cfg[k]])cfg[k]=defaults[k]
 let road,d,phase='load',section='menu',last=0,timer=0,acc=0,popUntil=0,showHint=0,lastStamp=0,frames=0,fps=0,slow=0,previous=0,frameTimes=[]
 const storm=new Storm($('rain'))
-const keys=new Set(),audio=new Motor(),cabin=new Cabin($('cabin')),panel=$('panel')
+const keys=new Set(),audio=new Motor(),panel=$('panel')
 const speed=v=>Math.round(v*(cfg.units?3.6:2.23694))
 const label=k=>k==='insignia'&&(cfg.car===6||cfg.car===9)?['Off','Factory','Quarter vinyl','Blackout'][cfg.insignia]:k==='wing'&&(cfg.car===3||cfg.car===6)?['None','Roof lip','Roof wing'][cfg.wing]:settings[k][cfg[k]+1]
 const recKey=()=>cfg.mode?(cfg.mode===1?'daily-'+Math.floor(Date.now()/86400000):'event-'+cfg.mode)+'-'+[cfg.car,cfg.grip,cfg.density,cfg.flow,cfg.start,cfg.wet,cfg.manual].join('.'):'free'
 function record(){
+ if(duo?.active||restoreRoad)return
  const k=recKey()
  if(d.points>(best[k]||0)){best[k]=d.points;save()}
 }
@@ -69,7 +71,7 @@ function cycle(k,delta=1){
  if(k==='wing'||k==='rims')road.rebuild()
  if(k==='quality'){road.scale=1;road.resize()}
  if(['car','start','density','flow','mode'].includes(k))d.reset()
- if(k==='camera')cabin.resize()
+
 
  save();updateMenu()
 }
@@ -90,6 +92,7 @@ function applyBuild(reset){
  const standard={...defaults,caliper:[0xd7dae1,0xf34927,0xc4422a,0xabb2c3,0xd65831,0x5b6068,0xffed00,0xe91e11,0xe62721,0x9b151a][cfg.car],insignia:1,paint:3,tint:0,bodyColor:0x2c69be,rimColor:0xcdd4de,accent:0xeff4ff,...[{}, {bodyColor:0xc32b34,paint:2,rims:0,wing:2,design:3}, {bodyColor:0xeeeae3,paint:4,rims:1,wing:0,accent:0xd4271a},{bodyColor:0x26303e,paint:1,rims:3,wing:1},{bodyColor:0xefede6,paint:4,rims:0,wing:0,accent:0xca3c21},{bodyColor:0xb43a1d,paint:2,rims:0,wing:0,design:1,accent:0x121212},{bodyColor:0x545962,paint:-1,rims:2,rimColor:0x34363c,wing:1,insignia:2,tint:1,accent:0xffed00},{bodyColor:0xf26019,paint:-1,rims:1,rimColor:0x2e3239,wing:2,accent:0xd21d13},{bodyColor:0xe22114,paint:-1,rims:2,rimColor:0x535967,wing:1,accent:0xd42918},{bodyColor:0xe31018,paint:-1,tint:1,insignia:2,rims:2,rimColor:0x373941,wing:1,accent:0x151618}][cfg.car]}
  for(let part of parts)cfg[part]=(!reset&&presets[cfg.car]?presets[cfg.car][part]:null)??standard[part]
  road.rebuild()
+ if(road.cabin.last!==cfg.car)road.cabin.build(d)
 }
 function focusWheel(value){
  road.wheelView=value
@@ -121,14 +124,23 @@ $('game').onpointermove=e=>{if(orbit!==null){road.angle+=(e.clientX-orbit[0])*.0
 $('game').onlostpointercapture=()=>orbit=null
 $('game').onwheel=e=>{if(phase==='menu')road.zoom=clamp(road.zoom+e.deltaY*.00068,.73,1.45)}
 function garage(){
+ const inRoom=!!(duo.active||restoreRoad)
+ duo.close()
+ if(restoreRoad){Object.assign(cfg,restoreRoad);restoreRoad=null}
+ $('signal').textContent=''
  trim(false)
- record();state('menu');d.reset();updateMenu()
+ if(!inRoom)record()
+ state('menu');d.reset();updateMenu()
 }
-function drive(restart=true){
+function drive(restart=true,remote=false){
+ if(duo?.active&&!remote){
+  if(restart){duo.restart();return}
+  duo.send({hold:false,epoch:duo.epoch})
+ }
  if(phase==='load')return
  if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
  if(restart){record();d.reset();popUntil=0;road.follow=0;showHint=6}
- cabin.resize();audio.start();state('run');updateMenu();last=performance.now();timer=last;frames=0;frameTimes=[];slow=0
+ audio.start();state('run');updateMenu();last=performance.now();timer=last;frames=0;frameTimes=[];slow=0
  $('notes').textContent='WASD    Drive     /     C    Camera     /     H    Flash     /     Esc    Pause'
 }
 function stats(){
@@ -142,8 +154,9 @@ function summary(){
  dialog('<h2>'+['','Daily run','Sprint','Endurance'][cfg.mode]+' complete</h2>'+stats()+'<p>Best with this setup &nbsp; '+(best[recKey()]||0).toLocaleString()+'</p><div class="actions"><button class="primary" id="retry">Retry</button><button id="home">Garage</button></div>')
  $('retry').onclick=()=>drive();$('home').onclick=garage
 }
-function pause(){
+function pause(remote=false){
  if(phase!=='run')return
+ if(duo.active&&remote!==true)duo.send({hold:true,epoch:duo.epoch})
  state('pause');paused()
 }
 function paused(){
@@ -153,14 +166,33 @@ function paused(){
 }
 function setup(){
  section='setup'
- const options=[...(phase==='menu'?['density','flow','grip']:[]),...(phase==='menu'||cfg.mode===0?['manual','wet']:[]),'camera','quality','light','units','volume','fps']
+ const options=[...(phase==='menu'?['density','flow','grip']:[]),...(phase==='menu'||cfg.mode===0?(duo.active?['manual']:['manual','wet']):[]),'camera','quality',...(duo.active?[]:['light']),'units','volume','fps']
  dialog('<h2>Drive setup</h2>'+options.map(k=>'<button class="row" id="o-'+k+'">'+row(k)+'</button>').join('')+
  '<p>Sport responds faster. Street takes longer to change direction and loses steering grip under braking. Flash high beams to request space. A driver needs a clear lane to move.</p>'+
- '<p>WASD or arrows drive · C camera · H flash · Q/E down/up · M mute · R restart · F fullscreen · Esc pause<br>Controller uses the left stick, triggers, face buttons and bumpers.</p><button id="back" class="primary wide">Done</button>')
+ '<p>WASD or arrows drive · C camera · Z/X look left/right in cockpit · H flash · Q/E down/up · M mute · R restart · F fullscreen · Esc pause<br>Controller uses the left stick, triggers, face buttons and bumpers.</p><button id="back" class="primary wide">Done</button>')
  for(let k of options)$('o-'+k).onclick=e=>{cycle(k,e.shiftKey?-1:1);e.currentTarget.innerHTML=row(k)}
  $('back').onclick=back
 }
+function rooms(){
+ section='room'
+ dialog('<h2>Drive together</h2><p>Pick a car first. The host sets the district, sky, weather and traffic. Both drivers share one road and can pass through each other.</p><button id="create" class="wide primary">Create room</button><p>Or join with a room code</p><input id="code" placeholder="7 letters or digits" spellcheck="false" maxlength="7" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">Two drivers · Direct WebRTC connection via PeerJS</p>')
+ $('cancel').onclick=back
+ $('create').onclick=()=>connect(true)
+ $('join').onclick=()=>connect(false)
+ $('code').onkeydown=e=>{if(e.key==='Enter')connect(false)}
+}
+function connect(host){
+ const code=host?roomCode():$('code').value.trim().toUpperCase()
+ if(!/^[A-HJ-NP-Z2-9]{7}$/.test(code)){$('status').textContent='Enter the seven characters from the host.';return}
+ audio.start()
+ dialog('<h2>'+(host?'Your room':'Joining room')+'</h2><input readonly aria-label="Room code" id="code"><p id="status">Connecting…</p><div class="actions"><button id="cancel">Leave</button><button id="copy" class="primary">Copy code</button></div>')
+ $('code').value=code;$('cancel').onclick=back
+ $('copy').onclick=async()=>{const button=$('copy');$('code').select();try{await navigator.clipboard.writeText(code);button.textContent='Copied'}catch{button.textContent='Select and copy'}}
+ try{duo.open(code,host)}catch{duo.fail('Could not start WebRTC. Check your browser settings.')}
+}
+$('online').onclick=rooms
 function back(){
+ if(section==='room'){duo.close();section='menu';panel.close();return}
  if(section==='choice'){panel.close();section='menu'}
  else if(section==='setup'){if(phase==='pause')paused();else panel.close()}
  else if(phase==='result')garage()
@@ -205,7 +237,7 @@ function action(code){
  if(phase!=='run')return
  switch(code){
   case 'KeyC':cycle('camera');popup(label('camera').toUpperCase(),.7);break
-  case 'KeyH':d.beams();break
+  case 'KeyH':if(duo.active&&!duo.host){d.flash=.5;duo.send({beam:true,epoch:duo.epoch})}else d.beams();break
   case 'KeyE':case 'KeyQ':if(cfg.manual)d.shiftGear(code==='KeyE'?1:-1);else popup('AUTOMATIC',.55);break
   case 'Escape':case 'KeyP':pause();break
   case 'KeyR':drive();break
@@ -252,6 +284,11 @@ function hud(){
  }
  c.fillStyle='#ff5138';c.beginPath();let x=109+11.056*d.x
  c.moveTo(x,151);c.lineTo(x-11,178);c.lineTo(x,174);c.lineTo(x+11,178);c.fill()
+ if(d.remote){
+  const t=d.remote,gap=t.s-d.s
+  c.fillStyle='#6bc5ff';c.fillRect(101+11.056*t.x,clamp(155-gap*1.38,15,198),16,25)
+  $('signal').textContent=specs[t.model].name+'   ·   '+(gap>=0?'+':'')+Math.round(gap)+' m   ·   '+Math.round(duo.ping)+' ms'
+ }else $('signal').textContent=''
  $('where').textContent=districts[zone(d.s)]
  $('dist').textContent=((d.s-d.start)/1000).toFixed(2)+' KM   /   '+d.passes+' PASSES'
  const left=Math.max(0,Math.ceil(d.duration-d.age))
@@ -267,7 +304,7 @@ function hud(){
 function loop(t){
  requestAnimationFrame(loop)
  const elapsed=Math.max(0,t-last),dt=Math.min(.1,elapsed/1000)
- if(phase==='menu'&&elapsed<15)return
+ if(phase==='menu'&&elapsed<(cfg.quality===1?31:15))return
  last=t
  if(phase==='load'||document.hidden)return
  const input=controls()
@@ -276,17 +313,18 @@ function loop(t){
   acc+=dt
   while(acc>=1/100&&phase==='run'){acc-=.01;d.step(.01,input)}
   if(phase!=='run')return
+  if(duo.active)duo.tick(dt)
   if(t-previous>20){audio.tick(d,cfg.volume*.25,cfg.camera===1);previous=t}
-  if(cfg.camera)cabin.draw(cfg.camera,d,cfg.units)
+  d.look+=((cfg.camera===1?Number(keys.has('KeyX'))-Number(keys.has('KeyZ')):0)-d.look)*(1-Math.exp(-9*dt))
   if(t-lastStamp>26){hud();lastStamp=t}
   if(window.bench)frameTimes.push(elapsed);frames++
   if(t-timer>=1100){
    fps=Math.round(frames*1000/(t-timer));timer=t;frames=0
-   if(cfg.quality===0){
-    slow=fps<49?Math.max(1,slow+1):fps>=58?Math.min(-1,slow-1):0
+   if(cfg.quality!==2){
+    slow=fps<(cfg.quality===1?54:49)?Math.max(1,slow+1):fps>=58?Math.min(-1,slow-1):0
     let s=road.scale
     if(slow>=2||slow<=-8){
-     road.scale=clamp(s+(slow>0?-.125:.0625),.5,1);slow=0
+     road.scale=clamp(s+(slow>0?-.125:.0625),cfg.quality===1?.72:.5,1);slow=0
      if(s!==road.scale)road.resize()
     }
    }
@@ -298,9 +336,19 @@ function loop(t){
 async function boot(){
  try{
   road=new Road($('game'),cfg);d=new Drive(cfg,event);await road.ready
-  cabin.resize();window.addEventListener('contextmenu',e=>{if(e.target===$('game'))e.preventDefault()})
-  addEventListener('resize',()=>{road.resize();cabin.resize()})
-  if(location.search.includes('bench'))window.bench={road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio}
+  window.addEventListener('contextmenu',e=>{if(e.target===$('game'))e.preventDefault()})
+  addEventListener('resize',()=>{road.resize()})
+  road.cabin.rain=storm
+  road.cabin.build(d)
+  duo=new Duo(d,{
+   start(){drive(true,true)},
+   restore(s){restoreRoad=s},
+   hold(on){if(on)pause(true);else if(phase==='pause')drive(false,true)},
+   status(s){if($('status')&&panel.open)$('status').textContent=s;else popup(s)},
+   lost(s){if(phase==='menu'){rooms();$('status').textContent=s}else{popup(s,3);$('signal').textContent='';if(phase==='pause'){$('panel').querySelector('h2').textContent='Driver left · Solo'}}}
+  })
+  addEventListener('pagehide',()=>duo.close())
+  if(location.search.includes('bench'))window.bench={duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio}
   road.render(d,cfg.camera,true,0,0);state('menu');updateMenu();requestAnimationFrame(loop)
  }catch(e){
   console.error(e)

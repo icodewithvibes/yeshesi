@@ -7,7 +7,11 @@ export class Storm{
   this.alpha=0;this.time=0;this.visible=false
  }
  draw(dt,d,menu,view,cfg){
-  const g=this.ctx,w=innerWidth,h=innerHeight
+  const cheap=cfg.quality===1
+  this.elapsed=(this.elapsed||0)+dt
+  if(!menu&&cheap&&this.elapsed<.032&&this.visible)return
+  dt=this.elapsed;this.elapsed=0
+  const g=this.ctx,w=cheap?Math.min(854,innerWidth):innerWidth,h=Math.round(w*innerHeight/innerWidth)
   if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h}
   let active=!menu&&(cfg.wet===2||cfg.wet===4)&&!underground(d.s)
   this.alpha=approach(this.alpha,+active,4,dt)
@@ -24,7 +28,7 @@ export class Storm{
   }
   g.globalAlpha=.12*this.alpha;g.fillStyle='#8ea9c2';g.fillRect(0,0,w,h)
   g.lineWidth=1
-  const total=cfg.wet===4?470:cfg.quality===1?148:321
+  const total=cheap?(cfg.wet===4?204:132):cfg.wet===4?470:321
   for(let k=0;k<3;k++){
    g.beginPath();g.globalAlpha=this.alpha*(.085+k*.045)*(cfg.wet===4?1.48:1)
    g.strokeStyle='#e6f5ff'
@@ -48,18 +52,18 @@ export class Storm{
   }
   if(view===1&&!menu){
    const angle=-.11-1.93*(.5-.5*Math.cos(this.time*4.35))
-   const ax=w*.412,ay=h*.726
+   const ax=w*.412,ay=h*.648
    for(let j=0;j<110;j++){
     const [a,b,v,f]=this.streaks[j]
     const x=a*w,y=h*((b+this.time*.027*(v+.3))%.75)
     if(y<h*.15&&a>.53&&a<.79)continue
-    if(Math.atan2(y-ay,x-ax)<angle&&Math.hypot(x-ax,y-ay)<h*.67)continue
+    if(Math.atan2(y-ay,x-ax)<angle&&Math.hypot(x-ax,y-ay)<h*.59)continue
     g.globalAlpha=(.21+.26*v)*this.alpha;g.fillStyle='#c9e3ff'
     g.beginPath();g.ellipse(x,y,.52+v*1.23,1+v*2.27,a-.5,0,Math.PI*2);g.fill()
    }
    g.save();g.translate(ax,ay);g.rotate(angle);g.globalAlpha=this.alpha
-   g.fillStyle='#05090e';g.fillRect(0,-2,h*.48,5);g.rotate(.13);g.fillRect(h*.22,-4,h*.424,8)
-   g.fillStyle='#56616b';g.fillRect(h*.22,-5,h*.424,1);g.restore()
+   g.fillStyle='#05090e';g.fillRect(0,-2,h*.48,5);g.rotate(.13);g.fillRect(h*.22,-4,h*.37,8)
+   g.fillStyle='#56616b';g.fillRect(h*.22,-5,h*.37,1);g.restore()
   }
   g.restore()
  }

@@ -1,3 +1,4 @@
+import {Impact} from './impact.js'
 import {paintMarks,ready} from './marks.js'
 import {shoulder} from './roadside.js'
 import {studio} from './studio.js'
@@ -6,7 +7,8 @@ import {readShell,buildHero,profile} from './garage.js'
 import * as T from './three.js'
 import {Batch,palette} from './mesh.js'
 import {mod,zone,random,clamp,approach} from './sim.js'
-import {Lens,mirrorBox} from './lens.js'
+import {Cabin} from './cabin.js'
+import {Lens} from './lens.js'
 import {vert,frag} from './shaders.js'
 
 function drawing(w,h,draw){
@@ -125,13 +127,14 @@ export class Road {
  }
  async init(){
   const loader=new T.TextureLoader(),U={}
-  const names={day:'day.png',forest:'forest.webp',grainRoad:'asphalt_02-map.webp',grainWall:'concrete_wall_004-map.webp',chip:'chipped_concrete-map.webp',panels:'concrete_panels-map.webp',sky:'drive/sky.webp',road:'asphalt_02.webp',city:'facades.webp',wall:'concrete_wall_004.webp',tiles:'square_tiled_wall.webp'}
+  const names={leather:'fabric_leather_01.webp',day:'day.png',forest:'forest.webp',grainRoad:'asphalt_02-map.webp',grainWall:'concrete_wall_004-map.webp',chip:'chipped_concrete-map.webp',panels:'concrete_panels-map.webp',sky:'drive/sky.webp',road:'asphalt_02.webp',city:'facades.webp',wall:'concrete_wall_004.webp',tiles:'square_tiled_wall.webp'}
   await Promise.all(Object.entries(names).map(async([name,path])=>{
    const t=await loader.loadAsync(path.includes('/')?path:'drive/'+path)
    if(!['tree','sky','day'].includes(name))t.wrapS=t.wrapT=T.RepeatWrapping
    if(name==='road')t.anisotropy=2
    U[name]={value:t}
   }))
+  this.cabin=new Cabin(U.leather.value,U.sky);delete U.leather
   this.skies=[U.sky.value,U.day.value];delete U.day
   U.tyre={value:drawing(2048,96,g=>{
    g.fillStyle='black';g.fillRect(0,0,2048,96)
@@ -178,6 +181,7 @@ export class Road {
   const gm=mat.clone();gm.uniforms=U;gm.depthWrite=false;gm.blending=T.AdditiveBlending
   mat.userData.glow=gm
   this.U=U
+  this.impact=new Impact(this.scene)
   const scene=this.scene
   // Keep the skyline at infinity while letting its bearing follow the camera.
   const backdrop=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
@@ -224,7 +228,7 @@ export class Road {
  }
  resize(){
   let q=this.cfg.quality,lim=q===1?854:q===2?1920:1440
-  const scale=Math.min(innerWidth*devicePixelRatio,lim)/innerWidth*(q===0?this.scale:1)
+  const scale=Math.min(innerWidth*devicePixelRatio,lim)/innerWidth*(q===2?1:this.scale)
   this.r.setSize(Math.round(innerWidth*scale),Math.round(innerHeight*scale),false)
   this.cam.aspect=innerWidth/innerHeight;this.cam.updateProjectionMatrix()
  }
@@ -273,7 +277,8 @@ export class Road {
   const cockpit=view===1,hood=view===2
   this.follow=approach(this.follow,menu?0:clamp(d.lat*.079,-.9,.9),8,dt)
   let fov=menu?40:cockpit?64:hood?59:54
-  cam.fov=fov+(menu?0:speed*10)+Math.max(0,1.42-cam.aspect)*18
+  this.pace=approach(this.pace??speed,speed,6,dt)
+  cam.fov=fov+(menu?0:this.pace*(cockpit?11:15)-d.shake*4)+Math.max(0,1.42-cam.aspect)*18
   cam.updateProjectionMatrix()
   let tilt=.079
   if(menu){
@@ -290,11 +295,11 @@ export class Road {
    const j=d.shake*Math.sin(time*87)*.075+speed*.003*Math.sin(time*41)
    const high=cfg.car===6||cfg.car===3
    const y=cockpit?(high?1.54:cfg.car===8?1.035:1.218):hood?(high?1.32:1.1):2.425+speed*.29+(high?.26:0)
-   cam.position.set(d.x+(cockpit?-.32:hood?0:-this.follow)+j,y+j,cockpit?-.084:hood?-1.31:6.84+speed*.62)
+   cam.position.set(d.x+(cockpit?-.32:hood?0:-this.follow)+j-d.kick*1.5,y+j,cockpit?-.084:hood?-1.31:6.53+this.pace*1.11-d.shake*.54)
    cam.position.y-=.046*d.brake
    tilt=cockpit?.024:hood?.045:.121
    cam.rotation.order='YXZ'
-   cam.rotation.set(-tilt-.012*d.brake+.009*d.load+j,-d.yaw*(cockpit?.61:.262)-this.follow*.041,-d.roll*.52-j*.41)
+   cam.rotation.set(-tilt+d.pitch*.71+j*.6,-d.yaw*(cockpit?.61:.262)-this.follow*.041-d.spin*(cockpit?.7:.22)-(cockpit?d.look*.47:0),-d.roll*.52-j*.41+d.kick*.26)
   }
   this.bg.bearing.value=.027*Math.sin(d.s*.007272)+cam.rotation.y*.043
   this.bg.tilt.value=menu?.055:-tilt*1.19;this.bg.aspect.value=cam.aspect
@@ -308,10 +313,19 @@ export class Road {
   this.count=0
   if(!menu)for(const t of d.traffic){
    let z=d.s-t.s
-   if(z>(cockpit?116:10)||z< -limit)continue
-   this.drawCar(t.model,t.x,z,t.rot,0,palette[t.color],t.brake,t.turn&&Math.sin(d.age*11)>0?t.turn:0,false,t.v)
+   if(z>(cockpit?116:10)||z< -limit||z>10&&time-this.cabin.lastMirror<=(cfg.quality===1?.062:.032))continue
+   this.drawCar(t.model,t.x,z,t.rot+(t.bump||0)*Math.sin(t.hit*9)*.29,0,palette[t.color],t.brake,t.turn&&Math.sin(d.age*11)>0?t.turn:0,false,t.v)
   }
-  if(menu||view===0)this.drawCar(cfg.car,d.x,0,d.yaw,d.roll,cfg.bodyColor,d.brake,0,true,d.v)
+  if(!menu&&d.remote){
+   const o=d.remote
+   this.drawCar(o.model,o.x,d.s-o.s,o.yaw,o.roll,o.color,o.brake,0,false,o.v)
+  }
+  if(menu||view===0){
+   this.drawCar(cfg.car,d.x,0,d.yaw+d.spin,d.roll+d.kick*.45,cfg.bodyColor,d.brake,0,true,d.v)
+   const body=this.pool[this.count-1].car
+   body.rotation.x=d.pitch*.54
+   body.position.y=Math.abs(d.pitch)*.24
+  }
   for(let i=this.count;i<this.pool.length;i++)this.pool[i].car.visible=this.pool[i].ground.visible=false
   const r=this.r,cheap=cfg.quality===1||this.scale<.77
   r.getDrawingBufferSize(U.buf.value)
@@ -340,7 +354,8 @@ export class Road {
    U.probe.value=this.envRT.texture
   }
   U.probeReady.value=+capture
-  if(menu||cfg.wet){
+  if(menu||cfg.wet&&(!cheap||time-(this.wetAt??-1)>.032||this.lastView!==view)){
+   this.lastView=view;this.wetAt=time
    const width=cheap?288:Math.min(832,Math.floor(U.buf.value.x*.5))
    this.poolRT.setSize(width,Math.round(width/cam.aspect))
    U.puddles.value=null;U.reflection.value=1
@@ -355,24 +370,32 @@ export class Road {
    for(const o of culled)o.car.visible=o.ground.visible=true
    U.puddles.value=this.poolRT.texture;U.reflection.value=0
   }
+  this.impact.draw(d,menu,U.buf.value.y)
   const msaa=menu&&cfg.quality!==1?4:0
   if(this.lens.target.samples!==msaa){
    this.lens.target.dispose();this.lens.target.samples=msaa
   }
   if(cheap)this.r.render(this.scene,cam)
   else this.lens.draw(this.r,this.scene,cam,d,menu)
-  if(cockpit&&!menu){
+  this.impact.trails.visible=this.impact.smoke.visible=false
+  if(cockpit&&!menu&&time-this.cabin.lastMirror>(cheap?.062:.032)){
+   this.cabin.lastMirror=time
    U.wet.value=0
-   const r=this.r,m=this.mirror,[x,y,w,h]=mirrorBox(innerWidth,innerHeight)
-   const sx=r.domElement.width/innerWidth,sy=r.domElement.height/innerHeight
+   const m=this.mirror
    m.position.set(d.x,1.35,1.06)
    m.rotation.set(-.036,Math.PI,0,'YXZ')
    m.projectionMatrix.elements[0]=-Math.abs(m.projectionMatrix.elements[0])
-   const rect=[x*sx,(innerHeight-y-h)*sy,w*sx,h*sy].map(Math.round)
-   r.setScissorTest(true);r.setViewport(...rect);r.setScissor(...rect)
    this.bg.tilt.value=-.017
+   const ahead=this.pool.filter(o=>o.car.visible&&o.car.position.z< -4)
+   for(const o of ahead)o.car.visible=o.ground.visible=false
+   const skip=this.track.filter(m=>m.visible&&m.position.z< -4)
+   for(const m of skip)m.visible=false
+   r.setRenderTarget(this.cabin.rear)
    r.render(this.scene,m)
-   r.setScissorTest(false);r.setViewport(0,0,r.domElement.width,r.domElement.height)
+   r.setRenderTarget(null)
+   for(const o of ahead)o.car.visible=o.ground.visible=true
+   for(const m of skip)m.visible=true
   }
+  if(!menu&&view)this.cabin.draw(r,d,view,dt)
  }
 }

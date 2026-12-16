@@ -86,7 +86,10 @@ export class Motor{
  event(name,a,b){
   if(name==='shift'){this.burst(163,60,.67,.18);this.burst(2400,560,.087,.36)}
   if(name==='pass'&&Math.abs(a)<7)this.burst(1250,147,clamp(b/64,.08,.6)*(1-Math.abs(a)/8),.59,-Math.sign(a)*.82)
-  if(name==='hit'){this.burst(240,43,1.8,.53);this.burst(1800,146,.58,.36)}
+  if(name==='hit'){
+   this.burst(240,43,1.9*a,.53,b*.32);this.burst(2250,146,.73*a,.32,b*.76)
+   this.burst(6200,810,.28*a,.82,b*.9);this.burst(118,52,1.6*a,.69)
+  }
  }
  mute(){if(this.ctx)change(this.master.gain,0,this.ctx.currentTime,.02)}
  tick(d,volume,cockpit){

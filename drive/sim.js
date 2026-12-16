@@ -32,7 +32,7 @@ export class Drive {
   this.start=c.start*576+64
   Object.assign(this,{s:this.start,x:lane(1),v:29,lat:0,steer:0,roll:0,yaw:0,rpm:4600,gear:3,cut:0,
    combo:1,chain:0,ttl:0,points:0,passes:0,hits:0,bestChain:0,peak:29,close:0,
-   age:0,impact:0,flash:0,cool:0,load:0,brake:0,shake:0,slip:0,done:false,shift:0})
+   age:0,spin:0,spinRate:0,pitch:0,pitchRate:0,kick:0,kickRate:0,hitSide:0,force:0,crashAt:-10,hitZ:0,wall:false,look:0,impact:0,flash:0,cool:0,load:0,brake:0,shake:0,slip:0,done:false,shift:0})
   this.rng=random(c.mode===1?74023+Math.floor(Date.now()/86400000):93271+this.start)
   this.traffic=[]
   this.spacing=[24,14,8.8][c.density]
@@ -52,6 +52,8 @@ export class Drive {
  }
  safe(t,l){
   if(l<0||l>3)return false
+  const r=this.remote
+  if(r&&Math.abs(r.x-lane(l))<2.85&&t.s-r.s>-12&&t.s-r.s<18+Math.max(0,r.v-t.v)*1.75)return false
   if(Math.abs(this.x-lane(l))<2.85&&t.s-this.s>-12&&t.s-this.s<18+Math.max(0,this.v-t.v)*1.75)return false
   return !this.traffic.some(o=>o!==t&&(o.l===l||o.to===l)&&Math.abs(t.s-o.s)<15+Math.max(0,(o.v-t.v)*Math.sign(t.s-o.s))*1.7)
  }
@@ -59,10 +61,11 @@ export class Drive {
   if(t.to!==t.l||!this.safe(t,t.l+dir))return false
   t.to=t.l+dir;t.urgent=urgent;t.signal=urgent?.18:.89;t.turn=dir;return true
  }
- beams(){
+ beams(driver=this){
   if(this.cool>0)return
-  this.flash=.5;this.cool=1.4
-  let t=this.traffic.filter(o=>o.s>this.s+12&&o.s<this.s+105&&Math.abs(o.x-this.x)<2).sort((a,b)=>a.s-b.s)[0]
+  if(driver===this)this.flash=.5
+  this.cool=1.4
+  let t=this.traffic.filter(o=>o.s>driver.s+12&&o.s<driver.s+105&&Math.abs(o.x-driver.x)<2).sort((a,b)=>a.s-b.s)[0]
   if(t&&(this.signal(t,1,true)||this.signal(t,-1,true)))this.emit('yield',t.turn)
   else if(t&&t.to===t.l){t.asking=1.75;this.emit('flash')}
   else this.emit('flash')
@@ -75,10 +78,24 @@ export class Drive {
  clear(){
   this.ttl=0;this.chain=0;this.combo=1;this.prevPass=null
  }
- hit(d,side){
+ hit(d,side,z=0,wall=false){
   if(this.impact>0)return
   this.clear();this.hits++;this.impact=1.45;this.shake=clamp(d/28,.18,1)
-  this.lat=side*(1.5+this.shake*3);this.steer=0;this.emit('hit',this.shake)
+  this.crashAt=this.age;this.hitSide=side;this.force=this.shake;this.hitZ=z;this.wall=wall
+  this.spinRate+=side*(wall?1.6:4.75)*this.force*(z<0?-1:1)
+  this.kickRate=side*(wall?1.6:2.5)*this.force
+  this.pitchRate+=(z<0?1:-1)*this.force*(wall?.38:1.02)
+  this.lat=side*(1.5+this.shake*3);this.steer=0;this.emit('hit',this.shake,-side)
+ }
+ suspension(dt){
+  // Damped yaw, pitch and lateral suspension travel integrate at the physics rate.
+  this.spinRate-=dt*(62*this.spin+9.5*this.spinRate)
+  this.spin+=this.spinRate*dt
+  this.kickRate-=dt*(165*this.kick+12*this.kickRate)
+  this.kick+=this.kickRate*dt
+  const target=.011*this.load-.025*this.brake-.009*+(this.cut>.09)
+  this.pitchRate+=dt*(156*(target-this.pitch)-14*this.pitchRate)
+  this.pitch+=this.pitchRate*dt
  }
  driver(dt,k){
   const c=this.car,street=this.cfg.grip,speed=this.v
@@ -88,6 +105,7 @@ export class Drive {
    if(ratio>.966)this.shiftGear(1)
    else if(this.gear>1&&speed<gears[this.gear-1]*c.limit/89*.8)this.shiftGear(-1)
   }
+  ratio=speed/(gears[this.gear]*c.limit/89)
   this.rpm=approach(this.rpm,clamp(840+ratio*6750,970,7800),19,dt)
   this.load=approach(this.load,this.cut||ratio>1.01?0:k.gas,k.gas?9:15,dt)
   this.brake=approach(this.brake,k.brake,19,dt)
@@ -112,12 +130,19 @@ export class Drive {
   this.x+=this.lat*dt
   this.yaw=approach(this.yaw,Math.atan2(this.lat,Math.max(17,speed))*.74+this.steer*.039,10,dt)
   this.roll=approach(this.roll,clamp(demand/grip,-1,1)*([.041,.027,.044,.063,.032,.053,.058,.037,.028,.048][this.cfg.car]),6,dt)
-  const pull=c.drive*(.78+.22*Math.sin(ratio*2.7))*(1-.52*speed/c.limit)
-  const acc=this.load*pull-this.brake*(street?11:15)-.48-(c.drive*.4008-.50)*(speed/c.limit)**2-this.slip*.75
+  // Torque falls off in too tall a gear. Wet starts and heavy cornering share tyre grip.
+  const traction=[1,.95,.88,.96,.81][this.cfg.wet]
+  const launch=clamp(speed/22)
+  const torque=(.35+.65*clamp(ratio/.55))*(.84+.16*Math.sin(ratio*2.7))
+  const pull=c.drive*torque*(1-.52*speed/c.limit)
+  const gripLimit=(street?8.4:10.3)*traction*(1-.26*this.slip)
+  const tractive=Math.min(this.load*pull,gripLimit+launch*1.4)
+  const coast=(1-this.load)*clamp(ratio)*.76
+  const acc=tractive-this.brake*(street?11:15)*traction-.48-coast-(c.drive*.415-.50)*(speed/c.limit)**2-this.slip*.75
   this.v=clamp(speed+acc*dt,0,c.limit)
   this.peak=Math.max(this.peak,this.v)
   if(Math.abs(this.x)>8.205-this.width){
-   if(this.impact<=0){this.hit(Math.abs(this.lat)*1.4,-Math.sign(this.x));this.v*=.87}
+   if(this.impact<=0){this.hit(Math.abs(this.lat)*1.5+speed*.055,-Math.sign(this.x),.4,true);this.v*=1-.21*this.force}
    this.x=clamp(this.x,-8.205+this.width,8.205-this.width)
   }
   this.s+=this.v*dt
@@ -128,10 +153,16 @@ export class Drive {
   this.impact=Math.max(0,this.impact-dt);this.shake*=Math.exp(-6*dt)
   this.cool-=dt;this.flash=Math.max(0,this.flash-dt)
   if(this.ttl>0&&(this.ttl-=dt)<=0)this.clear()
-  this.driver(dt,k)
+  this.driver(dt,k);this.suspension(dt)
   let far=this.s+450
   for(const t of this.traffic)far=Math.max(far,t.s)
   for(const t of this.traffic){
+   if(this.follower){
+    t.s+=t.v*dt
+    const ds=(t.error||0)*(1-Math.exp(-21*dt))
+    t.s+=ds;t.error=(t.error||0)-ds
+    t.x=approach(t.x,t.targetX??t.x,26,dt)
+   }else{
    if(t.s>this.s+760){
     const rear=Math.min(this.s-136,...this.traffic.map(o=>o.s))
     this.spawn(t,rear-this.spacing)
@@ -151,6 +182,10 @@ export class Drive {
    }
    const behind=this.s-t.s
    if(behind>0&&behind<gap&&Math.abs(t.x-this.x)<1.92){gap=behind;front=this.v}
+   if(this.remote){
+    const r=this.remote,delta=r.s-t.s
+    if(delta>0&&delta<gap&&Math.abs(t.x-r.x)<1.92){gap=delta;front=r.v}
+   }
    const want=Math.min(t.cruise,Math.max(0,front+(gap-8-t.v*.48)*.85))
    t.brake=want<t.v-1?1:0;t.v+=clamp(want-t.v,-8,2.7)*dt
    if(t.asking>0&&t.l===t.to){
@@ -182,8 +217,9 @@ export class Drive {
    }
    t.s+=t.v*dt
    if(gap<6.8&&front<t.v)t.v=front
+   }
    const z=t.s-this.s,dx=this.x-t.x,gapX=Math.abs(dx)-(this.width+t.width),over=t.half+this.half
-   t.hit=Math.max(0,t.hit-dt)
+   t.hit=Math.max(0,t.hit-dt);t.bump=(t.bump||0)*Math.exp(-3*dt)
    if(Math.abs(z)<over){
     t.min=Math.min(t.min,gapX)
     if(!t.whoosh&&z<1.6&&this.v-t.v>2&&gapX>=0){
@@ -191,7 +227,8 @@ export class Drive {
     }
     if(gapX<-.035&&!t.hit&&this.impact<=0){
      let diff=this.v-t.v
-     this.hit(Math.abs(diff)+Math.abs(this.lat),dx>0?1:-1)
+     this.hit(Math.abs(diff)+Math.abs(this.lat),dx>0?1:-1,z)
+     t.bump=-this.hitSide*this.force
      if(z>0&&diff>0){
       this.v=Math.max(0,t.v+diff*.12);t.v+=diff*.2
       if(Math.abs(dx)<1.35)this.s=t.s-over

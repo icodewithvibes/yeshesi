@@ -86,3 +86,15 @@ run(weave,61);run(weave,frames,{...k,steer:1});run(weave,80)
 assert.equal(weave.hits,frames===20?0:1);assert.equal(weave.cuts,frames===20?1:0)
 console.log('Hellcat controlled weave',frames,scores)
 }
+
+const impulse=new Drive(base)
+impulse.traffic=[]
+impulse.hit(24,1,4)
+run(impulse,12)
+assert(impulse.spin>.18&&impulse.kick>0&&impulse.pitch<0)
+run(impulse,120)
+assert(Math.abs(impulse.spin)<.005&&Math.abs(impulse.kick)<.001)
+const dry=new Drive(base),storm=new Drive({...base,wet:4})
+for(const d of [dry,storm]){d.traffic=[];d.v=58;run(d,190,{gas:0,steer:0,brake:1})}
+assert(dry.v+3<storm.v)
+console.log('Crash deflection, recovery and wet braking passed')

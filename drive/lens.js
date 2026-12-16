@@ -49,7 +49,3 @@ export class Lens{
   r.setRenderTarget(null);r.render(this.stage,this.cam)
  }
 }
-export function mirrorBox(w,h){
- const width=Math.min(.244*w,.474*h)
- return [w*.657-width*.5,.067*h,width,width*.247]
-}

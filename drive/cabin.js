@@ -1,128 +1,258 @@
-import {mirrorBox} from './lens.js'
-import {specs} from './sim.js'
-import {underground} from './sim.js'
-const circle=Math.PI*2
+import * as T from './three.js'
+import {specs,clamp,approach,underground,districts,zone} from './sim.js'
+const pi=Math.PI
+// Consolidate stationary fittings by finish. Keep the wheel, pointers and screens independent.
+function batch(group){
+ const parts=new Map()
+ for(const m of group.children.slice()){
+  if(!m.isMesh||m.userData.live)continue
+  m.updateMatrix()
+  const geo=m.geometry.index?m.geometry.toNonIndexed():m.geometry
+  geo.applyMatrix4(m.matrix)
+  if(!parts.has(m.material))parts.set(m.material,[])
+  parts.get(m.material).push(geo)
+  group.remove(m)
+ }
+ for(const [mat,list] of parts){
+  const g=new T.BufferGeometry()
+  for(const k of ['position','normal','uv']){
+   let data=new Float32Array(list.reduce((n,p)=>n+p.attributes[k].array.length,0)),j=0
+   for(const part of list){let a=part.attributes[k].array;data.set(a,j);j+=a.length}
+   g.setAttribute(k,new T.BufferAttribute(data,k==='uv'?2:3))
+  }
+  group.add(new T.Mesh(g,mat))
+ }
+}
+function display(w,h){
+ const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
+ const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
+ map.generateMipmaps=false;map.minFilter=T.LinearFilter
+ return {g:canvas.getContext('2d'),map,material:new T.MeshBasicMaterial({map})}
+}
+function dial(mph,rpm){
+ const {g,material}=display(384,384)
+ g.fillStyle='#060a10';g.fillRect(0,0,384,384);g.translate(192,192)
+ g.textAlign='center';g.textBaseline='middle'
+ for(let i=0;i<=40;i++){
+  const a=2.37+i*.117
+  g.save();g.rotate(a);g.fillStyle=i>33?'#ff4836':'#deedff';g.fillRect(153,i%5?-1:-3,i%5?13:24,i%5?2:6)
+  g.restore()
+  if(!(i%5)){
+   g.fillStyle=i>=35?'#ff5140':'#e8f2ff';g.font='bold 26px Arial'
+   g.fillText(i/5*(rpm?1:mph?25:40),Math.cos(a)*125,Math.sin(a)*125)
+  }
+ }
+ g.fillStyle='#bac6d3';g.font='bold 19px Arial';g.fillText(rpm?'×1000':mph?'MPH':'KM/H',0,111)
+ return material
+}
 export class Cabin{
- constructor(node){
-  this.el=node;this.g=node.getContext('2d')
-  this.leather=new Image();this.leather.src='drive/fabric_leather_01.webp'
-  this.leather.onload=()=>{this.grain=this.g.createPattern(this.leather,'repeat')}
+ constructor(leather,sky){
+  this.skyMap=sky
+  this.leather=leather;leather.colorSpace=T.SRGBColorSpace
+  this.rear=new T.WebGLRenderTarget(448,112)
+  this.eye=new T.PerspectiveCamera(70,1,.025,6)
+  this.drops=new T.CanvasTexture(document.getElementById('rain'))
+  this.drops.generateMipmaps=false;this.drops.minFilter=T.LinearFilter
+  this.glass=new T.Scene()
+  this.glass.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+   depthTest:false,depthWrite:false,transparent:true,uniforms:{water:{value:this.drops}},
+   vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,0.,1.);}',
+   fragmentShader:'varying vec2 st;uniform sampler2D water;void main(){gl_FragColor=texture2D(water,st);}'
+  })))
+  this.glass.children[0].frustumCulled=false
+  this.last=-1;this.lastMirror=-1
  }
- resize(){
-  this.el.width=innerWidth;this.el.height=innerHeight
- }
- draw(view,d,kph){
-  const g=this.g,w=innerWidth,h=innerHeight
-  g.clearRect(0,0,w,h)
-  if(!view)return
-  const gradient=(y,h,...colors)=>{
-   let p=g.createLinearGradient(0,y,0,y+h)
-   colors.forEach((c,i)=>p.addColorStop(i/(colors.length-1),c));return p
+ build(d){
+  if(this.scene){
+   const materials=new Set()
+   this.scene.traverse(m=>{if(m.isMesh){m.geometry.dispose();materials.add(m.material)}})
+   for(let m of materials){if(m.map&&m.map!==this.rear.texture&&m.map!==this.leather)m.map.dispose();m.dispose()}
   }
-  function path(str,color,line=0){
-   let p=new Path2D(str)
-   if(line){g.strokeStyle=color;g.lineWidth=line;g.stroke(p)}
-   else{g.fillStyle=color;g.fill(p)}
+  const cfg=d.cfg,id=cfg.car,classic=id===5,truck=id===3||id===6,sport=id===8||id===1||id===4
+  const scene=this.scene=new T.Scene(),dash=new T.Group(),wheel=this.wheel=new T.Group(),hood=this.hood=new T.Group()
+  scene.add(dash,wheel,hood);this.dash=dash
+  const phong=(color,shine=12,specular=0x30343b,map=null)=>new T.MeshPhongMaterial({color,shininess:shine,specular,map,side:T.DoubleSide})
+  const black=phong(0x2a2b32,17,0x191b1f),leather=phong(0x7383a1,22,0x333337,this.leather)
+  const trim=phong(0x444953,35,0x777c83),metal=phong(0x90959d,48,0xf5f6f9),rubber=phong(0x25272c,6,0x16171a)
+  const accent=phong([0x6388bb,0xbd2725,0x9aa9c1,0x776859,0xb43027,0x764524,0x9299a3,0xea5426,0xb32721,0xb22622][id],29)
+  const glow=new T.MeshBasicMaterial({color:0xdaebff}),red=new T.MeshBasicMaterial({color:0xff4836})
+  this.paint=phong(cfg.bodyColor,57,0xefefff)
+  this.paint.onBeforeCompile=shader=>{
+   shader.uniforms.bg=this.skyMap
+   shader.fragmentShader='uniform sampler2D bg;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    vec3 reflected=reflect(-normalize(vViewPosition),normal);
+    vec3 skyColor=texture2D(bg,vec2(.5+reflected.x*.41,.36+reflected.y*.65)).rgb;
+    outgoingLight+=.33*skyColor*skyColor;
+    #include <opaque_fragment>`)
   }
-  function box(x,y,w,h,r,c,l=0){
-   g.beginPath();g.roundRect(x,y,w,h,r)
-   if(l){g.strokeStyle=c;g.lineWidth=l;g.stroke()}else{g.fillStyle=c;g.fill()}
+  const mesh=(group,geo,m,x=0,y=0,z=0)=>{
+   const o=new T.Mesh(geo,m);o.position.set(x,y,z);group.add(o);return o
   }
-  function arc(x,y,r,a,b,c,l){
-   g.beginPath();g.arc(x,y,r,a,b);g.lineWidth=l;g.strokeStyle=c;g.stroke()
+  function block(group,m,x,y,z,w,h,l,r=.003){
+   if(!r)return mesh(group,new T.BoxGeometry(w,h,l),m,x,y,z)
+   const p=new T.Shape(),a=w*.5,b=h*.5
+   r=Math.min(r,a,b)
+   p.moveTo(-a+r,-b);p.lineTo(a-r,-b);p.quadraticCurveTo(a,-b,a,-b+r)
+   p.lineTo(a,b-r);p.quadraticCurveTo(a,b,a-r,b);p.lineTo(-a+r,b)
+   p.quadraticCurveTo(-a,b,-a,b-r);p.lineTo(-a,-b+r);p.quadraticCurveTo(-a,-b,-a+r,-b)
+   const edge=Math.min(.003,l*.25,r*.5)
+   return mesh(group,new T.ExtrudeGeometry(p,{depth:l,bevelSegments:2,curveSegments:4,bevelSize:edge,bevelThickness:edge}),m,x,y,z-l/2)
   }
-  function label(str,x,y,size,col='#eff6ff',weight=600){
-   g.fillStyle=col;g.textAlign='center';g.font=weight+' '+size+'px Arial';g.fillText(str,x,y)
+  const ring=(gr,m,x,y,z,r,t)=>mesh(gr,new T.TorusGeometry(r,t,10,68),m,x,y,z)
+  const disc=(gr,m,x,y,z,r)=>mesh(gr,new T.CircleGeometry(r,64),m,x,y,z)
+  function pipe(gr,m,r,...pts){
+   const path=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p)))
+   return mesh(gr,new T.TubeGeometry(path,pts.length*5,r,9),m)
   }
-  const roadster=d.cfg.car===4,truck=d.cfg.car===6||d.cfg.car===3
-  const warmth=underground(d.s),tint=warmth?'#85685b':'#4a6685',pulse=.5+.5*Math.cos(d.s*Math.PI/12)
-  g.save();g.scale(w/1600,h/900)
-  const paint='#'+d.cfg.bodyColor.toString(16).padStart(6,'0')
-  path('M0 845 Q170 761 800 752 Q1430 761 1600 845 V900 H0Z',gradient(758,159,paint,tint,'#101b2c'))
+  // Cowl, side glass frames and headliner surround the driver's eye in metres.
+  block(dash,black,.315,-.451,-.937,1.94,.47,.399,.096)
+  block(dash,leather,.315,-.282,-.932,1.94,.135,.339,.059)
   for(let s of [-1,1]){
-   g.save();if(s<0){g.translate(1600,0);g.scale(-1,1)}
-   path('M1180 766 Q1290 755 1400 778 L1568 900 L1438 900Z',gradient(766,122,'#cddaf6a0','#31425704'))
-   path('M1154 766 L1370 900','#06101780',3)
-   g.restore()
+   const x=.325+s*.943
+   block(dash,black,x,-.416,-.259,.124,.408,1.22,.044)
+   pipe(dash,trim,.018,[x,-.235,.15],[x,-.219,-.49],[x,-.179,-.899])
+   const frame=[[.325+s*.734,.37,-.34],[.325+s*.794,.212,-.493],[.325+s*.87,-.02,-.732],[.325+s*.922,-.23,-.98]]
+   pipe(dash,black,truck?.059:.046,...frame)
+   pipe(dash,trim,.012,...frame.map(([a,b,c])=>[a-s*.036,b,c+.017]))
+   pipe(dash,rubber,.009,...frame.map(([a,b,c])=>[a+s*.051,b,c]))
   }
-  if(view===2){g.restore();return}
-  path('M-10 0 H1610 V65 Q1520 71 1490 119 L1600 296 V413 L1420 123 Q1410 106 1260 98 Q818 59 330 91 L167 107 Q131 114 142 141 L410 657 L282 714 L0 117Z',gradient(0,550,'#020409','#121821','#06080e'))
-  path('M0 50 Q45 56 72 130 L374 694 L314 695 L11 138Z',gradient(50,640,'#05080b','#303745','#14191f'))
-  path('M0 679 Q420 588 946 627 Q1406 634 1600 677 V912 H0Z',gradient(624,267,tint,'#161c25','#0b0f14','#050608'))
-  path('M0 715 Q661 643 1600 702 V920 H0Z','#0c1015')
-  if(this.grain){g.globalAlpha=.27;path('M0 715 Q661 643 1600 702 V920 H0Z',this.grain);g.globalAlpha=1}
-  path('M0 818 L324 776 L1600 761','#555d69',4)
-  path('M0 824 L324 782 L1600 767','#000',6)
-  path('M0 830 L324 788 L1600 773',warmth?'#d68c5a':'#658aba',2)
-  if(roadster)g.clearRect(0,0,1600,53)
-  if(truck){
-   path('M0 798 L300 767 L1600 746 L1600 770 L300 799 L0 836Z',gradient(758,72,'#c1b9af','#6d625d','#383335'))
-   path('M0 813 L300 787 L1600 759','#101219',2)
+  if(id!==4){
+   block(dash,black,.32,.455,-.513,1.74,.27,.28,.05)
+   pipe(dash,trim,.012,[-.47,.32,-.57],[.25,.337,-.575],[1.09,.313,-.57])
   }
-  if(d.cfg.car===7||d.cfg.car===8){
-   path('M0 765 L338 731 L1453 715 L1600 724',paint,5)
+  for(const [y,r,m] of [[-.282,.009,accent],[-.297,.004,metal],[-.311,.005,black]]){
+   pipe(dash,m,r,[-.65,y-.015,-.6],[-.39,y,-.613],[.02,y,-.71],[.3,y,-.77],[.62,y+.012,-.76],[1.31,y-.014,-.76])
   }
-  g.restore()
-  const [x,y,mw,mh]=mirrorBox(w,h)
-  g.clearRect(x,y,mw,mh)
-  box(x+mw*.45,0,mw*.14,y,3,'#090b0e')
-  box(x-3,y-3,mw+6,mh+6,8,'#030406',9)
-  box(x-8,y-8,mw+16,mh+16,12,'#333842',1.5)
-  box(x,y,mw,mh,4,'#768aac1c')
-  g.save()
-  let scale=Math.min(h/900,w/1330)
-  g.translate(w*.461,h*.872);g.scale(scale,scale)
-  g.translate(0,d.brake*8-d.load*3+d.shake*7)
-  const bezel=gradient(-218,320,'#58606b','#0c0f14','#232933','#07080a')
-  path('M-341 1 Q-304 -166 -191 -181 Q0 -219 191 -181 Q304 -166 341 1 L320 170 H-315Z',bezel)
-  box(-254,-140,508,249,89,'#04070a')
-  box(-250,-136,500,240,85,'#151d28',4)
-  const max=8000
+  for(let i=0;i<98;i++)block(dash,trim,-.57+.015*i,-.241,-.667,.009,.002,.003,0)
+  // Arched instrument binnacle with separate chrome bezels and mechanical needles.
+  const cx=-.041
+  block(dash,black,cx,-.248,-.764,.447,.254,.21,.092)
+  pipe(dash,leather,.021,[-.28,-.24,-.661],[-.224,-.154,-.665],[cx,-.123,-.663],[.135,-.154,-.665],[.199,-.24,-.661])
+  this.needles=[]
   for(let s of [-1,1]){
-   g.save();g.translate(s*99,-23)
-   arc(0,0,88,0,circle,'#252d3a',3)
-   arc(0,0,83,2.42,7.02,'#697889',1)
-   for(let i=0;i<=40;i++){
-    let a=2.42+i*.115
-    arc(0,0,79,a,a+.016,i>=34?'#ff5637':'#d7ebfa',i%5?5:11)
-    if(!(i%5))label(i/(s<0?5:.125),Math.cos(a)*63,Math.sin(a)*63+4,11)
+   const x=cx+s*.106,y=-.224
+   disc(dash,dial(!cfg.units,s<0),x,y,-.65,.08)
+   ring(dash,metal,x,y,-.65,.081,.0045);ring(dash,trim,x,y,-.646,.076,.0025)
+   const pin=new T.Group();pin.position.set(x,y,-.643);dash.add(pin);this.needles.push(pin)
+   block(pin,red,.028,0,0,.082,.0026,.002,0)
+   disc(dash,metal,x,y,-.64,.011);disc(dash,black,x,y,-.639,.008)
+  }
+  const readout=this.readout=display(144,244)
+  mesh(dash,new T.PlaneGeometry(.055,.092),readout.material,cx,-.219,-.637)
+  // Inset screen, aluminium vent vanes, knurled climate knobs and control bank.
+  const consoleGroup=new T.Group();consoleGroup.position.set(.358,-.237,-.641);consoleGroup.rotation.y=-.245
+  dash.add(consoleGroup)
+  const w=truck?.295:sport?.312:.277,h=truck?.163:.137
+  block(consoleGroup,trim,0,0,0,w+.024,h+.023,.048,.016)
+  block(consoleGroup,black,0,0,.022,w+.014,h+.016,.013,.013)
+  this.screen=display(512,244)
+  mesh(consoleGroup,new T.PlaneGeometry(w,h),this.screen.material,0,0,.033)
+  function vent(group,x,y,z,width){
+   block(group,metal,x,y,z,width,.072,.023,.017)
+   block(group,black,x,y,z+.006,width-.006,.066,.02,.015)
+   for(let j=-2;j<=2;j++)block(group,trim,x,y+.011*j,z+.019,width-.017,.003,.012,0)
+   block(group,metal,x,y,z+.027,.036,.008,.009)
+  }
+  vent(dash,-.388,-.259,-.626,.155)
+  for(let s of [-1,1]){
+   vent(consoleGroup,s*.08,-.136,.028,.136)
+   ring(consoleGroup,metal,s*.116,-.21,.061,.023,.005);disc(consoleGroup,rubber,s*.116,-.21,.065,.021)
+   block(consoleGroup,glow,s*.116,-.195,.066,.002,.009,.001,0)
+   block(dash,metal,cx+s*.15,-.261,-.566,.033,.106,.013,.012).rotation.z=-s*.208
+   block(dash,black,cx+s*.145,-.232,-.553,.016,.003,.002,0)
+   if(s===1)block(dash,black,cx+s*.145,-.232,-.553,.003,.016,.002,0)
+   block(dash,rubber,cx+s*.15,-.317,-.574,.175,.028,.026,.009).rotation.z=s*.173
+  }
+  block(consoleGroup,red,0,-.136,.051,.009,.009,.004,0).rotation.z=.78
+  batch(consoleGroup)
+  // The steering rack rotates independently of the static paddles.
+  wheel.position.set(cx,-.295,-.491);wheel.rotation.order='XYZ';wheel.rotation.x=-.255
+  const radius=truck?.186:sport?.168:.177
+  ring(wheel,classic?accent:leather,0,0,0,radius,classic?.014:.021)
+  ring(wheel,trim,0,0,.012,radius-.016,.0021)
+  for(let j=0;j<98;j++){
+   let a=j*2*pi/98
+   block(wheel,metal,Math.cos(a)*(radius-.017),Math.sin(a)*(radius-.017),.013,.0047,.0012,.0012,0).rotation.z=a+pi*.5
+  }
+  block(wheel,accent,0,radius,0,.013,.042,.041,.004)
+  for(let s of [-1,1]){
+   pipe(wheel,rubber,.022,[s*.151,.079,0],[s*(radius-.008),.032,.004],[s*(radius-.006),-.035,0])
+   block(wheel,metal,s*.104,-.006,.003,.122,.049,.02,.015).rotation.z=s*.21
+   block(wheel,black,s*.109,0,.012,.101,.043,.02,.012).rotation.z=s*.21
+   for(let j=0;j<3;j++){
+    block(wheel,trim,s*(.088+.021*j),.002+j*.004,.024,.018,.016,.007)
+    block(wheel,glow,s*(.088+.021*j),.002+j*.004,.029,.007,.0014,.001,0)
    }
-   let t=s<0?d.rpm/max:d.v*3.6/320
-   arc(0,0,87,2.42,2.42+t*4.6,s<0?'#ff4231':'#96ceff',3)
-   g.save();g.rotate(2.42+t*4.6);path('M-17 -3 L78 -1 L78 1 L-17 3Z','#ff4829');g.restore()
-   arc(0,0,7,0,circle,'#10131a',12)
-   label(s<0?'RPM × 1000':'KM/H',0,48,9);g.restore()
+   block(wheel,trim,s*.032,-.106,0,.022,.133,.02).rotation.z=s*.22
   }
-  box(-37,-81,74,109,10,'#090c10')
-  label(d.gear,0,-40,36);label(Math.round(d.v*(kph?3.6:2.237)),0,1,29)
-  label(kph?'KM/H':'MPH',0,17,10,'#9daebf')
-  box(326,-112,422,156,14,'#05070c')
-  box(331,-107,412,146,12,'#303944',2)
-  label(specs[d.cfg.car].name.toUpperCase()+'   /   YESHESI',537,-66,13,'#a8b6c4')
-  for(let i=0;i<36;i++)box(370+9.5*i,-35,7,18,2,i<d.rpm/216?i>=29?'#ff4b37':'#c2ddff':'#222830')
-  label((d.s-d.start<0?0:(d.s-d.start)/1000).toFixed(2)+' KM     /     '+Math.round(d.rpm)+' RPM',540,14,14)
-  for(let s of [-1,1]){
-   box(s*194-25,-63,50,147,14,gradient(-69,144,'#788492','#1b1f28','#090b0f'))
-   label(s>0?'+':'−',s*194,-26,24)
+  block(wheel,leather,0,-.009,.016,.15,.122,.058,.045)
+  ring(wheel,metal,0,0,.05,.029,.002)
+  disc(wheel,black,0,0,.051,.028)
+  for(let j=-1;j<=1;j++)block(wheel,metal,.009*j,0,.053,.005,.029,.003,0).rotation.z=-.48
+  // Live rear image sits on a physical mirror in the cabin and follows head movement.
+  const mirror=new T.Group();dash.add(mirror);mirror.position.set(.262,.244,-.548);mirror.rotation.y=-.178
+  block(mirror,rubber,0,.066,-.051,.038,.119,.045,.011)
+  block(mirror,trim,0,0,0,.292,.087,.038,.018)
+  block(mirror,black,0,0,.017,.286,.081,.018,.016)
+  mesh(mirror,new T.PlaneGeometry(.263,.064),new T.MeshBasicMaterial({map:this.rear.texture}),0,0,.033)
+  batch(mirror)
+  const bonnet=mesh(hood,new T.SphereGeometry(1,44,16),this.paint,.319,-.463,-1.642)
+  bonnet.scale.set(.99,.172,.83)
+  for(let s of [-1,1])pipe(hood,this.paint,.029,[.32+s*.689,-.362,-1.987],[.32+s*.598,-.321,-1.51],[.32+s*.42,-.326,-1.015])
+  batch(dash);batch(wheel);batch(hood)
+  this.sky=new T.HemisphereLight(0xd2e6ff,0x9299b7,1.25)
+  this.key=new T.DirectionalLight(0xffebdc,2);this.key.position.set(-1,2,1)
+  scene.add(this.sky,this.key)
+  this.last=id;this.units=cfg.units;this.lastText=-1
+ }
+ instruments(d){
+  const cfg=d.cfg,v=Math.round(d.v*(cfg.units?3.6:2.23694))
+  if(d.age-this.lastText<.066&&d.age>=this.lastText&&v===this.lastV)return
+  this.lastText=d.age;this.lastV=v
+  const a=this.readout.g,b=this.screen.g
+  a.fillStyle='#080c12';a.fillRect(0,0,144,244);a.textAlign='center'
+  a.font='bold 72px Arial';a.fillStyle='#f7fbff';a.fillText(v,72,158)
+  a.font='bold 26px Arial';a.fillStyle='#a4bcd4';a.fillText(cfg.units?'KM/H':'MPH',72,198)
+  a.fillStyle='#ff6446';a.font='bold 52px Arial';a.fillText((cfg.manual?'M':'D')+d.gear,72,65)
+  this.readout.map.needsUpdate=true
+  if(d.age-this.lastScreen<.16&&d.age>=this.lastScreen)return
+  this.lastScreen=d.age
+  b.fillStyle='#0d131b';b.fillRect(0,0,512,244)
+  b.fillStyle='#dce5ed';b.font='bold 24px Arial';b.fillText(specs[cfg.car].name.toUpperCase(),24,38)
+  b.fillStyle='#aabbcf';b.font='18px Arial';b.fillText('PACIFIC  LOOP',349,37)
+  for(let i=0;i<38;i++){b.fillStyle=i>d.rpm/209?'#282f3c':i>30?'#ff563f':'#c6d6ec';b.fillRect(23+i*12.34,74,8,32)}
+  b.fillStyle='#f6faff';b.font='bold 29px Arial';b.fillText(Math.round(d.rpm/10)*10+' RPM',25,149)
+  b.fillText((Math.max(0,d.s-d.start)/1000).toFixed(2)+' KM',335,149)
+  b.fillStyle='#1e2939';b.fillRect(0,175,512,69);b.fillStyle='#eff4ff';b.font='bold 21px Arial'
+  b.fillText('↑    '+districts[zone(d.s)],26,214);b.fillText(d.points+' PTS',341,214)
+  this.screen.map.needsUpdate=true
+ }
+ draw(r,d,view,dt){
+  const cfg=d.cfg
+  if(this.last!==cfg.car||this.units!==cfg.units)this.build(d)
+  const cockpit=view===1,eye=this.eye
+  this.dash.visible=this.wheel.visible=cockpit
+  this.paint.color.setHex(cfg.bodyColor)
+  this.hood.position.set(cockpit?0:-.32,cockpit?-.16:-.109,cockpit?0:.53)
+  const tube=underground(d.s),day=cfg.light===2
+  const light=tube?1.55:day?2.33:cfg.light===1?.91:1.42
+  this.sky.intensity=approach(this.sky.intensity,light,12,dt)
+  this.key.color.setHex(tube?0xffae72:0xc7ddff)
+  this.key.intensity=light*(1.17+.64*Math.cos(d.s*pi/(tube?4:12)))
+  this.key.position.z=1.45+Math.sin(d.s*pi/12)*1.35
+  this.wheel.rotation.z=-d.steer*1.13-d.yaw*.5-d.spin*.68
+  this.needles[0].rotation.z=-2.37-4.68*d.rpm/8000
+  this.needles[1].rotation.z=-2.37-4.68*d.v/89
+  const aspect=innerWidth/innerHeight
+  eye.aspect=aspect;eye.fov=(cockpit?70:60)+Math.max(0,1.42-aspect)*20+d.v*.022;eye.updateProjectionMatrix()
+  eye.position.set(d.roll*.6+d.kick*.36+d.look*.07,d.pitch*.39+d.shake*.009*Math.sin(d.age*61),.032*d.load-.042*d.brake+d.pitch*.58)
+  eye.rotation.set(-.037+d.pitch*.41,-d.look*.47-d.yaw*.24-d.spin*.26,d.roll*.39+d.kick*.32,'YXZ')
+  if(cockpit)this.instruments(d)
+  r.autoClear=false
+  if(this.rain?.visible){
+   if(this.stamp!==this.rain.time){this.drops.needsUpdate=true;this.stamp=this.rain.time}
+   r.render(this.glass,eye)
   }
-  // Small, damped steering corrections keep the cluster in the driver's sightline.
-  g.translate(0,112);g.rotate(d.steer*.88+d.yaw*.7)
-  arc(0,0,240,0,circle,'#030407',57)
-  arc(0,0,240,0,circle,gradient(-264,492,'#3d4450','#0a0d11','#1a1f22','#09090c'),49)
-  if(this.grain){g.globalAlpha=.48;arc(0,0,240,0,circle,this.grain,43);g.globalAlpha=1}
-  arc(0,0,264,3.3,6.18,'#8591a1',2)
-  arc(0,0,240,4.667,4.757,paint,47)
-  g.setLineDash([4,4]);arc(0,0,221,0,circle,'#9098a2',1.8);g.setLineDash([])
-  for(let s of [-1,1]){
-   g.save();g.scale(s,1)
-   path('M52 -32 L224 -74 L237 -10 L74 58Z',gradient(-74,137,'#737c86','#1d222d','#07080b'))
-   box(101,-34,92,39,10,'#07090c')
-   for(let j=0;j<3;j++)box(112+j*28,-18,12,3,1,'#c5d5e1')
-   g.restore()
-  }
-  arc(0,0,50,0,circle,'#11161b',83)
-  for(let j=-1;j<=1;j++)path('M'+(j*15-8)+' 7 l15 -32','#d3dce7',7)
-  g.restore()
-  if(pulse>.1){g.fillStyle=warmth?'rgba(255,169,75,'+pulse*.048+')':'rgba(170,200,255,'+pulse*.039+')';g.fillRect(0,h*.72,w,h*.28)}
+  r.clearDepth();r.render(this.scene,eye);r.autoClear=true
  }
 }

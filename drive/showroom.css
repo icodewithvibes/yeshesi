@@ -154,3 +154,12 @@ dialog .wide{padding:12px}
 #custom .row{padding-block:clamp(3px,.73vh,11px)}
 @media(max-aspect-ratio:6/5){[data-trim=yes] #garage{max-height:35vh;top:43%}#wheelView{bottom:auto;top:36%}}
 @media(max-height:520px){[data-trim=yes] #garage{max-height:53vh}}
+
+#code{background:#101217;border:1px solid #ffffff30;border-radius:12px;text-align:center;font:700 24px var(--yta-sans);padding:12px;letter-spacing:.16em;width:100%;text-transform:uppercase;color:#fff;user-select:text}
+#signal{position:absolute;top:4vh;left:50%;transform:translateX(-50%);font:600 12px var(--yta-sans);color:white;padding:8px 13px;border-radius:10px;background:#0b0e15bb;white-space:nowrap}
+#signal:empty{display:none}
+@media(max-width:970px){nav button{padding:8px 11px}.tools{gap:0}.tools button{padding:7px 8px}}
+@media(max-width:530px){header .brand{display:none}header nav{margin:auto;left:50%;right:auto;transform:translateX(-50%)}}
+body[data-camera="1"] #notes{display:none}
+
+[data-state=run]:is([data-camera="1"],[data-camera="2"]) #rain, [data-state=pause] #rain, [data-state=result] #rain{visibility:hidden}

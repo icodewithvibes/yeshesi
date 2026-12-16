@@ -27,7 +27,7 @@ I reviewed sampled frames and audio at selected moments. The footage is referenc
 | [Paint at 0:40](https://www.youtube.com/watch?v=XhtKB4kdOYQ&t=40s) and [selection at 0:48](https://www.youtube.com/watch?v=SdKoqtlowtQ&t=48s) | Keep the selected car visible while tuning. Show actual road and weather previews. |
 | [Scoring at 3:34](https://www.youtube.com/watch?v=C7fFfJSS2QU&t=214s), [quick controls at 0:31](https://www.youtube.com/watch?v=Ln2zfS9ewe0&t=31s) and [traffic prediction at 1:40](https://www.youtube.com/watch?v=D6i27Z6zQvM&t=100s) | Short feedback for a clean pass, live lane radar and a chain timer preserve the view ahead. |
 
-In [a discussion about physics](https://www.reddit.com/r/assettocorsa/comments/1qcycvm/no_hesi_needs_actual_realistic_physics/) players praised traffic and activity but criticized the way some cars sound and handle. In [a second discussion](https://www.reddit.com/r/assettocorsa/comments/1mw66e3/why_alot_of_people_despise_nohesi/) players disagreed about the grip and accessibility. These are individual reactions. I kept the responsive Sport setting and offered Street with lower lateral grip, eased steering, braking load and weather-dependent traction. The new game is single-player. Online rooms are available only through the preserved original game in the source checkout.
+In [a discussion about physics](https://www.reddit.com/r/assettocorsa/comments/1qcycvm/no_hesi_needs_actual_realistic_physics/) players praised traffic and activity but criticized the way some cars sound and handle. In [a second discussion](https://www.reddit.com/r/assettocorsa/comments/1mw66e3/why_alot_of_people_despise_nohesi/) players disagreed about the grip and accessibility. These are individual reactions. I kept the responsive Sport setting and offered Street with lower lateral grip, eased steering, braking load and weather-dependent traction. YesHesi supports two-driver online free drive. Classic retains the original larger room system.
 
 ### Why some viral cars look better
 
@@ -58,12 +58,8 @@ New [Poly Haven CC0](https://polyhaven.com/license) material sources include [as
 
 Chrome ran the standalone HTML with its network disabled. The browser exercise loaded every vehicle, accelerated, changed views, started all six districts and five weather conditions, checked a saved build after reload and retried a daily run. The simulation tests cover 20 full 90-second scenarios at a 100 Hz step. The model tests validate the dimensions and triangle indices of all ten detailed shells and ten traffic versions. The browser test also cycled through all 60 car and rim combinations.
 
-Short frame timing samples used the Wackhawk with rush hour traffic in a storm. The viewport was 1366 × 768. The test used headless Chrome and a Radeon RX 6600 XT. The numbers describe browser animation callbacks under those conditions.
+The cabin uses a separate perspective camera, steering assembly, rotating pointers, an in-world display, a rear camera rendering to a mirror texture and head movement from the physics. The road camera responds to speed, countersteer and suspension. Wall scrapes and traffic impacts drive different spring impulses. The sparks and dust are depth tested. There is no permanent body deformation.
 
-| Preset | Camera | Render width | CPU slowdown | Average FPS | 95th percentile frame interval |
-| --- | --- | --- | --- | --- | --- |
-| Adaptive | Chase | 1366 | 1× | 240 | 4.3 ms |
-| Chromebook | Chase | 854 | 4× | 224 | 8.3 ms |
-| Chromebook | Cockpit | 854 | 4× | 70 | 20.8 ms |
+The Chromebook preset reduces the render buffer as needed, renders the rear mirror at a lower rate, limits rain and reflection updates and skips the full-screen lens shader. Both driving modes still simulate at 100 Hz when rendering keeps up with the fixed-step accumulator. Steering stays local in a room. The host transmits the traffic state separately from the faster player updates. Clients reject stale position packets, estimate travel in transit and ease small position corrections.
 
-The CPU slowdown leaves the desktop graphics card in place. Actual Chromebook graphics, battery use, sustained performance, and physical controller behavior remain unverified. The gameplay recording is a separate session with scripted controls and native game audio.
+Physical ChromeOS performance, battery use, real controller behavior and cross-network latency remain unverified. Desktop CPU slowdown does not change the GPU.
