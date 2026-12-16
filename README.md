@@ -1,8 +1,12 @@
 # YesHesi
 
-[Play YesHesi](https://icodewithvibes.github.io/yeshesi/) · [Play the original](https://icodewithvibes.github.io/yeshesi/classic.html)
+[Play YesHesi](https://icodewithvibes.github.io/yeshesi/)
 
 An original WebGL 2 highway game. Choose one of sixteen cars, drag in the showroom to orbit, scroll to zoom and select Customize for per-car paint, wheel, tint, wing, badge and livery settings. The Garage tab offers a 3.456 km loop with six starting districts, a daily seeded 90-second run, three-minute Sprint, ten-minute Endurance, Cruise and free driving. Personal records are local. The daily traffic seed changes at UTC midnight. Settings and personal builds persist where the browser permits local storage.
+## Circuit racing
+
+Race one to three laps with CPU rivals, host a five-digit friends room or find a public race for up to six drivers. The road follows an approximation of [Monza’s centerline](https://github.com/bacinger/f1-circuits/blob/master/circuits/it-1922.geojson). See drive/CIRCUIT-LICENSE.txt for attribution. The game assists with following bends. Brake before tight corners and steer to choose a line.
+
 
 ## Leaderboard and credits
 
@@ -62,6 +66,6 @@ J opens the in-game player or turns it off. N selects the next video. Tracks pla
 - `python tools/package.py YesHesi.html` creates the standalone edition with inline modules, media and textures. Python 3.10+ is sufficient.
 - `blender -b --factory-startup --python-exit-code 1 -P tools/coachwork.py` regenerates the sixteen bodies, cabin components and simplified meshes. Tested with Blender 5.3. The command replaces the generated .blend and binary assets. The Blender project is a body workshop. Wheels, paint shaders and tuning parts are attached at runtime.
 - Append `?bench` to the local URL to expose the active simulation and frame timings as `window.bench` for browser tests. This view is opt-in and local.
-- The source checkout retains the previous game in classic.html, including its separate rooms and save UI. It uses its own assets and external services. YesHesi has its own two-driver online mode. The offline edition omits the Classic link.
+- Legacy play links now forward to YesHesi. The garage can replay the short before-and-after film.
 
 See [the design brief and research](DESIGN.md) for references and asset provenance.

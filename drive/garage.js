@@ -102,7 +102,7 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   else b.face(0,.314,-L-(i===3?.188:i===5?.142:.143),-.137,.107,0xffffff,47)
  }
  }
- b.face(0,.45,L+.133,.465,.136,0xffffff,14)
+ b.face(0,.45,L+(i===15?.177:.133),.465,.136,0xffffff,14)
  if(cfg.rolling&&i<14){
   for(let sign of [-1,1]){
    const rr=i===9?.087:.063
@@ -116,6 +116,14 @@ export function buildHero(mat,shell,i,cfg,lite=false){
  for(let s of [-1,1]){
   for(let z of [-axle,axle]){
     const first=b.p.length/3
+    if(i===15){
+     for(let n=0;n<36;n++){
+      const a=n*Math.PI/18
+      const pad=(r,t,y)=>[s*(W+y),.35+r*Math.cos(t),z+r*Math.sin(t)]
+      b.quad(pad(.232,a,-.006),pad(.345,a,-.006),pad(.345,a+.12,-.006),pad(.256,a+.12,-.006),0x212428,13)
+      b.quad(pad(.349,a,-.014),pad(.354,a+.025,-.143),pad(.354,a+.132,-.143),pad(.349,a+.111,-.014),0x202329,13)
+     }
+    }
     if(!lite&&!cfg.rolling)rim(b,W*s,z,s,cfg.rims)
     else {
      let pt=(a,r,y)=>[s*(W+y),.35+Math.cos(a)*r,z+Math.sin(a)*r]
@@ -130,12 +138,12 @@ export function buildHero(mat,shell,i,cfg,lite=false){
     }
     for(let j=first;j<b.p.length/3;j++){
      if(i===15){
-      b.p[j*3+1]*=1.128;b.p[j*3+2]=z+(b.p[j*3+2]-z)*1.128
+      b.p[j*3]+=.036*s;b.p[j*3+1]*=1.207;b.p[j*3+2]=z+(b.p[j*3+2]-z)*1.207
      }
      b.uv[j*2]=5+z;b.uv[j*2+1]=s*(W-.116)
     }
    }
-   if(!lite){
+   if(!lite&&i!==15){
     const y=[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621,.634,.68,.548,.521,.564,.931][i]
     if(i===3){
      b.box(0,.499,-L-.123,.879,.565,.087,0x12151b,13)

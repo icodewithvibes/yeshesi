@@ -23,7 +23,7 @@ void main(){
   nn=vec3(0.,0.,1.);
  }
  if(uv.x>3. && (shade.w==13.||shade.w==25.||shade.w==26.||shade.w==28.||shade.w>=58.)){
-  vec3 hub=vec3(uv.y,abs(uv.x-5.)>1.7?.3948:.35,uv.x-5.);
+  vec3 hub=vec3(uv.y,abs(uv.x-5.)>1.7?.42245:.35,uv.x-5.);
   at-=hub;
   if(shade.w!=26.&&shade.w!=61.){
    float c=cos(wheelPhase),s=sin(wheelPhase);
@@ -139,16 +139,16 @@ void main(){
   vec3 grain=texture2D(wall,pos*.177).rgb;
   float grout=1.-smoothstep(.002,.009,min(abs(fract(pos.x*.43)-.5),abs(fract(pos.y*.43)-.5)));
   float grain2=texture2D(road,pos*.095).g;
-  col=vec3(.91,.99,1.09)*(.07+.28*grain.r+.17*grain2);
+  col=vec3(.95,.97,1.01)*(.029+.16*grain.r+.13*grain2);
   col*=.77+.61*(1.-smoothstep(1.,7.2,r))-.37*grout;
   vec2 st=gl_FragCoord.xy/buf;
   if(wet>.001){
    vec2 jitter=(grain.xy-.47)*.009;
    vec3 mirror=texture2D(puddles,st+jitter).rgb;
-   col=col*.71+mirror*.46;
+   col=col*.74+mirror*.39;
   }
-  col+=.26*(1.-smoothstep(.008,.019+fwidth(r),abs(r-3.32)));
-  col+=.094*(1.-smoothstep(.005,.011+fwidth(r),abs(r-3.4)));
+
+
   col*=.44+.56*smoothstep(.21,1.28,length(pos*vec2(.91,.43)));
  }else if(k==1){
   // Worn asphalt, longitudinal aggregate, retroreflective stripes and pools of light.
@@ -176,7 +176,7 @@ void main(){
   float glint=wet*(1.-inside)/(1.+sq((abs(sideDist+.14*rNormal.x)-.64)/(.15+ahead*.031)));
   col+=lightTone*head*((.197+.122*beam)*(.49+noise+stripe*.55)+glint*(.096+.37*grains))*(.87+night*.13);
   float streak=1./(1.+sq((x-6.47+rNormal.x*.88+.41*(noise-.32))*3.2));
-  col+=street*streak*wet*(.07+.36*pool)*(.21+.93*noise)*(1.-direct*.75);
+  col+=street*streak*wet*(.12+.53*pool)*(.21+.93*noise)*(1.-direct*.75);
   if(wet>.0&&reflection<.5&&inside<.99){
    vec2 st=gl_FragCoord.xy/buf;
    float ripple=texture2D(road,vec2(tc.x*.414,z*.41+rainTime*.075)).r-.37;
@@ -186,7 +186,9 @@ void main(){
    float fresnel=pow(1.-sat(abs(dir.y)),2.);
    float water=wet*.86*(1.-inside)*(1.-smoothstep(54.,115.,dist));
    col=col*(1.-water*.39)+refl*water*(.37+.44*puddleMask)*(.43+.73*fresnel);
-   col+=.25*water*max(refl-vec3(.5),vec3(0.));
+   vec3 tails=texture2D(puddles,st+vec2(grain*.67,grain*4.2-.029)).rgb;
+   col+=.52*water*max(refl-vec3(.45),vec3(0.))+.41*water*max(tails-vec3(.56),vec3(0.));
+   col*=vec3(.93,.961,1.);
   }
   col*=1.-.45*smoothstep(7.83,8.52,x);
  }else if(k>=44&&k<=46){
@@ -272,7 +274,7 @@ void main(){
   env=mix(env,vec3(.49,.33,.21)*(.41+lit),inside);
   float grad=direct*(.134+.224*max(dot(N,normalize(vec3(-.54,1.,.23))),0.))+.25+.43*sat(N.y+.16)+.25*lit+.07*abs(N.x)+.18*head;
   if(inStudio>.5){
-   grad=.48+.28*sat(N.y+.16)+.13*sat(dot(N,normalize(vec3(.8,.4,.57))));
+   grad=.46+.41*sat(N.y+.16)+.13*sat(dot(N,normalize(vec3(.8,.4,.57))));
    env*=1.25;
    spot*=.16;
    vec3 R=normalize(ref);
@@ -304,10 +306,20 @@ void main(){
   float halo=pow(sat(1.-abs(ref.y-.43+.11*cos(z*.24+ref.x*3.))),38.);
   float sheen=pow(sat(1.-abs(ref.x-.72*sign(ref.x))),40.)*sat(ref.y+.1);
   float coat=.17+.52*fres+.16*sat(N.y+.35);
-  col=(k==11?albedo*.16:base*grad*.83)*tint;
+  vec3 key=mix(tint,vec3(1.,1.,1.016),inStudio*.95);
+  float luminance=dot(base,vec3(.23,.67,.10));
+  vec3 pigment=mix(vec3(luminance),base,1.07);
+  col=(k==11?albedo*.16:pigment*grad*(.88+.16*inStudio))*key;
   if(k==11)coat=(hero>.5?.49-glassTint*.094:.32)+fres*.26;
   if(k==28||k==25)coat=.38;
-  col+=gloss*(env*coat+tint*(line*.063+spot*.35+halo*.135+sheen*.315));
+  float strip=pow(sat(1.-abs(ref.y-.42-.16*ref.z)),92.)*sat(.26+abs(ref.x));
+  col+=gloss*(env*coat*(.74+.26*fres)+key*(line*.05+spot*.18+halo*.092+sheen*.184+strip*(.12+.34*inStudio)));
+  if(k==10&&hero>.5&&wet>.5&&inStudio<.5){
+   vec2 samplePos=local.xz*vec2(74.,61.)+local.y*37.;
+   vec2 bead=fract(samplePos)-.5;
+   float seed=fract(sin(dot(floor(samplePos),vec2(37.,41.)))*961.42);
+   col+=step(.77,seed)*(1.-smoothstep(.04,.186,length(bead)))*(.063+.09*spot);
+  }
   if(k==25&&hero>.5&&tail.x>0.&&abs(local.z-tail.y)<.094&&abs(local.y-.237)<.103&&abs(abs(local.x)-tail.x-.073*tail.z)<.157)
   {
    float rim=pow(sat(1.-abs(ref.y-.36+.23*ref.z)),18.);
@@ -343,8 +355,11 @@ void main(){
   }
   if(k==11){
    float g=hero>.5?glassTint:1.;
-   col=vec3(.023,.045,.069)+env*(.51-.088*g+fres*.35)+vec3(spot*.13+line*.067);
-   alpha=.26+.19*g+.18*fres;
+   float skyband=smoothstep(.045,.64,ref.y);
+   float rolloff=smoothstep(.76,1.36,local.y);
+   vec3 glassEnv=mix(env,texture2D(sky,uv).rgb,.33*(1.-inStudio));
+   col=vec3(.014,.025,.033)+glassEnv*(.31+.33*skyband-.092*g+fres*.41)+vec3(spot*.064+line*.053+strip*(.06+.25*inStudio));
+   alpha=clamp(.32+.177*g+.28*fres+.125*rolloff,.33,.93);
   }
   if(hero>.5&&special>.5&&insignia>1.5&&local.x*(cameraPosition.x-px)>.18&&abs(local.x)>.635&&abs(N.x)>.31&&(k==10||k==11||k==25)){
    // One projector per quarter so glass, wheel flares and paint align across panel gaps.
@@ -421,11 +436,21 @@ void main(){
   vec4 ink=badgeSample(tc,k==48);
   if(ink.a<.25)discard;
   col=special>.5&&k==47&&logoInk<.5?vec3(.774):ink.rgb;alpha=ink.a;
+ }else if(k==27){
+  vec3 ray=reflect(dir,N);
+  float edge=pow(1.-sat(dot(-dir,N)),3.);
+  vec3 mirrored=texture2D(sky,vec2(.5+ray.x*.46,.36+ray.y*.53)).rgb;
+  if(hero>.5&&probeReady>.5)mirrored=mix(mirrored,textureCube(probe,vec3(-ray.x,ray.y,ray.z)).rgb,.79);
+  float key=pow(sat(1.-abs(ray.y-.41-.18*ray.z)),55.);
+  float rim=pow(sat(1.-abs(ray.y-.6+.03*ray.x)),130.);
+  float prism=.024*cos(local.y*620.+ray.z*4.);
+  col=mirrored*(.79+.44*edge)+vec3(.032,.056,.08)+vec3(.81,.92,1.)*(key+.82*rim+prism);
+  alpha=clamp(.19+edge*.49+.29*rim+.3*key,.18,.83);
  }else if(k==12&&local.y<1.18&&local.z< -1.65&&abs(local.x)<1.1){
   vec3 led=hero>.5?lightTone:vec3(.92,.965,1.);
   col=mix(col,led*(.85+.15*abs(N.z)+.087*hero*beam)+vec3(.08*pow(abs(N.z),12.)),step(.55,albedo.b));
  }else if(k==15||k==16){
-  col=col*(.77+.16*night)+stopLight*vec3(.68,.24,.16);
+  col=col*(.94+.16*night)+vec3(.046,.038,.033)+stopLight*vec3(.68,.24,.16);
  }else if(k==17||k==18){
   if((k==17?turn>-0.5:turn<.5))col*=.085;
  }else if(k==19||k==20){
@@ -472,12 +497,12 @@ void main(){
   vec2 p=vec2((tc.x-.5)*2.,tc.y);
   float jitter=texture2D(road,vec2(wp.x*.7,z*.79)).r;
   if(hero>.5)col+=flameTone*backfire*1.8;
-  alpha=sat(1.-abs(abs(p.x)-.46)*2.3)*p.y*p.y*(1.-smoothstep(.79,1.,p.y))*(.12+wet*.42+stopLight*.27)*(.28+jitter);
+  alpha=sat(1.-abs(abs(p.x)-.46)*2.3)*p.y*p.y*(1.-smoothstep(.79,1.,p.y))*(.17+wet*.63+stopLight*.27)*(.28+jitter);
  }else if(k==0){
   col*=tint*(lux+.12*N.y+.2*head)*(.76+.44*texture2D(wall,vec2(local.x+local.z,local.y)*.26).r);
  }
  if(bruise>.025){
-  if(k==10||k==25||k==13||k==14||k==15||k==16||k==12){
+  if(k==10||k==27||k==25||k==13||k==14||k==15||k==16||k==12){
    // Fine bright gouges, rough exposed steel and a darker rim on the torn paint.
    float u=local.x+local.z*.86;
    vec2 uv=vec2(u,local.y+.052*sin(u*4.)+.027*u);

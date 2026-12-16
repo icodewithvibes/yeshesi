@@ -20,9 +20,9 @@ export class Lens{
     vec3 mean=(a+b+c+d)*.25;
     float contrast=length(a-b)+length(c-d);
     col=mix(col,mean,.16+.4*smoothstep(.21,.9,contrast));
-    float edge=smoothstep(.205,.61,length(p*vec2(1.3,1.)));
-    float flank=edge*(.46+.54*smoothstep(.18,.47,abs(p.x)));
-    vec2 blur=(flank*speed*.046+shock*.019)*p+vec2(drift*speed*.024*edge,0.);
+    float edge=smoothstep(.173,.56,length(p*vec2(1.45,.71)));
+    float flank=edge*(.46+.54*smoothstep(.12,.46,abs(p.x)));
+    vec2 blur=(flank*speed*.069+shock*.019)*p+vec2(drift*speed*.024*edge,0.);
     float luma=dot(col,vec3(.2126,.7152,.0722));
     float chroma=max(max(col.r,col.g),col.b)-min(min(col.r,col.g),col.b);
     col=mix(vec3(luma),col,1.+(.24-.1*menu)*(1.-smoothstep(.2,.68,chroma)));
@@ -30,14 +30,17 @@ export class Lens{
     if(lean>.5){
      // Reuse edge taps for highlight spill. Keep motion softness off the car.
      vec3 glow=max(mean-.63,0.);
-     if(edge*speed+shock>.08)col=mix(col,(texture2D(pic,tc+blur*.46).rgb+texture2D(pic,tc-blur*.48).rgb)*.5,.49*edge*speed+.26*shock);
+     if(edge*speed+shock>.08)col=mix(col,(texture2D(pic,tc+blur*.46).rgb+texture2D(pic,tc-blur*.48).rgb)*.5,.62*edge*speed+.26*shock);
      col+=glow*.42+shock*vec3(.15,.025,0.);
      gl_FragColor=vec4(((col-.27)*1.098+.27)*(1.-dot(p,p)*.49),1.);
      return;
     }
-    vec3 streak=texture2D(pic,tc+blur).rgb+texture2D(pic,tc-blur).rgb+
-      texture2D(pic,tc+blur*.47).rgb+texture2D(pic,tc-blur*.47).rgb;
-    col=mix(col,streak*.25,min(.8,edge*speed+.5*shock));
+    if(edge*speed+shock>.05){
+     float seed=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
+     vec3 streak=vec3(0.);
+     for(int i=0;i<8;i++)streak+=texture2D(pic,tc+blur*((float(i)+seed)*.25-1.)).rgb;
+     col=mix(col,streak*.125,min(.92,edge*speed+.5*shock));
+    }
     vec3 halo=vec3(0.);
     for(int i=0;i<6;i++){
       float a=float(i)*2.39996;

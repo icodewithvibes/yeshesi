@@ -1,3 +1,4 @@
+import {Trails} from './trails.js'
 import {dent} from './contact.js'
 import {Impact} from './impact.js'
 import {paintMarks,ready} from './marks.js'
@@ -59,10 +60,10 @@ function highway(mat,idx){
     b.bar([x,7.51,z],[6.76*s,8.34,z],.063,steel)
     b.box(6.55*s,8.32,z,.97,.116,.41,steel)
     b.box(6.55*s,8.246,z,.94,.075,.379,0x151e27)
-    for(let lens of [-1,1])b.box((6.55+.212*lens)*s,8.2,z,.38,.032,.306,area===2?0xffe2b8:0xe2eeff,12)
+    for(let lens of [-1,1])b.box((6.55+.212*lens)*s,8.2,z,.38,.032,.306,area===2||area===0?0xffe2b8:0xe2eeff,12)
     b.box(x,.998,z,.23,.34,.26,0x313845)
     b.box(x,1.159,z,.192,.052,.21,0xffbf7a,12)
-    light.face(6.55*s,8.2,z+.19,5.7,3.52,area===2?0xffc38a:0xc9deff,7)
+    light.face(6.55*s,8.2,z+.19,5.7,3.52,area===2||area===0?0xffc38a:0xc9deff,7)
     light.face(6.55*s,8.2,z+.2,3.55,.51,0xfff2de,7)
     if(area===2){
      for(let h=0;h<3;h++)b.bar([x,1.12+h*.23,z],[x,1.12+h*.23,z-24],.034,steel)
@@ -83,7 +84,7 @@ function highway(mat,idx){
        b.quad([px-x,0,pz-y],[px+x,0,pz+y],[px+x,h,pz+y],[px-x,h,pz-y],0xffffff,id)
       }
      }
-    }else if(area===3||r()<.69){
+    }else if(area===3||area===0&&r()<.82||r()<.69){
      block(b,r,s,t,area===3,Math.floor(r()*32))
     }
    }
@@ -104,13 +105,13 @@ function highway(mat,idx){
     }
     for(let k=-1.5;k<=1.5;k++){
      b.box(k*3.98,6.32,z+.34,1.08,.78,.2,0x070e13)
-     for(const sign of [-1,1])b.bar([k*3.98,6.11,z+.48],[k*3.98+sign*.31,6.48,z+.48],.049,0x9effee,5,12)
+     for(const sign of [-1,1])b.bar([k*3.98,6.11,z+.48],[k*3.98+sign*.31,6.48,z+.48],.049,0x9effee,12,5)
     }
    }
   }else if(area===2&&number%8===0){
    b.box(0,25,z,19,1.7,2.8,0xe2dcd6,2)
    b.box(0,15,z,19,.86,2.8,steel)
-  }else if(area!==2&&number%12===9){
+  }else if(area!==0&&area!==2&&number%12===9){
    b.box(0,7.97,t,120,1.8,13,0xc3c5c6,2)
    for(let j=0;j<5;j++)b.box(0,6.75,t-5+j*2.5,97,.65,.64,0x576371)
    for(let s of [-1,1])b.box(s*12,2,t,2,11,7,0xcfcfcf,2)
@@ -198,12 +199,12 @@ export class Road {
   this.poolRT=new T.WebGLRenderTarget(512,288)
   this.envRT=new T.WebGLCubeRenderTarget(192)
   this.envCam=new T.CubeCamera(.13,139,this.envRT)
-  this.closeUp=0;this.wheelView=false;this.lastCapture=-10;this.angle=2.22;this.lift=.09;this.zoom=1
+  this.closeUp=0;this.wheelView=false;this.lastCapture=-10;this.angle=2.51;this.lift=-.16;this.zoom=1
   await ready
   U.plate={value:drawing(1024,512,c=>paintMarks(c,this.cfg.car))}
   U.plate.value.anisotropy=4;U.special={value:0};U.sun={value:0};U.insignia={value:1};U.badgeFit={value:new T.Vector2()}
   U.signs={value:drawing(1280,1536,c=>{
-   const route=['Port Azure','The Narrows','Bay Crossing','Midtown','East Tube','North Ridge']
+   const route=['Bayridge Expressway','The Narrows','Bay Crossing','Midtown','East Tube','North Ridge']
    for(let j=0;j<6;j++){
     c.fillStyle='#144057';c.fillRect(0,0,1280,256)
     c.strokeStyle='#edfaff';c.lineWidth=7;c.strokeRect(7,7,1266,242)
@@ -228,6 +229,7 @@ export class Road {
   U.projector={value:new T.Vector3()}
   this.U=U
   this.motion=matchMedia("(prefers-reduced-motion: reduce)")
+  this.trails=new Trails(this.scene,U.road.value)
   this.impact=new Impact(this.scene)
   const scene=this.scene
   // Keep the skyline at infinity while letting its bearing follow the camera.
@@ -271,11 +273,6 @@ export class Road {
   this.contact=b.mesh(mat)
   // Draw only the player's active plumes, after opaque bodywork, without writing depth.
   b=new Batch()
-  for(const side of [-1,1])for(let j=0;j<3;j++){
-   const x=side*(.81+j*.07),z=2.18+j*.48,w=.47+j*.21
-   b.quad([x-w,.04,z],[x+w,.04,z],[x+w*1.55,.96+j*.23,z+.87],[x-w*1.55,.96+j*.23,z+.87],0xffffff,62)
-   b.quad([x,.03,z-.68],[x,.03,z+.66],[x,.76+j*.13,z+1.22],[x,.76+j*.13,z-.12],0xffffff,62)
-  }
   for(const side of [-1,1])for(let j=1;j<=2;j++)for(let k=0;k<4;k++){
    const point=[side*j,k*.785398,0]
    b.quad(point,point,point,point,0xffffff,64)
@@ -378,12 +375,12 @@ export class Road {
   const speed=d.v/88
   const cockpit=view===1,hood=view===2
   this.follow=approach(this.follow,menu?0:clamp(d.lat*.064,-.77,.77),10,dt)
-  let fov=menu?40:cockpit?64:hood?59:54
+  let fov=menu?40:cockpit?64:hood?59:50
   this.pace=approach(this.pace??speed,speed,6,dt)
   const age=d.age-d.crashAt,scale=this.motion.matches?.13:1
   const lag=scale*Math.sin(age*(d.wall?16:11))*Math.exp(-5.7*age)
   const surge=lag*d.impactZ,sway=lag*d.impactX,twist=lag*d.impactTurn
-  cam.fov=fov+(menu?0:this.pace*(cockpit?11:15)+surge*6.7+Math.abs(twist)*3.2)+Math.max(0,1.42-cam.aspect)*18
+  cam.fov=fov+(menu?0:this.pace*(cockpit?11:9)+surge*6.7+Math.abs(twist)*3.2)+Math.max(0,1.42-cam.aspect)*18
   cam.updateProjectionMatrix()
   let tilt=.079
   if(menu){
@@ -397,8 +394,8 @@ export class Road {
    this.closeUp=approach(this.closeUp,+this.wheelView,8,dt)
    const f=this.closeUp,axle=profile[cfg.car][1]
    if(f>.001)cam.position.lerp(new T.Vector3(d.x+2.55,.561,-axle-.42-.09*Math.sin(time*.5)),f)
-   cam.lookAt(d.x+.93*f,.754-.39*f,-axle*f)
-   cam.setViewOffset(innerWidth,innerHeight,cam.aspect>1.2?-innerWidth*.133:0,cam.aspect>1.2?innerHeight*(document.body.dataset.trim==="yes"?.015:.108):innerHeight*.188,innerWidth,innerHeight)
+   cam.lookAt(d.x+.93*f,.86-.51*f,-axle*f)
+   cam.setViewOffset(innerWidth,innerHeight,cam.aspect>1.2?innerWidth*(document.body.dataset.trim==='yes'?.139:-.095):0,cam.aspect>1.2?innerHeight*(document.body.dataset.trim==='yes'?-.045:.032):innerHeight*.188,innerWidth,innerHeight)
    if(d.inspect)cam.setViewOffset(innerWidth,innerHeight,0,innerHeight*.09,innerWidth,innerHeight)
    tilt=.013
   }else{
@@ -406,13 +403,13 @@ export class Road {
    const buzz=scale*d.shake*(Math.sin(age*(82+19*d.force))+.46*Math.sin(age*141+d.hitX))
    const j=buzz*.024+speed*.003*Math.sin(time*41)
    const high=cfg.car===6||cfg.car===3||cfg.car===15
-   const y=cockpit?(high?1.54:cfg.car===8?1.035:1.218):hood?(high?1.32:1.1):2.425+speed*.29+(high?.26:0)
+   const y=cockpit?(high?1.54:cfg.car===8?1.035:1.218):hood?(high?1.32:1.1):1.76+speed*.152+(high?.41:0)
    const shift=cockpit?-.16:hood?-.25:-.89
    cam.position.set(d.x+(cockpit?-.32:hood?0:-this.follow)+shift*(sway+.47*twist)+j*d.impactX,
     y+j+scale*d.bounce*(cockpit?.52:1.62)+Math.abs(surge)*.12,
-    (cockpit?-.084:hood?-1.31:6.53+this.pace*1.11)+surge*(cockpit?.19:hood?.31:1.24))
+    (cockpit?-.084:hood?-1.31:6.08+this.pace*.42+(high?.48:0))+surge*(cockpit?.19:hood?.31:1.24))
    cam.position.y-=.046*d.brake
-   tilt=cockpit?.024:hood?.045:.121
+   tilt=cockpit?.024:hood?.045:.05
    cam.rotation.order='YXZ'
    cam.rotation.set(-tilt+d.pitch*.67+j*.39+surge*.064,-d.yaw*(cockpit?.61:.262)-this.follow*.041-twist*(cockpit?.085:.165)-sway*.079-d.spin*(cockpit?.7:.22)-(cockpit?d.look*.47:0),-d.roll*.52-j*.28+scale*d.kick*.34+sway*.084)
   }
@@ -516,12 +513,13 @@ export class Road {
    const cut=Math.floor(U.buf.value.y*(cockpit?.226:.19))
    this.lens.target.scissor.set(0,cut,U.buf.value.x,U.buf.value.y-cut);this.lens.target.scissorTest=true
   }
-  if((menu||view===0)&&(U.smokeLevel.value>.025||U.backfire.value>.02)){
+  this.trails.draw(d,menu,this.previewSmoke,cfg,dt,time,U.buf.value.y,U.smokeTone.value,profile[cfg.car][1],profile[cfg.car][2]-.102,cheap)
+  if((menu||view===0)&&U.backfire.value>.02){
    this.plumes.position.set(d.x,0,0);this.plumes.rotation.y=-d.yaw-d.spin
    this.plumes.visible=true
   }
   this.lens.draw(r,this.scene,cam,d,menu,cheap&&!menu)
-  this.plumes.visible=false
+  this.plumes.visible=false;this.trails.hide()
   this.lens.target.scissorTest=false
   this.impact.trails.visible=this.impact.smoke.visible=false
   if(rear){

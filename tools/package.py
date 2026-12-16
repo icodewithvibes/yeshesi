@@ -7,7 +7,7 @@ def data(mime,raw):
  return 'data:'+mime+';base64,'+base64.b64encode(raw).decode('ascii')
 files={}
 for path in sorted(assets.iterdir()):
- mime={'.bin':'application/octet-stream','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png'}.get(path.suffix)
+ mime={'.bin':'application/octet-stream','.webp':'image/webp','.jpg':'image/jpeg','.png':'image/png','.mp4':'video/mp4'}.get(path.suffix)
  if mime:files['drive/'+path.name]=data(mime,path.read_bytes())
 imports={}
 for f in sorted(assets.glob('*.js')):

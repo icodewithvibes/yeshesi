@@ -5,7 +5,7 @@ export const lane=i=>(i-1.5)*3.98
 export const duration=[0,90,180,600,0]
 export const mod=(s,m)=>(s%m+m)%m
 export const zone=s=>Math.floor(mod(s,3456)/576)
-export const districts=['PORT AZURE','THE NARROWS','BAY CROSSING','MIDTOWN','EAST TUBE','NORTH RIDGE']
+export const districts=['BAYRIDGE EXPRESSWAY','THE NARROWS','BAY CROSSING','MIDTOWN','EAST TUBE','NORTH RIDGE']
 export const underground=s=>zone(s)===1||zone(s)===4
 export const specs=[
   {name:'Kairo RS',label:'Twin turbo six',limit:86,drive:8.7,steer:1,voice:3},

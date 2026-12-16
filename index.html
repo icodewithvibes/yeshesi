@@ -12,7 +12,7 @@
 <canvas id="game"></canvas>
 <canvas id="rain"></canvas><div id="wash"></div>
 <header><div class="brand"><svg viewBox="0 0 56 38" width="50" height="34" fill="currentColor"><path d="M1 3h11l8 11L33 3h13L22 24l-5 11H6l6-14zM43 11h11L42 35H31z"/></svg><span class="yta-chrome">YesHesi</span></div>
-<nav class="yta-rim"><button id="mainTab" class="chosen">Garage</button><button id="styleTab">Customize</button><button id="online">Online</button><button id="career">Leaderboard</button><button id="music">Music</button><button id="setup">Settings</button></nav>
+<nav class="yta-rim"><button id="mainTab" class="chosen">Garage</button><button id="styleTab">Customize</button><button id="raceMenu">Race</button><button id="online">Online</button><button id="career">Leaderboard</button><button id="music">Music</button><button id="setup">Settings</button></nav>
 <div class="tools"><button id="onlineCount">Offline</button><button id="sound" title="Sound (M)">Sound on</button><button id="full" aria-label="Fullscreen" title="Fullscreen (F)">⛶</button></div></header>
 <section id="loading">Preparing the expressway…</section>
 <main id="garage">
@@ -20,6 +20,12 @@
  <h1 id="specname"></h1>
  <div id="specinfo"></div>
  <div id="numbers"></div>
+ <div id="dock">
+  <button id="fleet"><svg viewBox="0 0 24 24"><path d="M4 11l2-6h12l2 6m-16 0h16l2 3v5h-3v-2H5v2H2v-5zM5 14h3m8 0h3"/></svg>My cars</button>
+  <button id="build"><svg viewBox="0 0 24 24"><path d="M14 3l-3 3 1 4-9 9 2 2 9-9 4 1 3-3-4-1-2-2z"/></svg>Customize</button>
+  <button id="tune"><svg viewBox="0 0 24 24"><path d="M3 6h9m4 0h5M3 12h3m4 0h11M3 18h10m4 0h4"/><circle cx="14" cy="6" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="15" cy="18" r="2"/></svg>Drive setup</button>
+  <button id="find"><svg viewBox="0 0 24 24"><path d="M3 10q9-9 18 0M6 14q6-7 12 0M9 17q3-3 6 0"/><circle cx="12" cy="20" r="1"/></svg>Online</button>
+ </div>
 
  <div class="paintbar"><div id="colors"></div><button id="edit" aria-label="Customize car">Customize <span>↗</span></button></div>
  <div id="custom"></div>
@@ -30,7 +36,7 @@
 <footer id="foot">
  <div id="cars" aria-label="Choose car"></div>
  <div id="events" class="yta-rim"><button id="mode"></button><button id="start"></button><button id="density"></button><button id="wet"></button><button id="drive" class="primary yta-btn yta-btn--primary">Drive <svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button></div>
- <div id="smallprint"><button id="news">What’s new</button><a href="classic.html">Original game &amp; multiplayer ↗</a><button id="balance"></button><span id="record"></span></div>
+ <div id="smallprint"><button id="news">What’s new</button><button id="replay">Before &amp; after</button><button id="balance"></button><span id="record"></span></div>
 </footer>
 <section id="hud">
  <div id="place"><div id="where"></div><div id="dist"></div></div>

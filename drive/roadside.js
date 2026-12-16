@@ -33,16 +33,16 @@ export function shoulder(b,s,z,number,zone){
  if(zone===3||zone===0){
   const t=z-12
   b.floor(s*14.324,-.82,t,11.3,24,0x95949d,2)
-  for(let k=0;k<3;k++){
+  for(let k=0;k<(zone===0?0:3);k++){
    const y=1.39+k*.48
    b.box(s*9.7,y,t,.069,.239,24,0xa7b3c5,42)
   }
-  for(let k=0;k<4;k++){
+  for(let k=0;k<(zone===0?0:4);k++){
    b.box(s*9.76,.683,z-k*6,.154,3.58,.247,0x92999e,13)
    if(k===2)b.box(s*9.648,2.571,z-k*6,.089,.083,1.24,number%3?0x93b2cb:0xff9573,12)
   }
   // A secondary level beyond the retaining wall breaks up the skyline.
-  if(number%8<5){
+  if(zone===0?s>0:number%8<5){
    b.box(s*15.7,3.212,t,6.29,.57,24,0xb6bfc4,2)
    b.box(s*12.5,3.722,t,.213,.882,24,0x9ba7b5,41)
    b.box(s*12.39,4.17,t,.19,.104,24,0xd4dbea,42)
