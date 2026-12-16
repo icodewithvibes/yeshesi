@@ -1,3 +1,4 @@
+import {chassis} from '../drive/contact.js'
 import assert from 'node:assert/strict'
 import {Drive, lane, specs} from '../drive/sim.js'
 const base={start:3,mode:0,density:1,flow:1,grip:0,car:6,wet:0}
@@ -50,7 +51,8 @@ for(let i=0;i<specs.length;i++)for(const mode of ['shell','traffic']){
  assert.equal((data.length-start)%6,0)
  for(let off=4;off<start;off+=13){
   const height=data.readInt16LE(off+2)/9000
-  assert.ok(height>-.06&&height<2&&Math.abs(data.readInt16LE(off))<11700&&Math.abs(data.readInt16LE(off+4))<(i===15?27100:25200))
+  // The pickup includes bumper trim beyond the 2.842 m body shell.
+  assert.ok(height>-.06&&height<2&&Math.abs(data.readInt16LE(off))<11700&&Math.abs(data.readInt16LE(off+4))<(i===15?chassis(i).half*9000+1:25200))
  }
  for(let off=start;off<data.length;off+=2)assert.ok(data.readUInt16LE(off)<count)
 }

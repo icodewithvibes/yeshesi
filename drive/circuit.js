@@ -131,7 +131,11 @@ function machine(road,index,tone){
  else if(k>55.)col=vec3(.1);
  gl_FragColor=vec4(mix(col,vec3(.72,.78,.83),smoothstep(56.,376.,length(dir))),1.);}`})
  const mesh=new T.Mesh(g,mat)
- const shade=new T.Mesh(new T.PlaneGeometry(2.17,4.95),new T.MeshBasicMaterial({color:0x080a12,transparent:true,opacity:.65,depthWrite:false}))
+ const shade=new T.Mesh(new T.PlaneGeometry(2.88,5.85),new T.ShaderMaterial({
+  transparent:true,depthWrite:false,
+  vertexShader:'varying vec2 q;void main(){q=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader:'varying vec2 q;void main(){vec2 a=abs(q);float f=(1.-smoothstep(.54,1.,a.x))*(1.-smoothstep(.65,1.,a.y));gl_FragColor=vec4(.018,.022,.031,f*.84);}'
+ }))
  shade.rotation.x=-Math.PI/2;shade.position.y=.04;mesh.add(shade)
  return mesh
 }

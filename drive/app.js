@@ -1,3 +1,4 @@
+import {highwayMap} from './radar.js'
 import {Race} from './race.js'
 import {dial,award,arrow} from './instruments.js'
 import {radioMenu,stopRadio,nextSong} from './radio.js'
@@ -18,7 +19,7 @@ import {Motor} from './audio.js'
 import {finishes} from './mesh.js'
 const $=id=>document.getElementById(id),body=document.body
 const live=new Live(career,$('onlineCount'))
-body.style.setProperty('--chrome','url("'+(window.media?.['drive/chrome.webp']||'drive/chrome.webp')+'")')
+body.style.setProperty('--chrome','url("'+(window.media?.['drive/chrome.webp']||new URL('drive/chrome.webp',document.baseURI).href)+'")')
 const defaults={launch:0,tipFinish:1,flameColor:0xff813d,flames:1,plume:100,polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:0,mode:0,car:10,paint:-1,finish:0,design:0,rims:3,caliper:0x90969d,wing:0,insignia:1,tint:1,bodyColor:0x181e28,accent:0xc9d1dc,rimColor:0x999fa8,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
 if(/CrOS/.test(navigator.userAgent))defaults.quality=1
 const cfg={...defaults},best={}
@@ -547,40 +548,10 @@ function controls(){
 const radar=$('map').getContext('2d')
 function hud(){
  $('checkBody').hidden=!d.damage
- const c=radar
- c.clearRect(0,0,640,192);c.save();c.scale(640/384,1.25)
- c.beginPath();c.roundRect(2,2,380,149,7);c.fillStyle='#07101b85';c.fill();c.clip()
- c.lineWidth=2;c.strokeStyle='#d7e6ffa3';c.stroke()
- const x=192+d.x*21,y=115
- c.fillStyle='#eff6ffb0'
- for(let i=1;i<4;i++)for(let k=-1;k<=7;k++)c.fillRect(23+i*84,k*51+d.s*1.6%51,1.4,i===2?52:24)
- for(const side of [-1,1]){
-  c.fillStyle=side*(d.x+d.lat*.24)>6.5?'#ff957d':'#dce1e924'
-  c.fillRect(190+side*168,2,4,188)
- }
- c.beginPath();c.moveTo(x,y);c.lineTo(clamp(x+d.lat*7,26,358),y-37-d.v*.61);c.lineWidth=14;c.strokeStyle='#b4d8fe47';c.stroke()
- for(let t of d.traffic){
-  const gap=t.s-d.s,ty=y-gap*1.23
-  if(ty< -10||ty>204)continue
-  const eta=gap/Math.max(.001,d.v-t.v)
-  const risk=eta>=0&&eta<1.25&&Math.abs(t.x-d.x-d.lat*Math.min(.3,eta))<d.width+t.width
-  c.fillStyle=risk?'#ff8b74':t.brake?'#ffb699':'#b8c3d1'
-  const left=182+t.x*21
-  c.beginPath();c.moveTo(left+2,ty-15);c.lineTo(left+18,ty-15);c.lineTo(left+21,ty+13);c.lineTo(left-1,ty+13);c.closePath();c.fill();c.strokeStyle='#fff';c.lineWidth=1;c.stroke()
-  c.fillStyle='#142637a8';c.fillRect(left+2,ty-9,16,16)
- }
- c.save();c.translate(x,y);c.rotate(clamp(d.yaw+d.spin,-1.2,1.2))
- if(arrow.naturalWidth)c.drawImage(arrow,-27,-56,54,122)
- else{
- c.shadowBlur=13;c.shadowColor='#82bfff';c.fillStyle='#d3eaff';c.beginPath()
- c.moveTo(0,-21);c.lineTo(-9,16);c.lineTo(0,11);c.lineTo(9,16);c.closePath()
- c.strokeStyle='#fff';c.lineWidth=3;c.stroke();c.fill()}c.restore()
  if(d.remote){
-  const t=d.remote,gap=t.s-d.s
-  c.fillStyle='#72c2ff';c.beginPath();c.roundRect(180+21*t.x,clamp(102-gap*1.23,4,124),24,26,6);c.fill()
-  $('signal').textContent=(duo.profile?named(duo.profile)+'  ·  '+t.points.toLocaleString()+' pts':specs[t.model].name)+'   ·   '+(gap>=0?'+':'')+Math.round(gap)+' m   ·   '+Math.round(duo.ping)+' ms'
+   const t=d.remote,gap=t.s-d.s
+   $('signal').textContent=(duo.profile?named(duo.profile)+'  ·  '+t.points.toLocaleString()+' pts':specs[t.model].name)+'   ·   '+(gap>=0?'+':'')+Math.round(gap)+' m   ·   '+Math.round(duo.ping)+' ms'
  }else $('signal').textContent=''
- c.restore()
  $('where').textContent=districts[zone(d.s)]
  const miles=!cfg.units
  $('dist').textContent=((d.s-d.start)/(miles?1609.344:1000)).toFixed(1)+(miles?' MI':' KM')+'  /  '+String(Math.floor(d.age/60)).padStart(2,'0')+':'+(d.age%60).toFixed(2).padStart(5,'0')
@@ -606,11 +577,13 @@ function loop(t){
  if(phase==='pause'||phase==='result'||(panel.open&&(section==='career'||section==='music'||section==='room')))return
  if(phase==='run'){
   acc+=dt
+  const moved=acc>=.01
   while(acc>=1/100&&phase==='run'){acc-=.01;d.step(.01,input)}
   if(phase!=='run')return
   if(duo.active)duo.tick(dt)
   if(t-previous>20){audio.tick(d,cfg.volume*.25,cfg.camera===1);previous=t}
   d.look+=((cfg.camera===1?Number(keys.has('KeyX'))-Number(keys.has('KeyZ')):0)-d.look)*(1-Math.exp(-9*dt))
+  if(moved||duo.active)highwayMap(radar,d,arrow)
   if(t-lastStamp>26){hud();lastStamp=t}
   if(window.bench)frameTimes.push(elapsed);frames++
   if(t-timer>=1100){

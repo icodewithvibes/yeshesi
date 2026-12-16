@@ -301,8 +301,8 @@ body:has(#radioDock iframe) #notes{display:none}
 #hud #score{display:block;font-weight:570;font-size:clamp(31px,3.05vw,55px);line-height:1.15;letter-spacing:-.045em}
 #hud #chain{margin:0}
 #hud #ttl{height:4px;background:repeating-linear-gradient(110deg,#fff 0 14%,transparent 14% 16.66%);filter:drop-shadow(0 0 5px #aad0ff);bottom:0}
-#hud #radar{top:2.6vh;perspective:340px}
-#hud #map{width:min(31vw,41vh);height:auto;transform:rotateX(23deg);mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
+#hud #radar{top:2.6vh}
+#hud #map{width:min(31vw,41vh);height:auto;mask-image:linear-gradient(90deg,transparent,#000 9%,#000 91%,transparent)}
 #hud #pop,body[data-camera="1"] #hud #pop{top:16.7vh;white-space:nowrap;text-shadow:var(--ink);font-size:clamp(16px,1.46vw,28px);transition:opacity .18s;letter-spacing:.03em}
 #pop strong{font-weight:580;white-space:pre}
 #pop strong:before{content:"";display:inline-block;width:.48em;height:.92em;vertical-align:middle;background:linear-gradient(130deg,#fff,#8fa9ce);transform:skew(-26deg);margin-right:12px}
@@ -320,8 +320,8 @@ body:has(#radioDock iframe) #notes{display:none}
 @media(max-width:800px){#hud #dash{width:30vw}#hud #where{font-size:12px}#hud #dist,#hud #challenge,#hud #chain{font-size:8px}#hud #pop{top:21vh}}
 @media(pointer:coarse){#hud #dash{bottom:19vh}}
 
-#hud #map{width:min(37vw,64vh);height:min(11.6vh,7vw);transform:perspective(350px) rotateX(35deg);mask-image:linear-gradient(90deg,transparent,#000 16%,#000 84%,transparent)}
-#hud #radar{top:3.48vh}
+#hud #map{width:min(37vw,58vh);height:auto;transform:none;mask:none}
+#hud #radar{top:2.85vh}
 #hud #stats{position:absolute;left:105%;top:0;white-space:nowrap}
 #hud #place{top:4vh}
 #hud #where,#hud #dist{transform-origin:left;transform:scaleX(1.14);font-weight:380;font-size:clamp(12px,1.44vw,25px);letter-spacing:.028em}

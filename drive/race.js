@@ -1,3 +1,4 @@
+import {fitCircuit} from './radar.js'
 import {TrackView,gt,length,sample,survey} from './circuit.js'
 import {dial} from './instruments.js'
 import {approach,clamp,specs} from './sim.js'
@@ -12,7 +13,11 @@ export class Race{
  constructor(road,audio,live,ui){
   this.road=road;this.cfg=road.cfg;this.audio=audio;this.live=live;this.ui=ui
   this.type=0;this.laps=1;this.cpu=3;this.hood=false;this.mode='solo'
-  this.drawPath=survey()
+  const path=survey()
+  this.pos=fitCircuit(path)
+  this.outline=new Path2D()
+  for(const p of path)this.outline.lineTo(...this.pos(p.x,p.z))
+  this.outline.closePath()
   addEventListener('pagehide',()=>this.leave())
  }
  menu(){
@@ -224,14 +229,23 @@ export class Race{
  }
  map(){
   const c=$('map').getContext('2d')
-  c.clearRect(0,0,640,192);c.lineWidth=5;c.lineJoin='round'
-  c.beginPath()
-  const pos=(x,z)=>[250-z*.235,166-x*.115]
-  this.drawPath.forEach((p,i)=>{if(i%4===0)c.lineTo(...pos(p.x,p.z))})
-  c.closePath();c.strokeStyle='#ffffffbd';c.stroke()
-  for(const r of this.rows)if(!r.left){
-   const p=sample(r.s);c.fillStyle=r===this.me?'#8fd5ff':r.bot?'#b8c4ce':'white'
-   c.beginPath();c.arc(...pos(p.x,p.z),r===this.me?10:6,0,Math.PI*2);c.fill()
+  if(c.canvas.height!==192)c.canvas.height=192
+  c.clearRect(0,0,640,192);c.lineJoin='round'
+  c.lineWidth=9;c.strokeStyle='#091326c9';c.stroke(this.outline)
+  c.lineWidth=5;c.strokeStyle='#eff6ffda';c.stroke(this.outline)
+  const start=sample(0),[x,y]=this.pos(start.x,start.z)
+  for(let i=0;i<2;i++)for(let j=0;j<4;j++){
+   c.fillStyle=(i+j)%2?'#131620':'white'
+   c.fillRect(x-4+i*4,y-8+j*4,4,4)
   }
+  const dot=r=>{
+   const p=sample(r.s),self=r===this.me
+   const centre=this.pos(p.x+r.x*Math.cos(p.h),p.z+r.x*Math.sin(p.h))
+   c.beginPath();c.arc(...centre,self?9:6,0,Math.PI*2)
+   c.fillStyle=self?'#8fd5ff':r.bot?'#b8c4ce':'white';c.fill()
+   c.strokeStyle=self?'white':'#0a192c';c.lineWidth=2;c.stroke()
+  }
+  for(const r of this.rows)if(!r.left&&r!==this.me)dot(r)
+  dot(this.me)
  }
 }
