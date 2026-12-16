@@ -12,11 +12,11 @@ Earn one XP per ten points and one credit per six points, rounded up per pass. T
 
 ## Two-driver free drive
 
-Pick your car, open **Online**, then choose **Create room**. Share the seven-character code privately. Your partner opens **Online**, enters the code and selects **Join**. The session starts automatically. Either driver can pause, resume or restart the pair. Choose Garage to disconnect. The other player can keep driving solo.
+Pick your car, open **Online**, then choose **Create room**. Share the five-digit code or copy the invite link privately. Your partner opens **Online**, enters the code and selects **Join**. The session starts automatically. Either driver can pause, resume or restart the pair. If the guest leaves, the host keeps driving and the same code stays available for rejoining. The room ends when the host chooses Garage or closes the tab.
 
 The host sets traffic, district, conditions and daylight. Both players see the other car and paint color. Fine custom parts stay local. Drivers can collide with each other, traffic and barriers. The host resolves contact between the two players. Each driver repairs their own car. The second driver regroups near the host when more than 90 m behind or 245 m ahead. The HUD shows the other driver's distance and estimated round-trip time. No ranked records are saved in a room.
 
-The room uses bundled PeerJS 1.5.4 (MIT), public PeerJS signaling and a browser WebRTC data channel. Only connect with someone you trust. Network addresses may be visible to a peer. Restrictive networks can prevent connections. The game times out rather than keeping a frozen second car on the road. It has no dedicated relay service.
+The room uses bundled PeerJS 1.5.4 (MIT), public PeerJS signaling and a browser WebRTC data channel. Hosts register a temporary entry with the original game’s Firebase room service. If a direct connection stalls, guests try this relay after about four seconds. Relayed rooms send fewer updates. The pause screen shows the active connection type. Room codes are temporary invitations, not authentication. Share only with trusted friends. Peers may see network addresses. The relay processes game state including pilot tags, scores and driving inputs. Restrictive networks and service limits can prevent either path from working.
 
 ## Playing
 
@@ -27,6 +27,7 @@ Open the packaged YesHesi.html in Chrome or Edge. Solo runs work offline. Online
 | Enter | Drive |
 | WASD or arrows | Accelerate, steer, brake |
 | Space | Brake |
+| J / L | Music / Leaderboard in the garage |
 | H | Flash high beams. Traffic signals before it moves and needs a safe opening |
 | C | Chase, cockpit or hood camera |
 | Z / X | Look left / right in the cockpit |
@@ -45,6 +46,12 @@ A pass scores once when your rear bumper clears traffic. Closing speed and minim
 ChromeOS defaults to the Chromebook preset on first launch. Use Settings → Graphics → Chromebook for a render buffer up to 1366 pixels wide that adapts to frame time. Distant traffic uses simpler geometry, with less frequent mirror and reflection updates. Adaptive responds to measured frame time. Settings also has a frame counter. A GPU with hardware WebGL 2 acceleration is recommended.
 
 The Badges control cycles through Off, Factory, Signature and Blackout. Signature uses the larger door graphic. Only the Wackhawk and Hellcat get oversized rear-quarter vinyl. Inspect wheels brings the camera down to the brakes. Wet is pavement after rain. Rain and Storm add falling water, with wipers in the cockpit. Switch to Coastal fog for lower visibility.
+
+## Garage and music
+
+Customize has four panels for bodywork, graphics, wheels and exhaust. Choose carbon fiber panels, LED color, livery scale, logo color and size, rim polish, exhaust tip color and smoke. Smoke responds to braking and lateral slip. A preview is available in the garage. The cockpit display plots nearby traffic using the running simulation.
+
+Music opens the web player in a separate tab. Choose a saved playlist there. The game controls its own audio volume only and has no access to Spotify accounts or recordings.
 
 ## Building and testing
 

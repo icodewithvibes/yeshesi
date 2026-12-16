@@ -1,7 +1,9 @@
+import {Relay} from './relay.js'
 import {apply,solve,chassis} from './contact.js'
 import {clamp,approach,lane} from './sim.js'
-const clock=()=>performance.now(),prefix='yh-pacific-v3-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-export const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(7)),n=>alphabet[n%32]).join('')
+const clock=()=>performance.now(),prefix='yh-pacific-v4-'
+export const roomCode=()=>String(10000+crypto.getRandomValues(new Uint32Array(1))[0]%90000)
+export const parseRoom=s=>String(s).split('#room=').at(-1).trim().replace(/[ -]/g,'')
 const valid=(a,max)=>Array.isArray(a)&&a.length===max.length&&a.every((n,i)=>Number.isInteger(n)&&n>=0&&n<=max[i])
 const clean=a=>a.every(Number.isFinite)
 const validImpulse=q=>Array.isArray(q)&&q.length===8&&clean(q)&&q.every((v,i)=>Math.abs(v)<=[3,4,120,120,180,1,1,1][i])&&q[7]>=0
@@ -12,56 +14,179 @@ export class Duo{
  }
  open(code,host){
   this.close()
-  this.code=code;this.host=host;this.seq=0;this.rx=-1;this.ping=0;this.waiting=clock()
-  const p=this.peer=new Peer(host?prefix+code:undefined,{debug:0})
-  const fail=msg=>{if(this.peer===p)this.fail(msg)}
-  p.on('error',e=>fail(e.type==='peer-unavailable'?'Room not found. Check the code.':e.type==='unavailable-id'?'Code in use. Create a new room.':'Connection unavailable. Try another network or reconnect.'))
-  p.on('open',()=>{
-   if(p!==this.peer)return
-   if(host){this.ui.status('Waiting for your second driver…');this.waiting=0}
-   else this.bind(p.connect(prefix+code,{serialization:'json',reliable:false}))
-  })
-  p.on('connection',c=>{
-   if(!host||this.channel||p!==this.peer){c.on('open',()=>{c.send({busy:1});setTimeout(()=>c.close(),200)});return}
+  this.code=code;this.host=host;this.seq=0;this.rx=-1;this.ping=0
+  this.attempts=0;this.tries=0;this.expiry=clock()+32000
+  this.relayAt=clock()+(host?1250:4200)
+  try{this.dial()}catch{this.relayAt=clock();this.ui.status('Trying room relay…')}
+  this.timer=setInterval(()=>this.watch(),350)
+ }
+ fallback(){
+  this.relayAt=0
+  const relay=this.relay=new Relay(this.code,this.host,()=>{
+   if(this.relay!==relay)return
+   this.relayReady=true
+   if(!this.ready){
+    this.ready=true;this.ui.code?.(this.code);this.ui.status('Waiting for your second driver…')
+   }
+  },c=>{
+   if(this.relay!==relay||this.active||this.channel?.open&&this.host){
+    if(this.host)c.send({busy:1})
+    setTimeout(()=>c.close(true),450);return
+   }
+   const old=this.channel
+   this.channel=null;old?.close()
+   this.nextJoin=this.nextDial=0
+   this.ui.status('Connecting through the room relay…')
    this.bind(c)
   })
-  p.on('disconnected',()=>{if(p===this.peer&&!this.active&&!p.destroyed)fail('Room expired. Please reconnect.')})
-  this.timer=setInterval(()=>{
-   const t=clock()
-   if(this.waiting&&t-this.waiting>14500)return fail('Room connection timed out. Check the code and network.')
-   if(!this.channel?.open)return
-   if(this.last&&t-this.last>6200)return fail('Driver disconnected. You can continue solo.')
-   if(!this.probe||t-this.probe>750){this.probe=t;this.send({ping:t})}
-  },240)
+ }
+ dial(){
+  this.nextDial=0
+  const old=this.peer
+  this.peer=null;old?.destroy()
+  const p=this.peer=new Peer(this.host?prefix+this.code:undefined,{debug:0})
+  this.openedAt=clock()
+  p.on('error',e=>{
+   if(p!==this.peer||this.active||this.channel?.relay)return
+   if(e.type==='unavailable-id'&&!this.ready){
+    if(++this.tries<4){this.relay?.close();this.relay=null;this.relayAt=clock()+1600;this.code=roomCode();this.ui.code?.(this.code);return this.retryPeer()}
+    return this.fail('Could not reserve a room. Try again.')
+   }
+   if(e.type==='peer-unavailable'&&!this.host)return this.drop('Room still unavailable. Checking the code…')
+   if(e.type==='webrtc'&&this.host)return
+   if(!this.channel?.open)this.retryPeer()
+  })
+  p.on('open',()=>{
+   if(p!==this.peer)return
+   this.ready=true
+   if(this.active)return
+   if(this.host){this.ui.code?.(this.code);this.ui.status('Waiting for your second driver…')}
+   else this.join()
+  })
+  p.on('connection',c=>{
+   if(!this.host||p!==this.peer){c.close();return}
+   // Reserve the seat only once a transport opens. A failed ICE negotiation
+   // must not keep a later connection out of an otherwise empty room.
+   const timeout=setTimeout(()=>c.close(),13500)
+   c.on('error',()=>clearTimeout(timeout))
+   c.on('open',()=>{
+    clearTimeout(timeout)
+    if(p!==this.peer){c.close();return}
+    if(this.channel?.open){
+     c.send({busy:1});setTimeout(()=>c.close(),450);return
+    }
+    this.bind(c)
+   })
+  })
+  p.on('disconnected',()=>{
+   if(p!==this.peer||p.destroyed)return
+   if(!this.active&&!this.relayReady)this.ui.status('Restoring room connection…')
+   this.reconnectAt=clock()+1100
+  })
+ }
+ retryPeer(){
+  if(this.active||this.channel?.relay)return
+  const p=this.peer,c=this.channel
+  this.peer=this.channel=null;c?.close();p?.destroy()
+  this.nextDial=clock()+1250;this.reconnectAt=0
+  if(!this.relayReady)this.ui.status('Reconnecting to the room service…')
+ }
+ join(){
+  if(this.channel||!this.peer?.open)return
+  this.nextJoin=0;this.attempts++
+  this.ui.status(this.attempts===1?'Connecting to host…':'Retrying room '+this.code+'…')
+  const c=this.peer.connect(prefix+this.code,{serialization:'json',reliable:false})
+  if(c)this.bind(c)
+  else this.retryPeer()
+ }
+ watch(){
+  const t=clock()
+  if(!this.active&&(!this.host||!this.ready)&&t>this.expiry)return this.fail('Could not reach the room. Confirm the host is online and both games are up to date.')
+  if(this.relayAt&&t>=this.relayAt&&(this.host||!this.active))this.fallback()
+  if(this.relay?.closed&&!this.active&&!this.relayAt)this.relayAt=t+10000
+  if(this.nextDial&&!this.channel?.relay&&t>=this.nextDial){
+   try{this.dial()}catch{this.nextDial=0}
+   return
+  }
+  const p=this.peer
+  if(!p&&!this.channel?.relay)return
+  if(p&&!p.open&&!this.active&&!this.channel?.relay&&t-this.openedAt>10500)return this.retryPeer()
+  if(p?.disconnected&&t>=this.reconnectAt){
+   this.reconnectAt=t+3200
+   try{p.reconnect()}catch{if(!this.active)this.retryPeer()}
+  }
+  if(!this.host&&this.nextJoin&&t>=this.nextJoin)return this.join()
+  if(!this.channel)return
+  if(!this.active&&t-this.waiting>11500)return this.drop('No response yet. Trying again…')
+  if(!this.channel.open)return
+  if(!this.active&&t-this.helloAt>850)this.hello()
+  if(this.active&&t-this.last>9500)return this.drop('Driver disconnected.')
+  if(!this.probe||t-this.probe>750){this.probe=t;this.send({ping:t})}
+ }
+ drop(message){
+  const c=this.channel,wasLive=this.active
+  this.channel=this.packet=null
+  this.d.remote=null;this.d.follower=false
+  this.restarting=this.pendingPause=this.active=false
+  this.rx=-1;this.waiting=this.last=this.probe=0
+  c?.close()
+  if(this.host){
+   this.ui.status(wasLive?'Room '+this.code+' open · Friend can rejoin':'Waiting for your second driver…')
+   if(this.peer?.destroyed)this.retryPeer()
+  }else if(wasLive)this.fail('Driver left. Continue solo or rejoin from Online.')
+  else{
+   this.ui.status(message)
+   if(c?.relay){this.relay?.close();this.relay=null;this.relayAt=clock()+1100}
+   this.nextJoin=clock()+Math.min(3500,750*this.attempts)
+  }
+ }
+ hello(ack=false){
+  const a=this.cfg
+  this.helloAt=clock()
+  this.send({ack,profile:this.ui.profile?.(),hello:[a.car,a.bodyColor],setup:this.host?[a.start,a.wet,a.light,a.flow,a.density]:null,position:this.host&&this.saved?[round(this.d.s),round(this.d.x),round(this.d.v)]:null})
  }
  bind(c){
   this.channel=c;this.waiting=clock()
-  c.on('open',()=>{
+  const start=()=>{
    if(this.channel!==c)return
-   const a=this.cfg
-   this.last=clock()
-   this.send({profile:this.ui.profile?.(),hello:[a.car,a.bodyColor],setup:this.host?[a.start,a.wet,a.light,a.flow,a.density]:null})
-  })
+   this.last=clock();this.hello()
+  }
   c.on('data',m=>{if(c===this.channel&&m&&typeof m==='object')this.receive(m)})
-  c.on('close',()=>{if(c===this.channel)this.fail('Driver left. You can continue solo.')})
-  c.on('error',()=>{if(c===this.channel)this.fail('Connection lost. You can continue solo.')})
+  c.on('close',()=>{if(c===this.channel)this.drop('Driver left.')})
+  c.on('error',()=>{if(c===this.channel)this.drop('Connection interrupted. Retrying…')})
+  if(c.open)start()
+  else c.on('open',start)
  }
  send(m){if(this.channel?.open)this.channel.send(m)}
  receive(m){
   this.last=clock()
   const d=this.d
+  if(m.left){this.drop('Driver left.');return}
   if(m.busy)return this.fail('This room already has two drivers.')
   if(Number.isFinite(m.ping))return this.send({pong:m.ping})
   if(Number.isFinite(m.pong)&&m.pong===this.probe){let ms=clamp(clock()-m.pong,0,2000);this.ping=this.ping?this.ping*.56+.44*ms:ms;return}
+  if(this.active&&m.hello){
+   if(!m.ack)this.hello(true)
+   return
+  }
   if(!this.active){
    if(!valid(m.hello,[9,0xffffff])||(!this.host&&!valid(m.setup,[5,4,2,2,3])))return
-   this.saved=Object.fromEntries(['mode','start','wet','light','flow','density'].map(k=>[k,this.cfg[k]]))
+   const returning=this.host&&!!this.saved
+   this.saved??=Object.fromEntries(['mode','start','wet','light','flow','density'].map(k=>[k,this.cfg[k]]))
    if(!this.host)[this.cfg.start,this.cfg.wet,this.cfg.light,this.cfg.flow,this.cfg.density]=m.setup
    this.cfg.mode=0
    this.ping=0;this.probe=0;this.identity=m.hello
    this.profile=Array.isArray(m.profile)&&typeof m.profile[0]==='string'&&/^[a-z0-9]{8}$/.test(m.profile[0])&&Number.isInteger(m.profile[1])&&m.profile[1]>=0&&m.profile[1]<7?m.profile:null
    this.waiting=0;this.active=true;this.epoch=1
-   this.ui.start();this.reset()
+   if(!returning)this.ui.start()
+   this.reset()
+   if(returning){
+    this.ui.status('Driver rejoined')
+    if(this.ui.paused?.())this.hold(true)
+   }else if(!this.host&&Array.isArray(m.position)&&m.position.length===3&&clean(m.position)&&Math.abs(m.position[0])<1e8){
+    d.s=m.position[0];d.start=d.s;d.x=lane(m.position[1]>0?1:2);d.v=clamp(m.position[2],0,90)
+    d.remote.s=d.s
+   }
    return
   }
   if(this.host&&m.restart&&m.epoch===this.epoch){this.restart();return}
@@ -164,10 +289,10 @@ export class Duo{
     this.ui.status('REGROUPED')
    }
   }
-  if(now-this.posted<23||this.channel?.dataChannel?.bufferedAmount>16384)return
+  if(now-this.posted<(this.channel?.relay?82:23)||this.channel?.dataChannel?.bufferedAmount>16384)return
   this.posted=now
   const m={tier:this.ui.profile?.()[1],damage:d.damage,n:this.seq++,epoch:this.epoch,p:[round(d.s),round(d.x),round(d.v),round(d.lat),round(d.yaw),round(d.roll),round(d.brake),d.points,round(d.spin)]}
-  if(this.host&&now-this.trafficAt>=72){
+  if(this.host&&now-this.trafficAt>=(this.channel?.relay?218:72)){
    this.trafficAt=now;m.t=[]
    for(const t of d.traffic)m.t.push(round(t.s-d.s),round(t.x),round(t.v),t.model,t.color,round(t.rot+t.spin),t.brake,t.turn,t.damage,t.generation)
   }
@@ -176,8 +301,12 @@ export class Duo{
  fail(msg){this.close();this.ui.lost(msg)}
  close(){
   clearInterval(this.timer)
+  this.nextJoin=this.reconnectAt=this.nextDial=0;this.ready=false
   const p=this.peer
+  const closing=this.channel
   this.peer=this.channel=this.packet=null
+  if(closing?.relay)closing.close()
+  this.relay?.close();this.relay=null;this.relayReady=false;this.relayAt=0
   this.d.remote=null;this.d.follower=false
   if(this.saved){
    // Keep the current road intact until the driver goes back to the garage.

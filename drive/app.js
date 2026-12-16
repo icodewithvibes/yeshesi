@@ -4,7 +4,7 @@ let storage
 try{storage=localStorage}catch{}
 const career=new Career(storage)
 import {mass} from './contact.js'
-import {Duo,roomCode} from './duo.js'
+import {Duo,roomCode,parseRoom} from './duo.js'
 import {badge} from './marks.js'
 import {Storm} from './weather.js'
 import {Drive,clamp,districts,zone,specs,mod} from './sim.js'
@@ -12,16 +12,17 @@ import {Road} from './world.js'
 import {Motor} from './audio.js'
 import {finishes} from './mesh.js'
 const $=id=>document.getElementById(id),body=document.body
-const defaults={start:3,mode:0,car:6,paint:-1,finish:0,design:0,rims:2,caliper:0xffed00,wing:1,insignia:2,tint:1,bodyColor:0x545962,accent:0xffed00,rimColor:0x34363c,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
+const defaults={polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:3,mode:0,car:6,paint:-1,finish:0,design:0,rims:2,caliper:0xffed00,wing:1,insignia:2,tint:1,bodyColor:0x545962,accent:0xffed00,rimColor:0x34363c,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
 if(/CrOS/.test(navigator.userAgent))defaults.quality=1
 const cfg={...defaults},best={}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('yeshesi.settings')));Object.assign(best,JSON.parse(localStorage.getItem('yeshesi.records')))}catch{}
 let duo,restoreRoad,presets={}
 try{presets=JSON.parse(localStorage.getItem('yeshesi.builds'))||{}}catch{}
-const parts=['caliper','insignia','bodyColor','accent','rimColor','rims','wing','tint','finish','design','paint']
+const parts=['polish','fiber','tips','smoke','cloud','lamps','logo','logoScale','wrapScale','caliper','insignia','bodyColor','accent','rimColor','rims','wing','tint','finish','design','paint']
 const save=()=>{try{presets[cfg.car]=Object.fromEntries(parts.map(k=>[k,cfg[k]]));localStorage.setItem('yeshesi.builds',JSON.stringify(presets));localStorage.setItem('yeshesi.settings',JSON.stringify({...cfg,...restoreRoad,...duo?.saved}));localStorage.setItem('yeshesi.records',JSON.stringify(best))}catch{}}
 const settings={
- insignia:['Badges','Off','Factory','Signature','Blackout'],wing:['Spoiler','None','Ducktail','Track wing'],design:['Livery','Solid','Twin stripe','Wave','Offset','Slashes'],
+ insignia:['Badges','Off','Factory','Signature','Blackout'],wing:['Spoiler','None','Ducktail','Track wing'],design:['Livery','Solid','Twin stripe','Wave','Offset','Slashes','Pinstripe','Checkered','Asymmetric','Rising belt','Ripples'],
+ polish:['Rim surface','Brushed','Polished','Mirror'],fiber:['Carbon fiber','Off','Hood','Roof','Wing','Hood + wing','Full kit','Full body'],lamps:['Headlights','Neutral LED','Warm white','Ice blue','Amber'],cloud:['Tire smoke','Off','Light','Dense'],
  finish:['Finish','Clear coat','Satin','Chrome'],tint:['Window tint','Light','Smoke','Deep'],
  rims:['Wheel design','Five spoke','Turbine','Split seven','Mesh','Track six','Split five'],
  mode:['Event','Free drive','Daily 90 s','Sprint 3 min','Endurance 10 min','Cruise'],
@@ -40,7 +41,7 @@ const speed=v=>Math.round(v*(cfg.units?3.6:2.23694))
 const label=k=>k==='insignia'&&(cfg.car===6||cfg.car===9)?['Off','Factory','Quarter vinyl','Blackout'][cfg.insignia]:k==='wing'&&(cfg.car===3||cfg.car===6)?['None','Roof lip','Roof wing'][cfg.wing]:settings[k][cfg[k]+1]
 const recKey=()=>cfg.mode?(cfg.mode===1?'daily-'+Math.floor(Date.now()/86400000):'event-'+cfg.mode)+'-'+[cfg.car,cfg.grip,cfg.density,cfg.flow,cfg.start,cfg.wet,cfg.manual].join('.'):'free'
 function record(){
- if(duo?.active||restoreRoad)return
+ if(duo?.active||duo?.saved||restoreRoad)return
  const k=recKey()
  if(d.points>(best[k]||0)){best[k]=d.points;save()}
 }
@@ -74,7 +75,7 @@ function cycle(k,delta=1){
   applyBuild(false)
   $('specname').animate([{opacity:.1,filter:'blur(4px)',transform:'translateY(5px)'},{opacity:1,filter:'blur(0px)',transform:'none'}],{duration:300,easing:'cubic-bezier(.22,1,.36,1)'})
  }
- if(k==='insignia'){road.angle=1.47;road.zoom=1.05;road.lift=.07}
+ if(k==='insignia')road.aimView={angle:1.48,zoom:1.08,lift:.02}
  if(k==='wing'||k==='rims')road.rebuild()
  if(k==='quality'){road.scale=1;road.resize()}
  if(['car','start','density','flow','mode'].includes(k))d.reset()
@@ -109,32 +110,88 @@ function focusWheel(value){
  $('wheelView').textContent=value?'Full car':'Inspect wheels'
 }
 $('wheelView').onclick=()=>focusWheel(!road.wheelView)
+let group=0
+const hex=v=>'#'+v.toString(16).padStart(6,'0')
+const colors={bodyColor:'Paint',accent:'Graphics',logo:'Logo color',rimColor:'Wheel finish',caliper:'Calipers',tips:'Exhaust tips',smoke:'Smoke color'}
+const scales={wrapScale:['Pattern size',50,160],logoScale:['Logo size',45,122]}
+const pages=[
+ ['Body',['bodyColor','finish','fiber','wing','tint','lamps'],2.36,1.02,.23],
+ ['Graphics',['design','accent','wrapScale','insignia','logo','logoScale'],1.49,1.08,.01],
+ ['Wheels',['rims','polish','rimColor','caliper'],1.17,1,.05],
+ ['Exhaust',['tips','cloud','smoke'],.49,.97,-.43]
+]
 function trim(show){
  focusWheel(false)
+ road.aimView=null;road.previewSmoke=false
  body.dataset.trim=show?'yes':'no'
  $('mainTab').classList.toggle('chosen',!show);$('styleTab').classList.toggle('chosen',show)
  if(!show)return
- road.angle=1.16;road.lift=.13;road.zoom=1.02
- const types=['insignia','finish','design','rims','wing','tint']
- const paints=[['bodyColor','Paint'],['accent',cfg.car===6||cfg.car===9?'Vinyl':'Livery color'],['rimColor','Wheels'],['caliper','Brake calipers']]
- $('custom').innerHTML=paints.map(([k,name])=>'<label class="row"><span>'+name+'</span><input id="clr'+k+'" type="color" value="#'+cfg[k].toString(16).padStart(6,'0')+'"></label>').join('')+
- types.map(k=>'<button class="row" id="trim'+k+'">'+row(k)+'</button>').join('')+
+ const [,list,angle,zoom,lift]=pages[group]
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)Object.assign(road,{angle,zoom,lift})
+ else road.aimView={angle,zoom,lift}
+ if(group===2)focusWheel(true)
+ road.previewSmoke=group===3
+ const ui=$('custom')
+ ui.innerHTML='<div class="partTabs">'+pages.map(([name],i)=>'<button data-page="'+i+'" aria-pressed="'+(i===group)+'">'+name+'</button>').join('')+'</div><div class="parts"></div>'+
  '<div class="actions"><button id="resetCustom">Factory reset</button><button id="trimDone" class="primary">Done</button></div>'
- for(let [k] of paints)$('clr'+k).oninput=e=>{cfg[k]=parseInt(e.target.value.slice(1),16);if(k==='bodyColor')cfg.paint=-1;save()}
- for(let k of types)$('trim'+k).onclick=e=>{if(k!=='rims')focusWheel(false);cycle(k,e.shiftKey?-1:1);e.currentTarget.innerHTML=row(k)}
+ for(const b of ui.querySelectorAll('[data-page]'))b.onclick=()=>{group=+b.dataset.page;trim(true);ui.querySelector('[data-page="'+group+'"]').focus({preventScroll:true})}
+ const target=ui.querySelector('.parts')
+ const tones=group===2?[0xf4f7ff,0xb4c0d4,0x6b7078,0x202329,0xaa7347,0xeabb78,0x9f352c,0x215797,0x485d4f]:[0xe8ebef,0x9ca4ac,0x282a31,0x0f121a,0xd51a28,0xe87925,0xf5d140,0x155896,0x76c4db]
+ function control(k){
+  const el=document.createElement('div')
+  target.append(el)
+  if(colors[k]){
+   const color=hex(cfg[k]<0?cfg.accent:cfg[k])
+   el.className='paintControl'
+   el.innerHTML='<label for="clr'+k+'">'+colors[k]+'</label><div class="swatches">'+tones.map(t=>'<button style="--sw:'+hex(t)+'" aria-label="'+colors[k]+' '+hex(t)+'" data-ink="'+t+'"></button>').join('')+'<input id="clr'+k+'" type="color" title="Custom color" value="'+color+'"></div>'
+   const input=$('clr'+k)
+   input.oninput=()=>{
+    cfg[k]=parseInt(input.value.slice(1),16)
+    if(k==='bodyColor')cfg.paint=-1
+    if(k==='tips')road.previewSmoke=false
+    if(k==='smoke')road.previewSmoke=true
+    if(k==='accent'&&cfg.logo<0)$('clrlogo').value=input.value
+    if(k==='logo'&&(cfg.insignia===0||cfg.insignia===3)){cfg.insignia=2;$('triminsignia').textContent=label('insignia')}
+    save()
+   }
+   for(const b of el.querySelectorAll('button'))b.onclick=()=>{input.value=hex(+b.dataset.ink);input.oninput()}
+  }else if(scales[k]){
+   const [name,min,max]=scales[k]
+   el.className='slide'
+   el.innerHTML='<label for="'+k+'">'+name+'</label><input type="range" id="'+k+'" min="'+min+'" max="'+max+'" value="'+cfg[k]+'"><output>'+cfg[k]+'%</output>'
+   if(k==='logoScale')$(k).onchange=()=>road.rebuild()
+   $(k).oninput=e=>{cfg[k]=+e.target.value;el.lastChild.textContent=cfg[k]+'%';save()}
+  }else{
+   el.className='stepper'
+   const name=settings[k][0]
+   el.innerHTML='<span>'+name+'</span><button aria-label="Previous '+name+'">‹</button><button id="trim'+k+'" aria-label="Change '+name+'">'+label(k)+'</button><button aria-label="Next '+name+'">›</button>'
+   Array.from(el.querySelectorAll('button')).forEach((b,i)=>b.onclick=()=>{
+    cycle(k,i===0?-1:1);$('trim'+k).textContent=label(k)
+    if(k==='rims'||k==='polish')focusWheel(true)
+    if(k==='lamps')road.aimView={angle:2.78,lift:.03,zoom:.89}
+    if(k==='cloud')road.previewSmoke=true
+    if(k==='fiber')road.aimView={angle:cfg.fiber===3?.61:2.58,lift:1.87,zoom:.98}
+    if(k==='wing')road.aimView={angle:.74,lift:.35,zoom:.98}
+   })
+  }
+ }
+ list.forEach(control)
+ if(group===3)target.insertAdjacentHTML('beforeend','<small>Brake hard or slide to make tire smoke. Pick a smoke color to preview it, or a tip color to clear the air.</small>')
  $('resetCustom').onclick=()=>{applyBuild(true);save();trim(true);updateMenu()}
  $('trimDone').onclick=()=>{trim(false);updateMenu()}
+ $('garage').scrollTop=0
 }
+
 $('edit').onclick=$('styleTab').onclick=()=>trim(true)
 $('mainTab').onclick=()=>{trim(false);updateMenu()}
 let orbit=null
 $('game').style.pointerEvents='auto'
-$('game').onpointerdown=e=>{if(phase==='menu'||phase==='inspect'){focusWheel(false);orbit=[e.clientX,e.clientY];$('game').setPointerCapture(e.pointerId)}}
+$('game').onpointerdown=e=>{if(phase==='menu'||phase==='inspect'){focusWheel(false);road.aimView=null;orbit=[e.clientX,e.clientY];$('game').setPointerCapture(e.pointerId)}}
 $('game').onpointermove=e=>{if(orbit!==null){road.angle+=(e.clientX-orbit[0])*.009;road.lift=clamp(road.lift+(e.clientY-orbit[1])*.01,-.85,3.5);orbit=[e.clientX,e.clientY]}}
 $('game').onlostpointercapture=()=>orbit=null
-$('game').onwheel=e=>{if(phase==='menu'||phase==='inspect')road.zoom=clamp(road.zoom+e.deltaY*.00068,.73,1.45)}
+$('game').onwheel=e=>{if(phase==='menu'||phase==='inspect'){road.aimView=null;road.zoom=clamp(road.zoom+e.deltaY*.00068,.73,1.45)}}
 function garage(){
- const inRoom=!!(duo.active||restoreRoad)
+ const inRoom=!!(duo.active||duo.saved||restoreRoad)
  duo.close()
  if(restoreRoad){Object.assign(cfg,restoreRoad);restoreRoad=null}
  $('signal').textContent=''
@@ -144,6 +201,7 @@ function garage(){
 }
 let inspection,cameraBefore
 function inspect(){
+ road.aimView=null;road.previewSmoke=false
  if(phase==='run'&&duo.active)duo.hold(true)
  state('inspect')
  cameraBefore={angle:road.angle,zoom:road.zoom,lift:road.lift}
@@ -173,7 +231,8 @@ function drive(restart=true,remote=false){
  }
  if(phase==='load')return
  if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
- if(restart){record();career.start(cfg.mode,duo.active||!!restoreRoad);d.reset();popUntil=0;road.follow=0;showHint=6}
+ road.previewSmoke=false;road.aimView=null
+ if(restart){record();career.start(cfg.mode,duo.active||!!duo.saved||!!restoreRoad);d.reset();popUntil=0;road.follow=0;showHint=6}
  audio.start();state('run');updateMenu();last=performance.now();timer=last;frames=0;frameTimes=[];slow=0
  $('notes').textContent='WASD    Drive     /     C    Camera     /     H    Flash     /     Esc    Pause'
 }
@@ -195,7 +254,8 @@ function pause(remote=false){
 }
 function paused(){
  section='paused'
- dialog('<h2>Paused</h2>'+stats()+'<button class="wide" id="inspectBody">Inspect &amp; repair body</button><div class="actions"><button id="resume" class="primary">Resume</button><button id="config">Setup</button></div><div class="actions"><button id="restart">Restart</button><button class="primary" id="home">Garage</button></div>')
+ dialog('<h2>Paused</h2>'+(duo.saved?'<p>Room '+duo.code+(duo.active?(duo.channel?.relay?' · Relay':' · Direct'):' · Open for rejoin')+'</p>':'')+stats()+'<button class="wide" id="inspectBody">Inspect &amp; repair body</button><button class="wide" id="pauseMusic">Music &amp; game audio</button><div class="actions"><button id="resume" class="primary">Resume</button><button id="config">Setup</button></div><div class="actions"><button id="restart">Restart</button><button class="primary" id="home">Garage</button></div>')
+ $('pauseMusic').onclick=music
  $('inspectBody').onclick=inspect
  $('resume').onclick=()=>drive(false);$('config').onclick=setup;$('restart').onclick=()=>drive();$('home').onclick=garage
 }
@@ -208,21 +268,44 @@ function setup(){
  for(let k of options)$('o-'+k).onclick=e=>{cycle(k,e.shiftKey?-1:1);e.currentTarget.innerHTML=row(k)}
  $('back').onclick=back
 }
+let recentCode=''
+function music(){
+ section='music'
+ dialog('<h2>Music</h2><p>Open Spotify in another tab to choose a song or a saved playlist. Playback controls and credits stay in Spotify.</p><a class="musicLink" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Open Spotify ↗</a><div class="musicPicks"><a href="https://open.spotify.com/search/Kodak%20Black" target="_blank" rel="noopener noreferrer">Kodak Black ↗</a><a href="https://open.spotify.com/search/Drake" target="_blank" rel="noopener noreferrer">Drake ↗</a></div><label class="mixLevel">Game audio <input type="range" min="0" max="4" step="1" id="mixVolume" value="'+cfg.volume+'"><output id="mixText">'+label('volume')+'</output></label><button class="wide primary" id="returnMusic">Done</button>')
+ $('mixVolume').oninput=e=>{cfg.volume=+e.target.value;$('mixText').textContent=label('volume');$('sound').textContent=cfg.volume?'Sound on':'Sound off';save()}
+ $('returnMusic').onclick=back
+}
+$('music').onclick=music
 function rooms(){
  section='room'
- dialog('<h2>Drive together</h2><p>Pick a car first. The host sets the district, sky, weather and traffic. Both cars can collide. Repair your own car for free. Your partner sees your pilot tag, rank and score.</p><button id="create" class="wide primary">Create room</button><p>Or join with a room code</p><input id="code" placeholder="7 letters or digits" spellcheck="false" maxlength="7" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">Two drivers · Direct WebRTC connection via PeerJS</p>')
+ dialog('<h2>Drive together</h2><p>Pick a car first. The host sets the district, sky, weather and traffic. Both cars can collide. Repair your own car for free. Your partner sees your pilot tag, rank and score.</p><button id="create" class="wide primary">Create room</button><p>Or join with a room code</p><input id="code" placeholder="5 digits" inputmode="numeric" spellcheck="false" maxlength="5" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">Two drivers · WebRTC with Firebase relay fallback</p>')
  $('cancel').onclick=back
  $('create').onclick=()=>connect(true)
  $('join').onclick=()=>connect(false)
+ $('code').value=recentCode
+ $('code').onpaste=e=>{
+  e.preventDefault()
+  $('code').value=parseRoom(e.clipboardData.getData('text')).replace(/[^0-9]/g,'').slice(0,5)
+ }
+ $('code').oninput=()=>{$('code').value=$('code').value.replace(/[^0-9]/g,'')}
  $('code').onkeydown=e=>{if(e.key==='Enter')connect(false)}
 }
 function connect(host){
- const code=host?roomCode():$('code').value.trim().toUpperCase()
- if(!/^[A-HJ-NP-Z2-9]{7}$/.test(code)){$('status').textContent='Enter the seven characters from the host.';return}
+ const code=host?roomCode():parseRoom($('code').value)
+ if(!/^[0-9]{5}$/.test(code)){$('status').textContent='Enter the five digits from your host.';return}
  audio.start()
  dialog('<h2>'+(host?'Your room':'Joining room')+'</h2><input readonly aria-label="Room code" id="code"><p id="status">Connecting…</p><div class="actions"><button id="cancel">Leave</button><button id="copy" class="primary">Copy code</button></div>')
- $('code').value=code;$('cancel').onclick=back
- $('copy').onclick=async()=>{const button=$('copy');$('code').select();try{await navigator.clipboard.writeText(code);button.textContent='Copied'}catch{button.textContent='Select and copy'}}
+ $('code').value=code;recentCode=code;$('cancel').onclick=back
+ if(host){
+  $('copy').disabled=true
+  const share=document.createElement('button');share.className='wide';share.textContent='Copy invite link';share.id='invite';share.disabled=true
+  panel.append(share)
+  share.onclick=async()=>{
+   const url='https://icodewithvibes.github.io/yeshesi/#room='+$('code').value
+   try{await navigator.clipboard.writeText(url);share.textContent='Invite copied'}catch{$('status').textContent=url}
+  }
+ }
+ $('copy').onclick=async()=>{const button=$('copy');$('code').select();try{await navigator.clipboard.writeText($('code').value);button.textContent='Copied'}catch{button.textContent='Select and copy'}}
  try{duo.open(code,host)}catch{duo.fail('Could not start WebRTC. Check your browser settings.')}
 }
 $('online').onclick=rooms
@@ -231,11 +314,12 @@ $('career').onclick=$('balance').onclick=()=>{
  panel.classList.add('career')
  standings(panel,career,cfg.mode,pack=>{
   const [,,,bodyColor,accent,rimColor,caliper,finish,rims,design]=pack
-  Object.assign(cfg,{paint:-1,bodyColor,accent,rimColor,caliper,finish,rims,design})
+  Object.assign(cfg,{paint:-1,fiber:0,bodyColor,accent,rimColor,caliper,finish,rims,design})
   road.rebuild();trim(false);road.angle=2.24;road.zoom=1.1;road.lift=.33;save();updateMenu()
  },back)
 }
 function back(){
+ if(section==='music'){if(phase==='pause')paused();else{panel.close();section='menu'}return}
  if(section==='career'){panel.close();panel.classList.remove('career');section='menu';updateMenu();return}
  if(section==='room'){duo.close();section='menu';panel.close();return}
  if(section==='choice'){panel.close();section='menu'}
@@ -279,6 +363,7 @@ function action(code){
  if(code==='KeyM')mute()
  if(code==='KeyF')$('full').click()
  if(phase==='menu'){
+  if(code==='KeyJ')music()
   if(code==='KeyL')$('career').click()
   if(code==='Escape')trim(false)
   if(['Enter','Space'].includes(code))drive()
@@ -299,6 +384,7 @@ function action(code){
 addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return
  if(panel.open&&e.code!=='Escape')return
+ if(phase==='menu'&&e.target.matches?.('input')&&e.code!=='Escape')return
  if(phase==='inspect'&&document.activeElement.matches('button:focus-visible')&&['Enter','Space'].includes(e.code))return
  if(!panel.open&&phase==='menu'&&document.activeElement.matches('a:focus-visible,button:focus-visible')&&['Enter','Space'].includes(e.code))return
  if(['Space','Escape','Enter','ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
@@ -364,7 +450,7 @@ function loop(t){
  if(phase==='load'||document.hidden)return
  const input=controls()
  if(phase==='inspect'){road.render(inspection,0,true,t*.001,dt);return}
- if(phase==='pause'||phase==='result'||(panel.open&&section==='career'))return
+ if(phase==='pause'||phase==='result'||(panel.open&&(section==='career'||section==='music'||section==='room')))return
  if(phase==='run'){
   acc+=dt
   while(acc>=1/100&&phase==='run'){acc-=.01;d.step(.01,input)}
@@ -397,6 +483,8 @@ async function boot(){
   road.cabin.rain=storm
   road.cabin.build(d)
   duo=new Duo(d,{
+   paused:()=>phase==='pause'||phase==='inspect',
+   code(s){recentCode=s;if($('code')&&panel.open){$('code').value=s;$('copy').disabled=$('invite').disabled=!(duo.peer?.open||duo.relayReady)}},
    profile:()=>[career.driver,career.rank],
    rival:(driver,rank,car,points)=>career.rival(driver,rank,car,points),
    start(){drive(true,true)},
@@ -408,6 +496,10 @@ async function boot(){
   addEventListener('pagehide',()=>duo.close())
   if(location.search.includes('bench'))window.bench={career,duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio}
   road.render(d,cfg.camera,true,0,0);state('menu');updateMenu();requestAnimationFrame(loop)
+  if(/^#room=[0-9]{5}$/.test(location.hash)){
+   recentCode=parseRoom(location.hash);rooms();$('status').textContent='Invite ready. Select Join to connect.'
+   history.replaceState(null,'',location.pathname+location.search)
+  }
  }catch(e){
   console.error(e)
   $('loading').innerHTML='The 3D renderer could not start. Check WebGL 2 and reload.<br><a href="classic.html">Open the classic game</a>'

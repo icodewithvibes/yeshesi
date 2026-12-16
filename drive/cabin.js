@@ -227,9 +227,9 @@ export class Cabin{
   // Inset screen, aluminium vent vanes, knurled climate knobs and control bank.
   const consoleGroup=new T.Group();consoleGroup.position.set(.358,-.237,-.641);consoleGroup.rotation.y=-.245
   dash.add(consoleGroup)
-  consoleGroup.position.set(truck?.382:sport?.331:.36,truck?-.254:classic?-.276:-.239,truck?-.643:-.631)
+  consoleGroup.position.set(truck?.366:sport?.33:.347,truck?-.229:classic?-.254:-.224,truck?-.643:-.631)
   consoleGroup.rotation.y=sport?-.46:truck?-.125:-.263
-  const w=truck?.272:sport?.249:classic?.214:.277,h=truck?.19:sport?.122:classic?.103:.137
+  const w=truck?.289:sport?.27:classic?.246:.286,h=truck?.185:sport?.142:classic?.116:.148
   block(consoleGroup,fascia,0,-.106,-.019,w+.077,h+.27,.079,.038)
   for(const s of [-1,1]){
    pipe(consoleGroup,metal,.004,[s*(w*.5+.029),h*.5,-.003],[s*(w*.5+.029),-.108,.025],[s*.144,-.26,.066])
@@ -329,21 +329,53 @@ export class Cabin{
   if(d.age-this.lastText<.066&&d.age>=this.lastText&&v===this.lastV)return
   this.lastText=d.age;this.lastV=v
   const a=this.readout.g,b=this.screen.g
-  a.fillStyle='#080c12';a.fillRect(0,0,144,244);a.textAlign='center'
-  a.font='bold 72px Arial';a.fillStyle='#f7fbff';a.fillText(v,72,158)
-  a.font='bold 26px Arial';a.fillStyle='#a4bcd4';a.fillText(cfg.units?'KM/H':'MPH',72,198)
-  a.fillStyle='#ff6446';a.font='bold 52px Arial';a.fillText((cfg.manual?'M':'D')+d.gear,72,65)
+  const accent=['#9cbef4','#ff9185','#a9ccff','#c2d3da','#ffe2b2','#ebbf8c','#b1caff','#f7b295','#fba898','#efb0ad'][cfg.car]
+  const gradient=a.createLinearGradient(0,0,0,244)
+  gradient.addColorStop(0,'#202b3a');gradient.addColorStop(1,'#06090d')
+  a.fillStyle=gradient;a.fillRect(0,0,144,244);a.textAlign='center'
+  a.font='bold 75px Arial';a.fillStyle='#f7fbff';a.fillText(v,72,146,143)
+  a.font='bold 23px Arial';a.fillStyle='#a4bcd4';a.fillText(cfg.units?'KM/H':'MPH',72,178)
+  a.fillStyle=accent;a.font='bold 48px Arial';a.fillText((cfg.manual?'M':'D')+d.gear,72,60)
+  for(let i=0;i<15;i++){a.fillStyle=i>d.rpm/515?'#283243':i>12?'#ee6856':accent;a.fillRect(6+i*9,207,6,17)}
   this.readout.map.needsUpdate=true
-  if(d.age-this.lastScreen<.16&&d.age>=this.lastScreen)return
+  if(d.age-this.lastScreen<(cfg.quality===1?.113:.075)&&d.age>=this.lastScreen)return
   this.lastScreen=d.age
-  b.fillStyle='#0d131b';b.fillRect(0,0,512,244)
-  b.fillStyle='#dce5ed';b.font='bold 24px Arial';b.fillText(specs[cfg.car].name.toUpperCase(),24,38)
-  b.fillStyle='#aabbcf';b.font='18px Arial';b.fillText('PACIFIC  LOOP',349,37)
-  for(let i=0;i<38;i++){b.fillStyle=i>d.rpm/209?'#282f3c':i>30?'#ff563f':'#c6d6ec';b.fillRect(23+i*12.34,74,8,32)}
-  b.fillStyle='#f6faff';b.font='bold 29px Arial';b.fillText(Math.round(d.rpm/10)*10+' RPM',25,149)
-  b.fillText((Math.max(0,d.s-d.start)/1000).toFixed(2)+' KM',335,149)
-  b.fillStyle='#1e2939';b.fillRect(0,175,512,69);b.fillStyle='#eff4ff';b.font='bold 21px Arial'
-  b.fillText('↑    '+districts[zone(d.s)],26,214);b.fillText(d.points+' PTS',341,214)
+  b.fillStyle='#0a1019';b.fillRect(0,0,512,244)
+  b.fillStyle='#152132';b.fillRect(0,0,512,49)
+  b.textAlign='left';b.fillStyle='#edf3fc';b.font='bold 24px Arial';b.fillText(districts[zone(d.s)],18,33,294)
+  b.fillStyle=accent;b.font='bold 20px Arial';b.textAlign='right';b.fillText((Math.max(0,d.s-d.start)/1000).toFixed(2)+' KM',490,33)
+  // Lane view is tied to actual traffic positions. Keep the nearest 70 metres in view.
+  b.save();b.beginPath();b.rect(0,50,231,194);b.clip()
+  b.fillStyle='#1d2939';b.fillRect(0,50,232,194)
+  const roadX=(x,y)=>114+x*(5.6+y*.033)+Math.sin(d.s*.006)*.001*(y-198)**2
+  for(let i=-2;i<=2;i++){
+   b.beginPath();b.lineWidth=i===2||i===-2?5:2.5;b.strokeStyle=Math.abs(i)===2?'#b0c8e4':'#6d819a'
+   b.setLineDash(Math.abs(i)===2?[]:[14,11]);b.lineDashOffset=-d.s*2.25
+   for(let y=46;y<260;y+=12)b.lineTo(roadX(3.98*i,y),y)
+   b.stroke()
+  }
+  const marker=(x,s,color)=>{
+   const y=198-(s-d.s)*2.25
+   if(y<45||y>252)return
+   const w=8+y*.044
+   b.fillStyle=color;b.beginPath();b.roundRect(roadX(x,y)-w/2,y-w*.78,w,w*1.56,4);b.fill()
+  }
+  for(const t of d.traffic)marker(t.x,t.s,t.brake?'#ed7266':'#8396ac')
+  if(d.remote)marker(d.remote.x,d.remote.s,'#8eb9ff')
+  marker(d.x,d.s,'white');b.restore()
+  b.textAlign='left';b.fillStyle='#b4c7df';b.font='bold 20px Arial'
+  b.fillText(specs[cfg.car].name.toUpperCase(),252,85,242)
+  b.fillStyle='#f0f5fa';b.font='bold 40px Arial'
+  b.fillText(Math.round(d.rpm/10)*10+' RPM',252,137,236)
+  for(let i=0;i<27;i++){
+   b.fillStyle=i>d.rpm/286?'#263243':i>22?'#ee6856':accent
+   b.fillRect(253+i*8.8,155,6,19)
+  }
+  b.fillStyle=accent;b.font='bold 24px Arial';b.fillText(d.points.toLocaleString()+' PTS',252,217,226)
+  const glass=b.createLinearGradient(0,0,512,244)
+  glass.addColorStop(0,'#f7fcff1c');glass.addColorStop(.48,'#c9e0ff09');glass.addColorStop(.49,'#c9e0ff00')
+  b.fillStyle=glass;b.fillRect(0,0,512,244)
+
   this.screen.map.needsUpdate=true
  }
  draw(r,d,view,dt){

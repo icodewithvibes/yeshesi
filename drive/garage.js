@@ -104,9 +104,9 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   for(let sign of [-1,1]){
    const rr=i===9?.087:.063
    for(let j=0;j<(i===9?1:2);j++){
-    const x=sign*(.657-.142*j)
-    b.bar([x,.22,L-.1],[x,.22,L+.039],rr,0x888d95,25,14)
-    b.bar([x,.22,L-.093],[x,.22,L+.041],rr*.79,0x080a10,13,14)
+    const x=sign*([.59,.249,.561,.568,.34,.583,.598,.537,.544,.647][i]+j*.147)
+    b.bar([x,.237,L-.1],[x,.237,L+.165],rr,0x888d95,25,14)
+    b.bar([x,.237,L-.093],[x,.237,L+.166],rr*.79,0x080a10,13,14)
    }
   }
  }
@@ -149,29 +149,49 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   b.face(s*.54,taillight,L+.115,.94,.167,0xff4522,20)
   b.face(s*(i===6?.667:.516),[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621][i],-L-.09,-1.06,.57,0xa7ccff,19)
   if(cfg.wing===2&&!suv){
-   b.bar([s*.51,h-.038,L-.36],[s*.606,h+.33,L-.1],.033,0x23282e,13)
-   b.bar([s*.51,h-.047,L-.167],[s*.606,h+.33,L-.1],.033,0x202329,13)
-   b.box(s*.969,h+.34,L-.09,.026,.144,.32,0x161b23,13)
-   b.box(s*.984,h+.34,L-.09,.008,.031,.32,0xffffff,10)
+   const root=s*.524
+   b.box(root,h-.008,L-.28,.121,.069,.292,0x171a21,13)
+   b.bar([root,h-.025,L-.365],[s*.597,h+.327,L-.135],.032,0x333946,13)
+   b.bar([root,h-.026,L-.177],[s*.597,h+.327,L-.135],.029,0x171d29,13)
+   b.box(s*.597,h+.322,L-.135,.093,.04,.133,0x292f39,13)
+   for(let dz of [-.061,.058])b.bar([s*.599,h+.296,L-.135+dz],[s*.599,h+.336,L-.135+dz],.012,0xafb9c8,25,7)
+  }
+ }
+ // Swept airfoil with a closed underside, curved tips and bolted uprights.
+ function foil(y,z,span,chord,angle){
+  const pt=(t,q,dy)=>[span*t,y+dy+.036*t*t+angle*q,z+chord*q+.066*t*t]
+  const contour=[[-.56,0],[-.53,.016],[-.38,.025],[-.08,.023],[.44,.009],[.48,-.008],[.01,-.026],[-.45,-.019],[-.56,0]]
+  for(let j=0;j<20;j++)for(let k=0;k<contour.length-1;k++){
+   const v=j*.1-1
+   b.quad(pt(v,...contour[k]),pt(v+.1,...contour[k]),pt(v+.1,...contour[k+1]),pt(v,...contour[k+1]),0xffffff,63)
+  }
+  for(let side of [-1,1]){
+   const edge=(x,q,h)=>[side*(span+x),y+h,z+.066+q*chord]
+   const ends=[[-.61,.003],[-.41,.077],[.46,.104],[.57,.079],[.47,-.055],[-.35,-.036],[-.61,.003]]
+   for(let j=0;j<ends.length-1;j++){
+    const a=ends[j],c=ends[j+1]
+    b.quad(edge(-.011,...a),edge(.011,...a),edge(.011,...c),edge(-.011,...c),0x343842,13)
+    for(let dx of [-.011,.011])b.quad(edge(dx,...a),edge(dx,...c),edge(dx,0,.02),edge(dx,0,.02),0xffffff,63)
+   }
+   for(let q of [-.29,.22])b.bar(edge(.009,q,.037),edge(.015,q,.037),.009,0x9ca5ad,25,8)
   }
  }
  if(suv&&cfg.wing){
   // Anchor the extension at the trailing edge of the roof, above the hatch glass.
-  const y=i===6?1.714:1.768,z=i===6?1.526:1.738,long=cfg.wing===2
-  b.box(0,y-.015,z+.074,1.458,.082,.277,0xffffff,10)
+  const y=i===6?1.614:1.692,z=i===6?1.55:1.575,long=cfg.wing===2
+  b.box(0,y-.015,z+.074,1.458,.082,.277,0xffffff,63)
   b.box(0,y+.002,z+.213,1.508,.044,.216,0x191d25,13)
   b.box(0,y-.031,z+.324,.486,.019,.014,0xfc1d17,16)
   for(const s of [-1,1]){
-   b.bar([s*.707,y-.035,z-.051],[s*.741,y-.028,z+.307],.044,0xffffff,10)
+   b.bar([s*.707,y-.035,z-.051],[s*.741,y-.028,z+.307],.044,0xffffff,63)
    if(long){
     b.bar([s*.54,y,z+.099],[s*.54,y+.082,z+.293],.026,0x22262d,13)
     b.box(s*.786,y+.079,z+.307,.019,.107,.242,0x20242c,13)
    }
   }
-  if(long)b.box(0,y+.089,z+.315,1.578,.041,.215,0xffffff,10)
+  if(long)foil(y+.081,z+.289,.784,.21,.026)
  }else if(cfg.wing===2){
-  b.box(0,h+.345,L-.105,1.942,.066,.203,0x171c21,13)
-  b.box(0,h+.384,L+.003,1.926,.031,.045,0xffffff,10)
+  foil(h+.345,L-.117,Math.min(.951,W-.02),.273,.041)
  }else if(cfg.wing===1){
   // Low curved deck lip follows the rear shoulder.
   function lip(j,d,y){
@@ -180,16 +200,26 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   }
   for(let j=0;j<32;j++){
    const path=[[-.236,-.051],[-.146,.031],[-.081,.063],[-.055,.059],[-.087,-.032]]
-   for(let k=0;k<4;k++)b.quad(lip(j,...path[k]),lip(j+1,...path[k]),lip(j+1,...path[k+1]),lip(j,...path[k+1]),k===2?0xffffff:0x17191e,k===2?10:13)
+   for(let k=0;k<4;k++)b.quad(lip(j,...path[k]),lip(j+1,...path[k]),lip(j+1,...path[k+1]),lip(j,...path[k+1]),k===2?0xffffff:0x17191e,k===2?63:13)
   }
  }
 
+ // Mark faces have independent anchors. Keep the emblem within the grille or tail panel.
+ const emblem=Math.max(.45,Math.min(1.22,(cfg.logoScale||100)/100))
+ if(!lite&&emblem!==1)for(let n=0;n<b.p.length;n+=12){
+  const k=b.c[n/3*4+3]
+  if(k<47||k>49)continue
+  for(let axis=0;axis<2;axis++){
+   const m=n+axis,center=(b.p[m]+b.p[m+3]+b.p[m+6]+b.p[m+9])*.25
+   for(let v=0;v<12;v+=3)b.p[m+v]=center+(b.p[m+v]-center)*emblem
+  }
+ }
  const smooth=v=>{v=Math.min(1,Math.max(0,v));return v*v*(3-2*v)}
  for(let n=0;n<b.p.length;n+=3){
   const x=b.p[n],y=b.p[n+1],z=b.p[n+2],k=b.c[4*n/3+3],d=Math.abs(z)
-  if(d<L-.24||b.uv[n/3*2]>3||y>1.12||k===10||k===19||k===20||cfg.wing===2&&y>h-.075)continue
-  const u=Math.abs(x)/W,front=[.265,.345,.229,.215,.277,.174,.219,.261,.359,.255][i]
-  const rear=[.195,.258,.208,.171,.209,.163,.166,.194,.238,.193][i]
+  if(d<L-.24||b.uv[n/3*2]>3||y>1.12||k===10||k===63||k===19||k===20||cfg.wing===2&&y>h-.075)continue
+  const u=Math.abs(x)/W,front=[.265,.345,.229,.215,.277,.174,.267,.261,.359,.255][i]
+  const rear=[.195,.258,.208,.171,.209,.163,.211,.194,.238,.193][i]
   // Plates and centre emblems sit on the crown. Wing elements are shaped separately.
   if(k===13&&y>h-.068&&cfg.wing===1&&z>0)continue
   const inset=k===14?.044:k===47?.037:k===48?.039:k===49?.034:.037

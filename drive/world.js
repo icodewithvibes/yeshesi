@@ -46,9 +46,12 @@ function highway(mat,idx){
     b.bar([x,.92,z],[x,7.51,z],.074,steel)
     b.bar([x,7.51,z],[6.76*s,8.34,z],.063,steel)
     b.box(6.55*s,8.32,z,.97,.116,.41,steel)
-    b.box(6.55*s,8.25,z,.87,.061,.339,white,12)
-    light.face(6.55*s,8.2,z+.19,4.43,2.84,0xffdfa8,7)
-    light.face(6.55*s,8.2,z+.2,2.28,.67,0xfff2de,7)
+    b.box(6.55*s,8.246,z,.94,.075,.379,0x151e27)
+    for(let lens of [-1,1])b.box((6.55+.212*lens)*s,8.2,z,.38,.032,.306,area===2?0xffe2b8:0xe2eeff,12)
+    b.box(x,.998,z,.23,.34,.26,0x313845)
+    b.box(x,1.159,z,.192,.052,.21,0xffbf7a,12)
+    light.face(6.55*s,8.2,z+.19,5.7,3.52,area===2?0xffc38a:0xc9deff,7)
+    light.face(6.55*s,8.2,z+.2,3.55,.51,0xfff2de,7)
     if(area===2){
      for(let h=0;h<3;h++)b.bar([x,1.12+h*.23,z],[x,1.12+h*.23,z-24],.034,steel)
      if(number%8===0){
@@ -161,6 +164,8 @@ export class Road {
   U.tyre.value.anisotropy=4
   U.tree={value:drawing(1024,1024,towerAds)}
   U.buf={value:new T.Vector2()};U.puddles={value:null};U.probe={value:null}
+  for(const key of ['logoTone','tipTone','smokeTone','lightTone'])U[key]={value:new T.Color()}
+  for(const key of ['polish','fiber','logoScale','logoInk','smokeLevel','aim','wrapScale'])U[key]={value:0}
   U.caliper={value:new T.Color()};U.rimColor={value:new T.Color()};U.accent={value:new T.Color()}
   for(const key of ['finish','design','glassTint','reflection','probeReady','rainTime','inStudio','mist','storm'])U[key]={value:0}
   this.poolRT=new T.WebGLRenderTarget(512,288)
@@ -226,6 +231,17 @@ export class Road {
    b.quad([dir-.24,.05,z],[dir+.24,.05,z],[dir+.66,.72,z+.85],[dir-.66,.72,z+.85],0xbbc8d3,56)
   }
   this.contact=b.mesh(mat)
+  // Draw only the player's active plumes, after opaque bodywork, without writing depth.
+  b=new Batch()
+  for(const side of [-1,1])for(let j=0;j<3;j++){
+   const x=side*(.81+j*.07),z=2.18+j*.48,w=.47+j*.21
+   b.quad([x-w,.04,z],[x+w,.04,z],[x+w*1.55,.96+j*.23,z+.87],[x-w*1.55,.96+j*.23,z+.87],0xffffff,62)
+   b.quad([x,.03,z-.68],[x,.03,z+.66],[x,.76+j*.13,z+1.22],[x,.76+j*.13,z-.12],0xffffff,62)
+  }
+  const vapor=mat.clone()
+  vapor.uniforms=U;vapor.depthWrite=false;vapor.forceSinglePass=true
+  this.plumes=b.mesh(vapor);this.plumes.visible=false;this.plumes.renderOrder=1099
+  scene.add(this.plumes)
   this.pool=[];this.loaded=true;this.resize()
  }
  rebuild(){
@@ -245,6 +261,8 @@ export class Road {
  resize(){
   let q=this.cfg.quality,lim=q===1?1366:q===2?1920:1440
   const scale=Math.min(innerWidth*devicePixelRatio,lim)/innerWidth*(q===2?1:this.scale)
+  const probeSize=q===1?112:192
+  if(this.envRT.width!==probeSize){this.envRT.setSize(probeSize,probeSize);this.probeBuilt=false;this.lastCapture=-10}
   this.r.setSize(Math.round(innerWidth*scale),Math.round(innerHeight*scale),false)
   this.cabin.lastMirror=-1;this.wetAt=-1
   this.cam.aspect=innerWidth/innerHeight;this.cam.updateProjectionMatrix()
@@ -289,7 +307,15 @@ export class Road {
   this.r.info.reset();this.U.damaged.value=0
   const cfg=this.cfg,U=this.U,cam=this.cam
   U.special.value=cfg.car===9?2:cfg.car===6?1:0
-  U.insignia.value=cfg.insignia
+  U.polish.value=cfg.polish;U.fiber.value=cfg.fiber;U.insignia.value=cfg.insignia
+  rgb(cfg.logo<0?cfg.accent:cfg.logo,U.logoTone.value)
+  rgb(cfg.tips,U.tipTone.value);rgb(cfg.smoke,U.smokeTone.value)
+  rgb([0xf3f8ff,0xffe1b5,0xc2e1ff,0xffcc72][cfg.lamps],U.lightTone.value)
+  U.logoScale.value=cfg.logoScale*.01;U.logoInk.value=+(cfg.logo>=0)
+  U.wrapScale.value=cfg.wrapScale*.01
+  U.aim.value=menu?0:clamp((d.yaw+d.spin)*.79+d.steer*.029,-.4,.4)
+  const slip=menu?(this.previewSmoke?.53+.21*Math.sin(time*2.35):0):clamp((Math.abs(d.lat)-3.6)*.19+Math.abs(d.spin)*2.2+d.brake*d.brake*.95)*clamp(d.v*.067)
+  U.smokeLevel.value=approach(U.smokeLevel.value,cfg.cloud*.58*slip,slip>.08?9:3,dt)
   this.room.visible=menu;this.room.position.x=d.x;U.inStudio.value=+menu
   rgb(cfg.caliper,U.caliper.value);rgb(cfg.rimColor,U.rimColor.value);rgb(cfg.accent,U.accent.value)
   U.finish.value=cfg.finish;U.design.value=cfg.design;U.glassTint.value=cfg.tint;U.rainTime.value=time
@@ -307,6 +333,11 @@ export class Road {
   cam.updateProjectionMatrix()
   let tilt=.079
   if(menu){
+   if(this.aimView){
+    const aim=this.aimView
+    this.angle+=Math.atan2(Math.sin(aim.angle-this.angle),Math.cos(aim.angle-this.angle))*(1-Math.exp(-dt*10))
+    this.zoom=approach(this.zoom,aim.zoom,11,dt);this.lift=approach(this.lift,aim.lift,11,dt)
+   }
    const a=this.angle+.095*Math.sin(time*.25),r=(cam.aspect<1.2?Math.max(8.75,7.05/cam.aspect):Math.max(7.32,12.8/cam.aspect))*this.zoom
    cam.position.set(d.x+Math.sin(a)*r,1.52+.13*Math.cos(time*.26)+this.lift,Math.cos(a)*r)
    this.closeUp=approach(this.closeUp,+this.wheelView,8,dt)
@@ -330,7 +361,7 @@ export class Road {
   this.bg.bearing.value=.027*Math.sin(d.s*.007272)+cam.rotation.y*.043
   this.bg.tilt.value=menu?.055:-tilt*1.19;this.bg.aspect.value=cam.aspect
   const cheap=cfg.quality===1||this.scale<.77
-  const limit=cheap?320:480
+  const limit=cheap?(this.scale<.85?245:304):480
   const rear=cockpit&&!menu&&time-this.cabin.lastMirror>(cheap?.059:.032)
   const probe=(menu||view===0)&&time-this.lastCapture>(menu?4:cheap?.036:.067)
   const behind=rear?234:probe?136:105
@@ -344,6 +375,7 @@ export class Road {
   if(!menu)for(const t of d.traffic){
    let z=d.s-t.s
    if(z>(rear?116:view===0?9:3)||z< -limit)continue
+   if(cheap&&!rear&&!probe&&Math.abs(d.yaw+d.spin)<.14&&Math.abs(d.look||0)<.08&&Math.abs(t.x-d.x)>Math.max(0,-z+(view===0?7:0))*cam.aspect*.86+4.2)continue
    this.drawCar(t.model,t.x,z,t.rot+t.spin,0,palette[t.color],t.brake,t.turn&&Math.sin(d.age*11)>0?t.turn:0,false,t.v,t.damage)
   }
   if(!menu&&d.remote&&d.s-d.remote.s<(rear?116:view===0?9:3)){
@@ -394,7 +426,8 @@ export class Road {
    U.probe.value=this.envRT.texture
   }
   U.probeReady.value=+capture
-  if(menu||cfg.wet&&(!cheap||time-(this.wetAt??-1)>.032||this.lastView!==view)){
+  const glassDelay=cheap?(this.scale<.85?.058:.037):.016
+  if(menu||U.wet.value>0&&(time-(this.wetAt??-1)>glassDelay||this.lastView!==view)){
    this.lastView=view;this.wetAt=time
    const width=cheap?(menu?536:400):Math.min(832,Math.floor(U.buf.value.x*.5))
    this.poolRT.setSize(width,Math.round(width/cam.aspect))
@@ -425,7 +458,12 @@ export class Road {
    const cut=Math.floor(U.buf.value.y*(cockpit?.226:.19))
    this.lens.target.scissor.set(0,cut,U.buf.value.x,U.buf.value.y-cut);this.lens.target.scissorTest=true
   }
+  if((menu||view===0)&&U.smokeLevel.value>.025){
+   this.plumes.position.set(d.x,0,0);this.plumes.rotation.y=-d.yaw-d.spin
+   this.plumes.visible=true
+  }
   this.lens.draw(r,this.scene,cam,d,menu,cheap&&!menu)
+  this.plumes.visible=false
   this.lens.target.scissorTest=false
   this.impact.trails.visible=this.impact.smoke.visible=false
   if(rear){

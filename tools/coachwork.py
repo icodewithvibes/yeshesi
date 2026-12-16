@@ -65,15 +65,24 @@ def interp(q,anchors):
 for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo S','Falcon 69','Wackhawk','Dinero','Vivet','Hellcat']*2):
  M=index%10;lite=index>=10
  pts=[];faces=[];styles=[]
- L=[2.29,2.255,2.128,2.45,2.018,2.435,2.404,2.416,2.316,2.55][M];H=[1.345,1.16,1.44,1.78,1.24,1.31,1.726,1.334,1.235,1.479][M];W=[.963,1.005,.918,1.01,.933,.992,.972,.957,.967,1.014][M];axle=[1.37,1.365,1.264,1.483,1.198,1.444,1.458,1.407,1.359,1.526][M]
- zs=[[-1.084,-.268,.455,1.637],[-1.36,-.384,.289,1.413],[-1.027,-.324,.644,1.624],[-1.16,-.43,1.78,2.317],[-.944,-.296,.427,.817],[-.823,-.153,.761,1.631],[-1.24,-.47,1.57,2.245],[-.963,-.277,.676,1.626],[-1.368,-.241,.296,1.47],[-1.21,-.373,.751,1.893]][M]
+ L=[2.29,2.255,2.128,2.45,2.018,2.435,2.404,2.416,2.316,2.55][M];H=[1.345,1.16,1.422,1.746,1.24,1.31,1.683,1.334,1.235,1.479][M];W=[.963,1.005,.918,1.01,.933,.992,.972,.957,.967,1.014][M];axle=[1.37,1.365,1.264,1.483,1.198,1.444,1.458,1.407,1.359,1.526][M]
+ zs=[[-1.132,-.198,.395,1.748],[-1.438,-.344,.224,1.426],[-1.096,-.29,.589,1.736],[-1.234,-.31,1.608,2.322],[-1.005,-.248,.427,.817],[-.868,-.124,.699,1.755],[-1.278,-.36,1.624,2.252],[-1.04,-.206,.59,1.777],[-1.425,-.208,.26,1.576],[-1.256,-.299,.689,1.946]][M]
  def shape(z):
   t=z/L
   arch=exp(-((abs(z)-axle)/.55)**2)
-  muscle=[.067,.109,.055,.041,.089,.059,.046,.074,.115,.068][M]
+  muscle=[.067,.109,.055,.041,.089,.059,.061,.074,.115,.068][M]
   width=W*(1-muscle+muscle*arch+.013*t-(.062 if M in (3,5,6,7,9) else .073)*abs(t)**7)
   width+=.023*exp(-((z-axle)/.66)**2)
   deck=interp(t,[(-1,[.63,.50,.675,.918,.552,.718,.994,.731,.525,.754][M]),(-.68,[.776,.684,.845,1.05,.78,.806,1.072,.866,.696,.88][M]),(-.42,[.853,.73,.918,1.11,.836,.813,1.105,.961,.795,.948][M]),(.13,[.89,.79,.94,1.12,.822,.862,1.102,.981,.822,.961][M]),(.67,[.968,.867,1.01,1.162,.882,.924,1.144,1.012,.911,1.009][M]),(.935,[.978,.887,1,1.13,.874,.935,1.148,.969,.898,.982][M]),(1,[.915,.818,.921,1.09,.798,.89,1.103,.931,.819,.941][M])])
+  if M!=6:
+   # Individual hood crowns, rising rear fenders and rolled bumper shoulders.
+   nose=[.046,.029,.036,.061,.046,.024,0,.033,.04,.025][M]
+   deck-=nose*exp(-((t+.948)/.239)**2)
+   deck+=[.018,.021,.013,.027,.032,.024,0,.036,.041,.029][M]*exp(-((t-.62)/.256)**2)
+   width-=[.03,.039,.028,.04,.048,.014,0,.023,.045,.021][M]*abs(t)**5
+  if M==6:
+   deck-=.057*exp(-((t+.94)/.42)**2)
+   deck+=.023*exp(-((t-.56)/.36)**2)
   return width,deck,arch
  # Continuous compound-curvature shoulder. The sill splits around each axle.
  for s in [-1,1]:
@@ -128,17 +137,70 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
    solid(s*(w+.024),y+.006,z,.032,.033,.182,steel if M!=1 else body,.42)
    solid(s*(w+.039),y+.014,z,.006,.006,.137,(12,0x9db4c8))
    solid(s*(w+.046),y+.006,z+.058,.01,.017,.012,black)
-  if s>0 and M!=9:
-   ring=[]
-   for j in range(31):
-    ang=2*pi*j/30;z=axle+.19+.092*cos(ang);w,h,a=shape(z)
-    ring.append((w+.001,h-.096+.069*sin(ang),z))
-   tube(ring,.004,black,4)
+  if s>0 and not lite:
+   # Recessed fuel flap. Follow the actual sampled skin on both axes.
+   cz=axle+[.231,.33,.204,.196,.304,.265,.244,.243,.329,.251][M]
+   def panelX(y,z):
+    t=(z/L+1)*64;i=int(t)
+    def at(row):
+     for u,v in zip(row,row[1:]):
+      if u[1]<=y<=v[1]:return u[0]+(v[0]-u[0])*(y-u[1])/max(.00001,v[1]-u[1])
+     return row[0][0]
+    return at(band[i])*(1-t+i)+at(band[i+1])*(t-i)
+   cy=shape(cz)[1]-(.196 if M in (3,6) else .138)
+   half=.062 if M in (1,4,8) else .079
+   q=.48 if M in (3,6,7,9) else .67
+   rings=[]
+   for r,dx in [(1.035,.0018),(1,.004),(.938,.004),(.918,.006),(.844,.008),(.39,.01),(.002,.011)]:
+    row=[]
+    for j in range(33):
+     a=j*pi/16;y=cy+half*r*sp(sin(a),q);z=cz+.102*r*sp(cos(a),q)-.124*(y-cy)
+     row.append((panelX(y,z)+dx,y,z))
+    rings.append(row)
+   grid(rings[:3],black);grid(rings[2:],body)
+   tube([(panelX(cy+j*.005,cz+.078)+.009,cy+j*.005,cz+.078-j*.0006) for j in range(-3,4)],.0028,carbon,5)
+  if M not in (6,9):
+   # Split shoulder sweeps have a different rise and fall for each model.
+   for cz in [-axle,axle]:
+    rim=[]
+    for j in range(29):
+     a=-.085+j*(pi+.17)/28
+     peak=[.014,.031,.012,.022,.022,.016,0,.029,.03,0][M]
+     rim.append([(s*(shape(cz+r*cos(a))[0]+off),.348+r*sin(a),cz+r*cos(a)) for r,off in [(.379,-.012),(.384,peak),(.403,peak*.63),(.428,-.017)]])
+    grid(rim,body)
+   if M in (0,2,3,5,7):
+    edge=[]
+    for j in range(27):
+     z=-1.66+3.32*j/26;w,h,a=shape(z)
+     y=h-.184+[.039,0,.02,.055,0,.027,0,.047,0,0][M]*a+.017*z
+     edge.append([(s*(w+dx),y+dy,z) for dx,dy in [(-.027,-.08),(.001,-.011),(.003,0),(-.019,.027)]])
+    grid(edge,body)
   tube([(s*shape(z)[0],shape(z)[1]-.092,z) for z in [-.82,-.54,0,.39,.71]],.004,steel)
   if M==1:
    grid([[(s*.988,.305,.64),(s*.999,.669,.86)],[(s*.958,.202,.91),(s*1.003,.732,1.12)]],black)
    tube([(s*.977,.259,.632),(s*1.005,.576,.892),(s*.995,.682,1.09)],.017,body)
   if M==6:
+   # Flared body-colour lips with a chamfered edge and black arch liners.
+   for cz in [-axle,axle]:
+    rolled=[]
+    for j in range(37):
+     a=-.14+j*(pi+.28)/36
+     ring=[]
+     for r,off in [(.374,-.014),(.381,.022),(.393,.032),(.419,.02),(.452,-.014)]:
+      z=cz+r*cos(a)
+      ring.append((s*(shape(z)[0]+off),.348+r*sin(a),z))
+     rolled.append(ring)
+    grid(rolled,body)
+    tube([p[1] for p in rolled],.009,black)
+   # Slight chamfer around the lamp rather than a lens sitting on a flat panel.
+   grid([[(s*x,y,z) for x,z in [(.73,L+.065),(.82,L+.036),(.86,L-.031),(.885,L-.158),(.905,L-.266)]] for y in [.807,.883,.952]],(13,0x470c17))
+   # Pressed upper character line follows the window sill into the rear corner.
+   crease=[]
+   for j in range(44):
+    z=-1.81+3.62*j/43;w,h,a=shape(z)
+    y=h-.174+.035*a
+    crease.append([(s*(w+off),y+dy,z) for off,dy in [(-.022,-.078),(.004,-.019),(.007,0),(-.004,.014),(-.019,.029)]])
+   grid(crease,body)
    tube([(s*.929,.546,-1.018),(s*.943,.542,.277),(s*.956,.53,1.032)],.033,body)
    tube([(s*.954,.579,-1.018),(s*.952,.571,.213),(s*.963,.561,1.02)],.008,steel)
    solid(s*.942,.286,.021,.041,.08,1.946,black)
@@ -183,7 +245,15 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
   crown=max(0,1-((z-center)/(zs[2]-zs[1]+.29))**2)
   apex=H-.084+(.033 if M in (3,6) else .058)*crown
   roof=h+.002+(apex-h)*(1-(1-t)**(1.42 if M in (3,5,6) else 1.62))
-  return .886*w,.889*w-t*[.157,.186,.128,.091,.11,.117,.106,.179,.183,.152][M],h,roof
+  if M not in (4,6):
+   # Shape the glasshouse separately from the hood and trunk surface.
+   curve=1-(1-t)**([1.30,1.24,1.38,1.32,1.4,1.20,1.38,1.25,1.19,1.33][M] if front<back else [1.24,1.26,1.31,1.48,1.43,1.16,1.35,1.22,1.18,1.27][M])
+   roof=h+.002+(apex-h-.031*((z-center)/(zs[2]-zs[1]+.18))**2)*curve
+  if M==6:
+   crown=H-.054-.033*((z-.53)/1.14)**2
+   curve=1-(1-t)**(1.29 if front<back else 1.38)
+   roof=h+.002+(crown-h)*curve
+  return .886*w,.889*w-t*[.157,.186,.128,.091,.11,.117,.124,.179,.183,.152][M],h,roof
  for s in [-1,1]:
   for k in range(3):
    patch=[];edge=[]
@@ -218,6 +288,18 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
   for j in ([] if M==4 else [2,post,55]):
    tube(window[j],.025 if j<50 else .031,black if j==post else body)
   if M!=4:grid(window[55:],body)
+  if M==6:
+   # Solid sail panel slanted forwards above the wheel rather than a vertical post.
+   sail=[]
+   for f in [0,.13,.38,.69,1]:
+    edge=[]
+    for t in [0,.23,.5,.75,1]:
+     z=(1-f)*(1.97-.405*t)+f*2.16
+     w,v,h,y=cabin(z)
+     edge.append((s*(w+(v-w)*t+.044*sin(pi*t)+.009),h+t*(y-h),z))
+    sail.append(edge)
+   grid(sail,body)
+   tube(sail[0],.014,black)
   if M in [2,3,6,9]:tube(window[round(64*([0,0,.832,1.045,0,0,1.025,0,0,1.057][M]-zs[0])/(zs[-1]-zs[0]))],.037,black)
   for z in [-.38,.54]:
    if zs[1]<z<zs[2]:
@@ -325,6 +407,17 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
     for r,mat in [(.077,steel),(.061,lamp)]:
      tube([(s*x+r*cos(i*pi/10),y+r*sin(i*pi/10),-L-.073) for i in range(21)],.009,mat,7)
     solid(s*x,y,-L-.069,.077,.077,.034,lamp,.86)
+  elif M==3:
+   tube([(s*x,y+dy,-L-.081) for x,dy in [(.316,.027),(.752,.053),(.757,-.055),(.685,-.055)]],.011,lamp)
+   for x in [.452,.553,.654]:solid(s*x,y-.011,-L-.068,.064,.042,.022,lamp,.41)
+  elif M==2:
+   for x in [.385,.594]:
+    tube([(s*(x+dx),y+dy,-L-.078) for dx,dy in [(-.082,.016),(-.035,-.036),(.068,-.036),(.105,.021)]],.009,lamp)
+    solid(s*x,y+.012,-L-.07,.063,.036,.027,lamp,.68)
+  elif M==1:
+   for j in range(5):
+    x=.383+.077*j
+    tube([(s*x,y-.042,-L-.079),(s*(x+.056),y+.038,-L-.077)],.011,lamp)
   elif M not in [6,7,8,9]:
    for i in [-1,1]:
     tube([(s*(.311+j*.041),y+i*.026+.001*j+.017*(j/10)**4,-L-.074+.006*(j/10)**2) for j in range(11)],.009,lamp)
@@ -337,6 +430,13 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
   tube(line,.006,black,4)
   if M==1:
    for j in range(6):solid(.726*s,.754+j*.004,-1.459+j*.061,.184,.022,.045,black)
+ if M==3:
+  solid(0,.581,-L-.037,.915,.476,.094,black,.54)
+  for j in range(-4,5):solid(.083*j,.576,-L-.099,.032,.404-.004*j*j,.033,steel,.59)
+ if M==2:
+  for sign in (-1,1):
+   solid(sign*.147,.543,-L-.049,.263,.19,.091,black,.45)
+   for j in range(-2,3):solid(sign*(.147+.044*j),.54,-L-.097,.013,.16,.016,steel,.5)
  if M==6:
   for j in range(-3,4):
    solid(j*.128,.825,-L-.049,.12,.206,.07,steel,.44)
@@ -352,6 +452,8 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
    tube([(s*.485,.699,-L-.083),(s*.699,.692,-L-.067),(s*.83,.697,-L-.04),(s*.849,.777,-L-.042)],.018,body)
    solid(s*.641,.831,-L-.086,.095,.09,.043,steel,.91)
    solid(s*.641,.831,-L-.111,.056,.056,.014,lamp,.88)
+   for j in range(3):
+    tube([(s*(.534+j*.035),.798,-L-.094),(s*(.54+j*.035),.837,-L-.098)],.006,steel)
   solid(0,.178,-L-.09,1.691,.072,.123,carbon,.36)
   tube([(-.736,.317,L+.067),(-.65,.388,L+.067),(.65,.388,L+.067),(.736,.317,L+.067)],.022,carbon)
   tube([(-.43,1.257,2.181),(.23,1.231,2.205),(.305,1.217,2.222)],.014,black)
@@ -382,7 +484,16 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
  solid(0,h-.119,L+.026,1.553,.027,.113,body,.32)
  solid(0,.45,L+.084,.61,.205,.083,black)
  solid(0,.222,L+.063,1.355,.18,.154,black)
- for j in range(-4,5):solid(j*.119,.17,L+.082,.023,.163,.253,carbon)
+ # Tapered, recessed diffuser strakes leave a clear channel below each exhaust.
+ outlet=[.59,.249,.561,.568,.34,.583,.598,.537,.544,.647][M]
+ reach=min(.436,outlet-.142)
+ for j in range(-2,3):
+  x=reach*j*.5
+  edge=[(-.093,.142),(.055,.106),(.149,.133),(.119,.209),(-.092,.204),(-.093,.142)]
+  grid([[(x+off,y,L+z) for z,y in edge] for off in [-.011,.011]],carbon)
+  for side in [-.011,.011]:
+   grid([[(x+side,y,L+z) for z,y in edge],[(x+side,.166,L+.03)]*len(edge)],black)
+ tube([(-reach,.133,L+.125),(0,.119,L+.135),(reach,.133,L+.125)],.009,carbon)
  for s in [-1,1]:
   if M==0:
    for x,r in [(.436,.081),(.642,.074)]:
@@ -395,9 +506,12 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
     tube([(s*x*.865,y-offset,L+.092) for x,y in [(0,h+.059),(.34,h+.059),(.46,h+.058),(.565,h-.046),(.718,h-.044),(.819,h+.055)]],.012,red)
    for j in range(5):solid(.659*s,h+.24,1.39+j*.104,.297,.026,.063,black)
   elif M==6:
-   solid(s*.626,h,L+.047,.441,.176,.12,(13,0x590918),.43)
-   tube([(s*x,h+y,L+.114) for x,y in [(.443,-.014),(.479,.059),(.79,.058),(.805,-.014),(.466,-.014)]],.014,red)
-   solid(s*.622,h-.048,L+.107,.322,.013,.016,steel)
+   solid(s*.626,h,L+.036,.441,.171,.111,(13,0x590918),.43)
+   tube([(s*x,h+y,L+.099) for x,y in [(.443,-.014),(.479,.059),(.79,.058),(.805,-.014),(.466,-.014)]],.014,red)
+   solid(s*.622,h-.048,L+.094,.322,.013,.016,steel)
+   for j in range(6):
+    solid(s*(.505+j*.042),h+.018,L+.094,.029,.031,.009,darkred,.46,8)
+   tube([(s*.79,h+.05,L+.09),(s*.84,h+.046,L+.028),(s*.865,h+.044,L-.097),(s*.881,h+.04,L-.224)],.014,darkred)
    solid(s*.739,.479,L+.071,.144,.032,.024,red)
   elif M==7:
    for x in [.425,.659]:
@@ -428,9 +542,13 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
    tube([(s*x*.86,y,L+.093) for x,y in [(.386,h+.051),(.77,h+.051),(.812,h+.02),(.817,h-.066),(.578,h-.066)]],.016,red)
    for i in range(5):solid(s*(.436+i*.053),h-.004,L+.094,.037,.059,.021,darkred,.28,8)
   for j in range(1 if M==9 else 2):
-   x=([.59,.249,.561,.568,.34,.583,.598,.537,.544,.647][M]+j*.135)*s
+   x=(outlet+j*.147)*s
    tip=.195 if M==9 else .144
-   solid(x,.239,L+.098,tip,tip,.116,black,.86)
+   solid(x,.239,L+.096,tip,tip,.112,black,.86)
+   radius=tip*.46
+   if not lite:
+    grid([[(x+r*sin(j*pi/12),.237+r*cos(j*pi/12),L+z) for j in range(25)] for z,r in [(.079,radius),(.164,radius),(.161,radius-.011)]],steel)
+    grid([[(x+r*sin(j*pi/12),.237+r*cos(j*pi/12),L+z) for j in range(25)] for z,r in [(.163,radius-.011),(.114,radius-.012)]],black)
    for r in ([.091,.083] if M==9 else [.068,.059]):
     tube([(x+r*sin(a*pi/10),.237+r*cos(a*pi/10),L+.158) for a in range(21)],.006,steel)
   solid(.734*s,.409,L+.089,.166,.018,.031,darkred)
@@ -444,8 +562,8 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
  def finishPanel(v):
   x,y,z=v;side=1 if z>0 else -1;d=abs(z)
   u=min(1.15,abs(x)/W)
-  front=[.265,.345,.229,.215,.277,.174,.219,.261,.359,.255][M]
-  rear=[.195,.258,.208,.171,.209,.163,.166,.194,.238,.193][M]
+  front=[.265,.345,.229,.215,.277,.174,.267,.261,.359,.255][M]
+  rear=[.195,.258,.208,.171,.209,.163,.211,.194,.238,.193][M]
   bend=smooth((d-axle-.367)/(L-axle-.367))
   top=1-smooth((y-1.116)/.36)
   amount=(front if side<0 else rear)*bend*top
@@ -465,6 +583,22 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
   f=smooth((u-.63)/.34)
   y-=f*bend*.079*smooth((y-.39)/.33)
   y+=.017*sin(min(1,max(0,(abs(v[2])-axle+.48)/.96))*pi)*smooth((u-.57)/.32)*smooth((y-.57)/.29)
+  if M!=6:
+   cabin=smooth((y-(.86 if M not in (3,9) else 1.04))/.36)
+   x*=1-cabin*.036*smooth((abs(x)-.414)/.28)
+   y-=.024*cabin*smooth((u-.45)/.34)
+   corner=smooth((d-axle-.348)/(L-axle-.348))*smooth((u-.44)/.52)
+   z-=side*corner*[.052,.074,.056,.067,.053,.026,0,.048,.065,.042][M]
+   x*=1-.052*bend*smooth((.65-y)/.46)
+   y+=.015*mid*ridge-.023*corner
+  if M==6:
+   # Round the D-pillar and draw in the roof above the belt. Keep lamps on the shell.
+   upper=smooth((y-1.03)/.61)
+   z-=.049*upper*smooth((z-1.46)/.66)
+   x*=1-.043*upper*smooth((abs(z-.52)-.62)/.92)
+   y-=.046*smooth((u-.46)/.31)*upper
+   y-=.025*smooth((-z-1.62)/.74)*smooth((y-.7)/.29)
+   x*=1-.035*smooth((d-1.952)/.49)*smooth((.71-y)/.46)
   return x,y,z
  pts=[finishPanel(v) for v in pts]
  # Write indexed GPU mesh using Blender's evaluated vertex normals.

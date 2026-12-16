@@ -21,6 +21,10 @@ export class Lens{
     col=mix(col,mean,.16+.4*smoothstep(.21,.9,contrast));
     float edge=smoothstep(.205,.61,length(p*vec2(1.3,1.)));
     vec2 blur=(edge*speed*.022+shock*.031)*p;
+    float luma=dot(col,vec3(.2126,.7152,.0722));
+    float chroma=max(max(col.r,col.g),col.b)-min(min(col.r,col.g),col.b);
+    col=mix(vec3(luma),col,1.+(.24-.1*menu)*(1.-smoothstep(.2,.68,chroma)));
+    col+=col*(1.-col)*vec3(.098,.092,.063);
     if(lean>.5){
      // Reuse edge taps for highlight spill. Keep motion softness off the car.
      vec3 glow=max(mean-.63,0.);

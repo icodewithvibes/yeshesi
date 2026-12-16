@@ -61,7 +61,8 @@ varying float bruise;
 uniform sampler2D tyre,forest,chip,panels,grainWall,grainRoad;
 uniform float mist,storm;
 uniform sampler2D road,wall,tiles,city,sky,signs,plate,tree;
-uniform vec3 paint,rimColor,accent,caliper;
+uniform vec3 paint,rimColor,accent,caliper,logoTone,tipTone,smokeTone,lightTone;
+uniform float polish,fiber,logoScale,logoInk,smokeLevel,aim,wrapScale;
 uniform vec2 buf,badgeFit;
 uniform float insignia,spray,special,sun;
 uniform sampler2D puddles;
@@ -78,7 +79,8 @@ float sq(float a){return a*a;}
 vec4 badgeSample(vec2 uv,bool word){
  vec2 loc=word?vec2(.5+uv.x*.5,.75+uv.y*.25):vec2(.5*uv.x,uv.y);
  vec4 ink=texture2D(plate,loc);
- if(!word&&ink.r>ink.b+.27&&insignia>1.5)ink.rgb=accent;
+ if(logoInk>.5&&insignia<2.5)ink.rgb=logoTone*(.79+.21*ink.g);
+ else if(!word&&ink.r>ink.b+.27&&insignia>1.5)ink.rgb=accent;
  else if(insignia>2.5)ink.rgb=vec3(.026,.034,.041)+ink.rgb*.145;
  else ink.rgb*=.84+.24*pow(.5+.5*sin(22.*uv.y+cameraPosition.x),3.);
  return ink;
@@ -100,8 +102,17 @@ void main(){
  vec3 tint=mix(vec3(.8,.91,1.06),vec3(1.13,.88,.68),inside);
  vec3 col=albedo;
  float alpha=1.;
- float head=sat(1.-abs(wp.x-px)/(2.6+max(0.,-wp.z)*.33))*smoothstep(1.,5.,-wp.z)*(1.-smoothstep(9.,45.+beam*30.,-wp.z));
+ // Two projector lobes with a low-beam cutoff and softer peripheral spill.
  float direct=sun*(1.-inside);
+ float ahead=max(0.,-wp.z-1.86);
+ float sideDist=wp.x-px-aim*min(ahead,35.);
+ float span=.47+ahead*.146;
+ float lobes=1./(1.+sq((abs(sideDist)-.65-.035*ahead)/span));
+ float reach=1.-smoothstep(10.+beam*8.,42.+beam*38.,ahead);
+ float cutoff=1.-smoothstep(.86+.009*ahead+beam,1.24+.022*ahead+beam*1.5,wp.y);
+ float head=lobes*reach*cutoff*smoothstep(.32,3.8,ahead)*(1.-direct*.91)*(1.-inStudio);
+ float pool=mix(lit*lit,.5+.5*cos((z-4.)*.785398),inside);
+ vec3 street=mix(vec3(.82,.91,1.),vec3(1.,.743,.48),max(inside,1.-smoothstep(265.,298.,abs(mod(z-1152.+1728.,3456.)-1728.))));
  tint=mix(tint,vec3(1.04,1.012,.971),direct);
  float lux=(.415+.21*lit)*night+.34*inside+direct*(.58-.16*lit);
  if(k==40){
@@ -142,7 +153,11 @@ void main(){
   col=mix(col,tc.x< -7.3?vec3(.92,.59,.14):vec3(.88,.9,.97),stripe*(.47+noise*.46+head*.34));
   float spec=pow(max(0.,lit),4.)/(1.+sq((x-6.1+noise*.85)*.84));
   col+=tint*(.55+wet)*spec*(.07+.5*aggregate)*(.48+noise)*smoothstep(0.,7.,abs(wp.z));
-  col+=vec3(.64,.78,1.)*head*(.119+.114*beam)*(.73+noise);
+  float throwLight=pool/(1.+sq((x-5.4)*.32));
+  col+=street*throwLight*(.061+wet*.053)*(.64+aggregate)*(1.-direct*.88);
+  col+=lightTone*head*(.234+.133*beam)*(.55+noise+stripe*.32)*(.65+night*.32);
+  float streak=1./(1.+sq((x-6.47+rNormal.x*.88+.41*(noise-.32))*3.2));
+  col+=street*streak*wet*(.07+.36*pool)*(.21+.93*noise)*(1.-direct*.75);
   if(wet>.0&&reflection<.5&&inside<.99){
    vec2 st=gl_FragCoord.xy/buf;
    float ripple=texture2D(road,vec2(tc.x*.414,z*.41+rainTime*.075)).r-.37;
@@ -226,8 +241,9 @@ void main(){
   col=sampleTree.rgb*vec3(.42,.52,.72);
  }else if(k==7){
   float r=length(tc-.5)*2.;
-  alpha=(.38-.34*direct)*pow(sat(1.-r),3.);
- }else if(k==10||k==11||k==25||k==28){
+  float star=1./(1.+sq((tc.y-.5)*25.));
+  alpha=(.59-.49*direct)*sat(1.-r)*(sq(sat(1.-r))+.21*star)*(1.+.38*mist+.17*storm);
+ }else if(k==10||k==11||k==25||k==28||k==63){
   vec3 ref=reflect(dir,N);
   vec2 uv=vec2(.5+ref.x*.43+.065*sin(travel*.006),clamp(.13+ref.y*.85,.018,.985));
   vec3 env=texture2D(sky,uv).rgb;
@@ -248,11 +264,19 @@ void main(){
   vec3 base=k==28?rimColor:(k==25?albedo:paint);
   if(hero>.5&&k==10){
    float stripe=abs(local.x),y=local.y,zl=local.z;
-   if(design==1.&&stripe<.223&&stripe>.023&&y>.49)base=accent;
-   if(design==2.&&stripe>.803&&abs(y-.42-.13*sin(zl*1.9))<.08)base=accent;
-   if(design==3.&&(abs(stripe-.33)<.051||abs(stripe-.23)<.012)&&y>.48)base=accent;
-   if(design==4.&&stripe>.62&&fract(zl*.92-y*1.8)<.32&&zl>.11)base=accent;
+   float size=wrapScale;
+   if(design==1.&&stripe<.223*size&&stripe>.023*size&&y>.49)base=accent;
+   if(design==2.&&stripe>.803&&abs(y-.42-.13*sin(zl*1.9))<.08*size)base=accent;
+   if(design==3.&&(abs(stripe-.33)<.051*size||abs(stripe-.23)<.012*size)&&y>.48)base=accent;
+   float dash=abs(y-.362-.055*zl);
+   if(design==5.&&stripe>.75&&(dash<.038*size||abs(dash-.077*size)<.009*size))base=accent;
+   if(design==6.&&stripe>.78&&abs(y-.52)<.142*size&&abs(zl)<1.37&&mod(floor(zl*10./size)+floor((y-.52)*10./size),2.)<1.)base=accent;
+   if(design==7.&&y>.44&&abs(stripe-.446+.067*zl)<.068*size&&local.x>0.)base=accent;
+   if(design==8.&&stripe>.78&&abs(y-.46-.22*max(0.,zl-.22))<.078*size&&zl<1.4)base=accent;
+   if(design==9.&&stripe>.73&&abs(zl-.12)<.532&&abs(y-.51-.035*sin(zl*6.3))<.117*size&&fract((y-.51-.035*sin(zl*6.3))*21./size)<.43)base=accent;
+   if(design==4.&&stripe>.62&&fract(zl*.92-y*1.8)<.32*size&&zl>.11)base=accent;
   }
+  if(k==25&&hero>.5&&local.z>1.88&&local.y>.15&&local.y<.327&&abs(local.x)>.16)base=tipTone;
   float gloss=hero>.5&&k==10?(finish<.5?1.:finish<1.5?.29:1.44):1.;
   if(probeReady>.5&&hero>.5){
    vec3 reflected=textureCube(probe,vec3(-ref.x,ref.y,ref.z)).rgb;
@@ -265,7 +289,32 @@ void main(){
   if(k==11)coat=(hero>.5?.49-glassTint*.094:.32)+fres*.26;
   if(k==28||k==25)coat=.38;
   col+=gloss*(env*coat+tint*(line*.063+spot*.35+halo*.135+sheen*.315));
+  if(k==25&&hero>.5&&local.z>1.88&&local.y>.15&&local.y<.327&&abs(local.x)>.16)
+   col=tipTone*(.64+.45*abs(N.z))+.17*env+vec3(.18*spot);
+  if(hero>.5&&k==28){
+   float mirror=polish*.5;
+   float flash=pow(sat(1.-abs(ref.y-.39+.17*ref.z)),24.);
+   float shine=pow(sat(dot(ref,normalize(vec3(-.34,.82,.43)))),28.);
+   vec3 metal=rimColor*(.25+grad*.47)+env*(.25+.76*mirror)*(.63+.37*rimColor);
+   float band=pow(sat(1.-abs(ref.y-.13*ref.x+.26)),16.);
+   col=mix(col,metal,.59+.17*mirror)+(.19+.72*mirror)*vec3(flash*.65+shine+line*.32+spot*.39+band*.77+.082);
+  }
   if(k==10&&finish>1.5&&hero>.5)col=mix(col,env*.93+.078*base,.55);
+  if(hero>.5&&fiber>.5&&(k==10||k==63)){
+   bool hood=local.z< -1.065&&abs(local.x)<.69&&N.y>.47&&local.y>.46;
+   bool roof=abs(local.x)<.79&&local.y>1.041&&N.y>.61&&local.z>-.62;
+   bool weave=fiber==6.||(k==63&&fiber>=3.)||(hood&&(fiber==1.||fiber>=4.))||(roof&&(fiber==2.||fiber>=5.));
+   if(weave){
+    vec2 uvw=vec2(local.x+local.y*.65,local.z+local.y);
+    vec2 weaveUV=vec2(uvw.x+uvw.y,uvw.x-uvw.y)*39.;
+    float fade=1.-smoothstep(.32,1.12,length(fwidth(weaveUV)));
+    float strand=step(2.,mod(floor(weaveUV.x)-floor(weaveUV.y),4.));
+    float yarn=mix(fract(weaveUV.x),fract(weaveUV.y),strand);
+    float thread=(.54+.46*sin(3.14159*yarn))*(.52+.48*strand);
+    vec3 graphite=vec3(.135,.148,.16)*mix(.65,thread,fade);
+    col=graphite*grad+env*(.185+fres*.34)+vec3(.109*spot+.21*sheen+.072*line);
+   }
+  }
   if(k==11){
    float g=hero>.5?glassTint:1.;
    col=vec3(.023,.045,.069)+env*(.51-.088*g+fres*.35)+vec3(spot*.13+line*.067);
@@ -276,14 +325,14 @@ void main(){
    bool wolf=special<1.5;
    vec2 dims=wolf?vec2(1.924,1.331):vec2(.93,.824);
    vec2 origin=wolf?vec2(1.114,.953):vec2(.584,.618);
-   vec2 project=vec2(origin.x-local.z,local.y-origin.y)/dims+.5;
+   vec2 project=vec2(origin.x-local.z,local.y-origin.y)/(dims*logoScale)+.5;
    float mask=0.;
    if(all(lessThan(abs(project-.5),vec2(.485))))mask=texture2D(plate,project*vec2(.5,1.)).a;
    if(!wolf){
-    vec2 word=vec2((1.636-local.z)*sign(local.x)/1.384+.5,(local.y-.881)/.172+.5);
+    vec2 word=vec2((1.636-local.z)*sign(local.x)/(1.384*logoScale)+.5,(local.y-.881)/(.172*logoScale)+.5);
     if(all(lessThan(abs(word-.5),vec2(.499))))mask=max(mask,texture2D(plate,.5*vec2(1.+word.x,1.5+.5*word.y)).a);
    }
-   vec3 vinyl=insignia>2.5?vec3(.036):accent;
+   vec3 vinyl=insignia>2.5?vec3(.036):logoTone;
    col=mix(col,vinyl*(.84+.16*grad)+.064*env,mask);
    alpha=mix(alpha,1.,mask);
   }
@@ -295,13 +344,13 @@ void main(){
     float diameter=wide?(badgeFit.y>.6?.458:.358):.215;
     vec2 point=vec2(local.z-badgeFit.x,local.y-badgeFit.y);
     if(!wide)point+=vec2(.204,.01);
-    vec2 uv=point/diameter+.5;
+    vec2 uv=point/(diameter*logoScale)+.5;
     if(all(lessThan(abs(uv-.5),vec2(.495)))){
      vec4 decal=badgeSample(uv,false);
      col=mix(col,decal.rgb*(.88+.16*lit)+env*.067,decal.a);
     }
     float side=-sign(local.x);
-    vec2 word=vec2((local.z-badgeFit.x)*side/.588+.5,(local.y-(badgeFit.y>.72?.418:.305))/.099+.5);
+    vec2 word=vec2((local.z-badgeFit.x)*side/(.588*logoScale)+.5,(local.y-(badgeFit.y>.72?.418:.305))/(.099*logoScale)+.5);
     if(all(lessThan(abs(word-.5),vec2(.49)))){
      vec4 decal=badgeSample(word,true);
      col=mix(col,decal.rgb*.91+env*.053,decal.a);
@@ -340,12 +389,15 @@ void main(){
   if(insignia<.5)discard;
   vec4 trim=texture2D(plate,vec2(.5+tc.x*.5,tc.y*.35));
   if(trim.a<.25)discard;
-  col=insignia>2.5?trim.rgb*.17:trim.rgb;alpha=trim.a;
+  col=insignia>2.5?trim.rgb*.17:logoInk>.5?logoTone:trim.rgb;alpha=trim.a;
  }else if(k==47||k==48){
   if(insignia<.5)discard;
   vec4 ink=badgeSample(tc,k==48);
   if(ink.a<.25)discard;
-  col=special>.5&&k==47?vec3(.774):ink.rgb;alpha=ink.a;
+  col=special>.5&&k==47&&logoInk<.5?vec3(.774):ink.rgb;alpha=ink.a;
+ }else if(k==12&&local.y<1.18&&local.z< -1.65&&abs(local.x)<1.1){
+  vec3 led=hero>.5?lightTone:vec3(.92,.965,1.);
+  col=mix(col,led*(1.04+.13*abs(N.z)+.15*hero*beam),step(.55,albedo.b));
  }else if(k==15||k==16){
   col=col*(.77+.16*night)+stopLight*vec3(.68,.24,.16);
  }else if(k==17||k==18){
@@ -353,11 +405,21 @@ void main(){
  }else if(k==19||k==20){
   if((k==20&&dir.z>0.)||(k==19&&dir.z<0.))discard;
   vec2 p=(tc-.5)*2.;
-  alpha=pow(sat(1.-length(p)),2.)*(k==19?.62:.53+stopLight*.42)*smoothstep(.06,.52,abs(dir.z));
+  float falloff=sat(1.-length(p));
+  float glare=falloff/(1.+sq(17.*p.y));
+  if(k==19)col=hero>.5?lightTone:vec3(.8,.91,1.);
+  alpha=(falloff*falloff+.26*glare)*(k==19?.65+hero*beam*.28:.46+stopLight*.48)*smoothstep(.18,.74,abs(dir.z))*(1.-direct*.74);
  }else if(k==57){
   if(direct<.02||reflection>.5)discard;
   vec2 uv=abs(tc-.5)*2.;
   alpha=.67*direct*(1.-smoothstep(.52,.995,uv.x))*(1.-smoothstep(.64,.994,uv.y));
+ }else if(k==62){
+  if(smokeLevel<.025||reflection>.5)discard;
+  vec2 v=tc*2.-1.;
+  float grain=texture2D(road,local.xz*.29+vec2(local.y*.33,-rainTime*.77)).r;
+  float misty=texture2D(road,vec2(local.z*.43-rainTime*.91,local.y*.54-rainTime*.234)).g;
+  alpha=smokeLevel*.44*sat(1.-dot(v,v))*(.14+grain+misty)*sat(tc.y*5.)*(1.-tc.y*.83);
+  col=smokeTone*(.73+.48*misty+.24*grain);
  }else if(k==56){
   if(wet<.55||inside>.93||reflection>.5||inStudio>.5||spray<.14)discard;
   float grain=texture2D(road,tc*vec2(.72,.19)+vec2(wp.x,rainTime*1.8)).r;
