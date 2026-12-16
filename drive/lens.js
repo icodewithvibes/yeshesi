@@ -5,13 +5,14 @@ export class Lens{
   this.size=new T.Vector2()
   this.cam=new T.OrthographicCamera(-1,1,1,-1,0,2)
   this.stage=new T.Scene()
-  this.u={lean:{value:0},pic:{value:this.target.texture},px:{value:new T.Vector2()},speed:{value:0},shock:{value:0},menu:{value:0}}
+  this.motion=matchMedia("(prefers-reduced-motion: reduce)")
+  this.u={drift:{value:0},lean:{value:0},pic:{value:this.target.texture},px:{value:new T.Vector2()},speed:{value:0},shock:{value:0},menu:{value:0}}
   this.stage.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
    uniforms:this.u,depthTest:false,depthWrite:false,
    vertexShader:'varying vec2 tc; void main(){tc=uv;gl_Position=vec4(position.xy,.5,1.);}',
-   fragmentShader:`varying vec2 tc;uniform sampler2D pic;uniform vec2 px;uniform float speed,shock,menu,lean;
+   fragmentShader:`varying vec2 tc;uniform sampler2D pic;uniform vec2 px;uniform float speed,shock,menu,lean,drift;
    void main(){
-    vec2 p=tc-vec2(.5,.575);
+    vec2 p=tc-vec2(.5+drift,.575);
     vec3 col=texture2D(pic,tc).rgb;
     vec2 m=px*.65;
     vec3 a=texture2D(pic,tc+m).rgb,b=texture2D(pic,tc-m).rgb;
@@ -20,7 +21,8 @@ export class Lens{
     float contrast=length(a-b)+length(c-d);
     col=mix(col,mean,.16+.4*smoothstep(.21,.9,contrast));
     float edge=smoothstep(.205,.61,length(p*vec2(1.3,1.)));
-    vec2 blur=(edge*speed*.022+shock*.031)*p;
+    float flank=edge*(.46+.54*smoothstep(.18,.47,abs(p.x)));
+    vec2 blur=(flank*speed*.046+shock*.019)*p+vec2(drift*speed*.024*edge,0.);
     float luma=dot(col,vec3(.2126,.7152,.0722));
     float chroma=max(max(col.r,col.g),col.b)-min(min(col.r,col.g),col.b);
     col=mix(vec3(luma),col,1.+(.24-.1*menu)*(1.-smoothstep(.2,.68,chroma)));
@@ -28,7 +30,7 @@ export class Lens{
     if(lean>.5){
      // Reuse edge taps for highlight spill. Keep motion softness off the car.
      vec3 glow=max(mean-.63,0.);
-     if(edge*speed+shock>.08)col=mix(col,texture2D(pic,tc+blur*.57).rgb,.33*edge*speed+.26*shock);
+     if(edge*speed+shock>.08)col=mix(col,(texture2D(pic,tc+blur*.46).rgb+texture2D(pic,tc-blur*.48).rgb)*.5,.49*edge*speed+.26*shock);
      col+=glow*.42+shock*vec3(.15,.025,0.);
      gl_FragColor=vec4(((col-.27)*1.098+.27)*(1.-dot(p,p)*.49),1.);
      return;
@@ -56,8 +58,9 @@ export class Lens{
   const size=r.getDrawingBufferSize(this.size)
   this.target.setSize(size.x,size.y)
   this.u.px.value.set(1/size.x,1/size.y)
-  this.u.speed.value=menu?0:Math.min(1,d.v*d.v/4400)
-  this.u.menu.value=+menu;this.u.shock.value=d.shake
+  this.u.drift.value=menu?0:Math.max(-.14,Math.min(.14,d.yaw*.49))
+  this.u.speed.value=menu||this.motion.matches?0:Math.min(1.22,Math.max(0,(d.v-15)/55))
+  this.u.menu.value=+menu;this.u.shock.value=this.motion.matches?0:d.shake
   r.setRenderTarget(this.target);r.render(scene,cam)
   r.setRenderTarget(null);r.render(this.stage,this.cam)
  }

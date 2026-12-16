@@ -18,7 +18,7 @@ export class Motor{
    let level=.81+.18*Math.cos(pair*2.53)+noise()*.119
    for(let i=0;i<rate*.049;i++){
     const t=i/rate
-    const pulse=Math.sin(6.283*t*([87,91,109,72,106,65,70,83,97,68][car]+166*Math.exp(-t*290)))*Math.exp(-t*86)
+    const pulse=Math.sin(6.283*t*([87,91,109,72,106,65,70,83,97,68,113,79,102,64,78,67][car]+166*Math.exp(-t*290)))*Math.exp(-t*86)
     const bark=.47*Math.sin(6.283*t*354)*Math.exp(-t*285)+.31*Math.sin(6.283*t*609)*Math.exp(-t*338)
     data[(i+pos)%data.length]+=level*(pulse+bark+noise()*.128*Math.exp(-t*241))
    }
@@ -84,6 +84,7 @@ export class Motor{
   n.start(t,Math.random());n.stop(t+duration+.02)
  }
  event(name,a,b){
+  if(name==='overrun'){this.burst(435,58,.66,.17);this.burst(2700,360,.16,.114)}
   if(name==='shift'){this.burst(163,60,.67,.18);this.burst(2400,560,.087,.36)}
   if(name==='pass'&&Math.abs(a)<7)this.burst(1250,147,clamp(b/64,.08,.6)*(1-Math.abs(a)/8),.59,-Math.sign(a)*.82)
   if(name==='hit'){
@@ -100,21 +101,32 @@ export class Motor{
   change(this.echo.gain,underground(d.s)?.53:.028,t,.13)
   change(this.engine.gain,cockpit?.75:1,t)
   const tones=[r*.5*order,r*order,r*(order===4?1:1.003),18+d.v*5,d.cfg.car===9?156+r*13.4:(d.cfg.car===6?404:611)+r*(d.cfg.car===7?11.8:8.4)]
-  this.cylinders(order,d.cfg.car)
+  const electric=d.car.ev
+  if(electric){
+   const hz=d.v*(d.cfg.car===14?1:.82)
+   tones.splice(0,5,53+hz*3.2,91+hz*8,148+hz*13,32+hz*2.2,335+hz*16)
+  }
+  this.cylinders(electric?3:order,d.cfg.car)
   change(this.fire.playbackRate,Math.min(3.3,r/40),t,.023)
-  change(this.exhaust.gain,(.109+.163*l)*(d.cut>0?.29:1),t,.019)
+  change(this.exhaust.gain,electric?0:(.109+.163*l)*(d.cut>0?.29:1),t,.019)
   change(this.tone.frequency,(cockpit?.66:1)*(700+1750*l+r*3),t)
   const gains=[.016+.025*l,.011+.017*l,.021+.014*l,v*.016,d.cfg.car===9?.052*l*(.3+v):d.cfg.car===6?.052*l*v:d.cfg.car===7?.035*l*v:order===4?0:.014*l*v]
+  if(electric){
+   const power=Math.min(1,d.v*.23)*(.26+l+.36*d.brake)
+   gains.splice(0,5,.005*power,.012*power,.017*power,.007*power,.018*power)
+  }else if(order===8){
+   gains[0]*=1.32;gains[1]*=.58;gains[2]*=1.55
+  }
   this.voices.forEach(({o,g,filter},i)=>{
    change(o.frequency,tones[i]*(1+.0018*Math.sin(t*37+i)),t,.022)
    change(g.gain,gains[i]*(d.cut>0?.24:1),t,.016)
    change(filter.frequency,(cockpit?.69:1)*(520+r*7+1150*l),t)
   })
-  for(let [noise,level,freq] of [[this.wind,v*v*.53,380+v*580],[this.road,v*.136,720+v*260],[this.rumble,.08+.31*l,90+r],[this.air,l*.061,1200+r*9],[this.slip,d.slip*.18+d.brake*.09*v,900+v*520]]){
+  for(let [noise,level,freq] of [[this.wind,v*v*.53,380+v*580],[this.road,v*.136,720+v*260],[this.rumble,electric?v*.14:.08+.31*l,90+r],[this.air,l*(electric?.014:.061),1200+r*9],[this.slip,d.slip*.18+d.brake*.09*v,900+v*520]]){
    change(noise.g.gain,level*(cockpit?.66:1),t)
    change(noise.f.frequency,freq,t)
   }
-  if(this.last>.52&&l<.52&&!d.cut&&order!==4&&v>.34)this.burst(3200,650,.127,.55)
+  if(!electric&&this.last>.52&&l<.52&&!d.cut&&order!==4&&v>.34)this.burst(3200,650,.127,.55)
   this.last=l
  }
 }

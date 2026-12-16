@@ -23,7 +23,7 @@ export class Career{
   this.xp=whole(data.xp)?data.xp:0
   this.credits=whole(data.credits)?data.credits:0
   this.owned=editions.map((_,i)=>data.owned?.[i]===true)
-  this.boards=Array.from({length:5},(_,i)=>Array.isArray(data.boards?.[i])?data.boards[i].filter(r=>r&&whole(r.car,9)&&whole(r.points)&&whole(r.rank,6)&&whole(r.time,9e15)&&/^[a-z0-9]{8}$/.test(r.driver)).slice(0,10):[])
+  this.boards=Array.from({length:5},(_,i)=>Array.isArray(data.boards?.[i])?data.boards[i].filter(r=>r&&whole(r.car,15)&&whole(r.points)&&whole(r.rank,6)&&whole(r.time,9e15)&&/^[a-z0-9]{8}$/.test(r.driver)).slice(0,10):[])
   this.start(0)
  }
  get rank(){return rankFor(this.xp)}
@@ -40,7 +40,7 @@ export class Career{
  }
  post(driver,rank,car,points){
   const rows=this.boards[this.mode],time=Date.now()
-  if(!rows||!whole(points)||!points||!whole(car,9)||!whole(rank,6)||!/^[a-z0-9]{8}$/.test(driver))return false
+  if(!rows||!whole(points)||!points||!whole(car,15)||!whole(rank,6)||!/^[a-z0-9]{8}$/.test(driver))return false
   const i=rows.findIndex(r=>this.mode===4?r.driver===driver:r.run===this.run)
   if(i>=0){
    if(rows[i].points>=points)return false

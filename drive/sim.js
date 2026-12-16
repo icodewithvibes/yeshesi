@@ -17,9 +17,25 @@ export const specs=[
   {name:'Wackhawk',label:'6.2 L supercharged V8 · AWD',limit:80,drive:9.48,steer:.84,voice:4},
   {name:'Dinero',label:'6.2 L supercharged V8 · RWD',limit:88,drive:9.15,steer:.97,voice:4},
   {name:'Vivet',label:'6.2 L mid-engine V8 · RWD',limit:87,drive:9.71,steer:1.095,voice:4},
-  {name:'Hellcat',label:'6.2 L supercharged V8 · RWD',limit:87.5,drive:9.76,steer:.936,voice:4}
+  {name:'Hellcat',label:'6.2 L supercharged V8 · RWD',limit:87.5,drive:9.76,steer:.936,voice:4},
+  {name:'Alpen R',label:'3.8 L twin turbo flat six · AWD',limit:91.6,drive:10.14,steer:1.12,voice:3},
+  {name:'Avantor 6',label:'4.0 L twin turbo V8 · AWD',limit:84.8,drive:8.97,steer:.932,voice:4},
+  {name:'Kaizen 35',label:'3.8 L twin turbo V6 · AWD',limit:88.5,drive:9.93,steer:1.042,voice:3},
+  {name:'Chicane 16',label:'8.0 L quad turbo W16 · AWD',limit:116.67,drive:11.78,steer:.94,voice:8},
+  {name:'Volt S',label:'Tri-motor electric · AWD',limit:72.42,drive:13.35,steer:.976,voice:0,ev:true},
+  {name:'Cyphertruck',label:'Tri-motor electric pickup · AWD',limit:58.56,drive:10.83,steer:.69,voice:0,ev:true}
 ]
 export function random(seed){return ()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)}
+// Dry reference splits in seconds, 70 mph stopping feet, lateral g, shift time.
+export const tune=[
+ [3.3,7.8,149,1.01,.115],[2.9,6.4,141,1.07,.088],[4.1,10.1,153,.96,.135],
+ [4,10.4,169,.87,.167],[3.7,9,144,1.06,.112],[5.5,13.7,189,.79,.245],
+ [3.5,8.8,168,.89,.142],[3.4,7.4,143,1.04,.129],[2.8,7.2,149,1.03,.093],
+ [3.8,7.9,162,.94,.137],[2.2,5.3,139,1.10,.076],[3.2,7.8,140,1,.118],
+ [2.9,6.9,148,1.04,.113],[2.4,4.4,160,1.06,.084],[2.1,4.3,150,1.08,0],[2.6,6.9,176,.75,0]
+]
+const losses=[[.19,.16],[.17,.01],[.31,.08],[.39,.01],[.21,.16],[.58,.06],
+ [.21,.20],[.20,.15],[.16,.13],[.22,.16],[.135,-.02],[.18,.16],[.18,.14],[.16,-.01],[.03,0],[.04,-.02]]
 const gears=[0,19,31,45,59,73,89]
 export class Drive {
  constructor(cfg,emit=()=>{}){
@@ -28,12 +44,12 @@ export class Drive {
  }
  reset(){
   const c=this.cfg
-  this.car=specs[c.car];this.duration=duration[c.mode]||0;this.prevPass=null;this.splits=0;this.cuts=0
-  Object.assign(this,chassis(c.car),{wallTime:0,hitX:0,lateralG:0,assist:0})
+  this.car=specs[c.car];this.tune=tune[c.car];this.duration=duration[c.mode]||0;this.prevPass=null;this.splits=0;this.cuts=0
+  Object.assign(this,chassis(c.car),{wallTime:0,impactX:0,impactZ:0,impactTurn:0,bounce:0,bounceRate:0,hitX:0,lateralG:0,assist:0})
   this.start=c.start*576+64
   Object.assign(this,{s:this.start,x:lane(1),v:29,lat:0,steer:0,roll:0,yaw:0,rpm:4600,gear:3,cut:0,
    combo:1,chain:0,ttl:0,points:0,passes:0,hits:0,bestChain:0,peak:29,close:0,
-   age:0,spin:0,spinRate:0,pitch:0,pitchRate:0,kick:0,kickRate:0,hitSide:0,force:0,crashAt:-10,hitZ:0,wall:false,look:0,impact:0,flash:0,cool:0,load:0,brake:0,shake:0,slip:0,done:false,shift:0})
+   flare:0,boostReady:true,age:0,spin:0,spinRate:0,pitch:0,pitchRate:0,kick:0,kickRate:0,hitSide:0,force:0,crashAt:-10,hitZ:0,wall:false,look:0,impact:0,flash:0,cool:0,load:0,brake:0,shake:0,slip:0,done:false,shift:0})
   this.rng=random(c.mode===1?74023+Math.floor(Date.now()/86400000):93271+this.start)
   this.traffic=[]
   this.spacing=[43,25,14,Infinity][c.density]
@@ -47,7 +63,7 @@ export class Drive {
    let li=(l+i)%4
    if(!this.traffic.some(o=>o!==t&&o.l===li&&Math.abs(o.s-s)<34)){l=li;break}
   }
-  const fleet=[0,2,3,6,2,0,2,3,7,5,2,6,9,2,8,1,4,0]
+  const fleet=[0,2,3,6,2,0,2,3,7,5,2,6,9,2,8,1,4,0,11,10,12]
   const model=fleet[Math.floor(rand()*fleet.length)]
   const cruise=(23+(3-l)*3.25+rand()*4.8-(model===6?1.2:0))*[.8,1,1.23][this.cfg.flow]
   Object.assign(t,{s,l,x:lane(l),v:cruise,cruise,...chassis(model),color:Math.floor(rand()*9),drift:0,generation:(t.generation||0)+1,
@@ -75,9 +91,11 @@ export class Drive {
   else this.emit('flash')
  }
  shiftGear(d){
+  if(this.car.ev)return
   let g=clamp(this.gear+d,1,6)
   if(g===this.gear||this.cut>0||this.v>gears[g]*this.car.limit/89*1.07)return
-  this.gear=g;this.cut=.16;this.emit('shift',d)
+  if(d>0&&this.rpm>4700&&this.load>.5)this.flare=1
+  this.gear=g;this.cut=this.tune[4];this.emit('shift',d)
  }
  clear(){
   this.ttl=0;this.chain=0;this.combo=1;this.prevPass=null
@@ -86,17 +104,23 @@ export class Drive {
   this.damage=0
   this.emit('repair')
  }
- hit(d,side,z=0,wall=false,x=-side){
+ hit(d,side,z=0,wall=false,x=-side,q=null){
   this.clear();this.hits++;this.impact=1.45;this.shake=clamp(d/21,.12,1)
   this.lateralG=0;this.assist=0
   this.crashAt=this.age;this.hitSide=side;this.force=this.shake;this.hitZ=z;this.hitX=x;this.wall=wall
-  this.kickRate=side*(wall?1.6:2.5)*this.force
-  this.pitchRate+=(z<0?1:-1)*this.force*(wall?.38:1.02)
+  // Contact impulse separates a glancing scrape from a bumper load.
+  const dx=q?q[2]:side*d,dz=q?q[3]:-d*.19
+  const scale=this.force/Math.max(.2,Math.hypot(dx,dz))
+  this.impactX=dx*scale;this.impactZ=dz*scale
+  this.impactTurn=clamp(q?q[4]*.24:this.impactX*z*.53,-1,1)
+  this.kickRate+=this.impactX*(1.47+.59*this.car.steer)+this.impactTurn*.38
+  this.pitchRate+=this.impactZ*1.48-Math.abs(this.impactX)*z*.18
+  this.bounceRate+=this.force*(.43+Math.abs(this.impactTurn)*.53+Math.abs(z)*.19)
   this.emit('hit',this.shake,-side)
  }
  impulse(q){
   apply(this,q)
-  if(q[7]>0)this.hit(q[7]*21,Math.sign(q[2])||-Math.sign(q[5]),q[6]*this.half,false,q[5])
+  if(q[7]>0)this.hit(q[7]*21,Math.sign(q[2])||-Math.sign(q[5]),q[6]*this.half,false,q[5],q)
   this.confine()
  }
  confine(){
@@ -120,6 +144,8 @@ export class Drive {
  }
  suspension(dt){
   settle(this,dt)
+  this.bounceRate-=dt*(211*this.bounce+12.2*this.bounceRate)
+  this.bounce+=this.bounceRate*dt
   this.kickRate-=dt*(165*this.kick+12*this.kickRate)
   this.kick+=this.kickRate*dt
   const target=.011*this.load-.025*this.brake-.009*+(this.cut>.09)
@@ -130,12 +156,19 @@ export class Drive {
   const c=this.car,street=this.cfg.grip,speed=this.v
   this.cut=Math.max(0,this.cut-dt)
   let ratio=speed/(gears[this.gear]*c.limit/89)
-  if(!this.cfg.manual){
+  if(c.ev){this.gear=1;this.cut=0}
+  else if(!this.cfg.manual){
    if(ratio>.966)this.shiftGear(1)
    else if(this.gear>1&&speed<gears[this.gear-1]*c.limit/89*.8)this.shiftGear(-1)
   }
-  ratio=speed/(gears[this.gear]*c.limit/89)
-  this.rpm=approach(this.rpm,clamp(840+ratio*6750,970,7800),19,dt)
+  ratio=c.ev?speed/c.limit:speed/(gears[this.gear]*c.limit/89)
+  this.rpm=approach(this.rpm,c.ev?speed*208:clamp(840+ratio*6750,970,7800),19,dt)
+  this.flare=Math.max(0,this.flare-dt*4.5)
+  if(k.gas>.85&&this.load>.89)this.boostReady=true
+  if(!c.ev&&this.boostReady&&!this.cut&&k.gas<.18&&this.load>.66&&this.rpm>4200){
+   this.boostReady=false;this.flare=.71
+   if(this.cfg.flames)this.emit('overrun')
+  }
   this.load=approach(this.load,this.cut||ratio>1.01?0:k.gas,k.gas?9:15,dt)
   this.brake=approach(this.brake,k.brake,19,dt)
   const counter=this.lat*k.steer<-.18
@@ -164,7 +197,7 @@ export class Drive {
   }
   this.assist=approach(this.assist,guide,14,dt)
   if(!k.steer)target+=this.assist
-  const grip=(street?11.9:18.9)*([1,.97,.93,1,.88][this.cfg.wet]||1)*(.58+.42*c.steer)*Math.sqrt(1-.74*this.brake*this.brake)
+  const grip=(street?9.81*this.tune[3]:18.9*(.8+.2*this.tune[3]))*([1,.97,.93,1,.88][this.cfg.wet]||1)*(.58+.42*c.steer)*Math.sqrt(1-.74*this.brake*this.brake)
   let demand=(target-this.lat)*(street?4.15:6.25)
   if(counter)demand*=1.18
   this.slip=approach(this.slip,clamp(Math.abs(demand)/grip-1)*clamp(speed/25),7,dt)
@@ -175,16 +208,23 @@ export class Drive {
   if(speed<4)this.lat*=Math.exp(-dt*8)
   this.x+=this.lat*dt
   this.yaw=approach(this.yaw,Math.atan2(this.lat,Math.max(17,speed))*.74+this.steer*.039,10,dt)
-  this.roll=approach(this.roll,clamp(this.lateralG/grip,-1,1)*([.041,.027,.044,.063,.032,.053,.058,.037,.028,.048][this.cfg.car]),6,dt)
+  this.roll=approach(this.roll,clamp(this.lateralG/grip,-1,1)*([.041,.027,.044,.063,.032,.053,.058,.037,.028,.048,.03,.047,.036,.026,.032,.094][this.cfg.car]),6,dt)
   // Torque falls off in too tall a gear. Wet starts and heavy cornering share tyre grip.
   const traction=[1,.95,.88,.96,.81][this.cfg.wet]
-  const launch=clamp(speed/22)
-  const torque=(.35+.65*clamp(ratio/.55))*(.84+.16*Math.sin(ratio*2.7))
-  const pull=c.drive*torque*(1-.52*speed/c.limit)
-  const gripLimit=(street?8.4:10.3)*traction*(1-.26*this.slip)
-  const tractive=Math.min(this.load*pull,gripLimit+launch*1.4)
-  const coast=(1-this.load)*clamp(ratio)*.76
-  const acc=tractive-this.brake*(street?11:15)*traction-.48-coast-(c.drive*.415-.50)*(speed/c.limit)**2-this.slip*.75
+  const [sixty,hundred,feet,,delay]=this.tune
+  const v60=26.8224,v100=44.704
+  // Compensate for clutch engagement, shifts and throttle response at 100 Hz.
+  const [launch,runup]=losses[this.cfg.car]
+  const low=v60/(sixty-.095-delay*.66-launch)
+  const mid=(v100-v60)/(hundred-sixty-delay*1.42-runup)
+  const progress=clamp((speed-v100)/(c.limit-v100))
+  const thrust=speed<v60?low:speed<v100?mid:mid*(1-.965*progress**1.25)
+  const ratioLoss=c.ev?1:.8+.2*clamp(ratio/.51)
+  const gripLimit=traction*(1-.29*this.slip)
+  const drive=thrust*this.load*gripLimit*ratioLoss
+  const decel=31.2928**2/(2*(feet*.3048-1.35))
+  const coast=(1-this.load)*(c.ev?2.05:.65+clamp(ratio)*.48+speed*speed*.00029)
+  const acc=drive*(1-this.brake)-this.brake*decel*traction-(1-this.brake)*coast-this.slip*.72
   this.v=clamp(speed+acc*dt,0,c.limit)
   this.peak=Math.max(this.peak,this.v)
   this.wallTime=Math.max(0,this.wallTime-dt)

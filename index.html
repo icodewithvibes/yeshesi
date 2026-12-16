@@ -13,7 +13,7 @@
 <canvas id="rain"></canvas><div id="wash"></div>
 <header><div class="brand"><svg viewBox="0 0 56 38" width="50" height="34" fill="currentColor"><path d="M1 3h11l8 11L33 3h13L22 24l-5 11H6l6-14zM43 11h11L42 35H31z"/></svg><span class="yta-chrome">YesHesi</span></div>
 <nav class="yta-rim"><button id="mainTab" class="chosen">Garage</button><button id="styleTab">Customize</button><button id="online">Online</button><button id="career">Leaderboard</button><button id="music">Music</button><button id="setup">Settings</button></nav>
-<div class="tools"><button id="sound" title="Sound (M)">Sound on</button><button id="full" aria-label="Fullscreen" title="Fullscreen (F)">⛶</button></div></header>
+<div class="tools"><button id="onlineCount">Offline</button><button id="sound" title="Sound (M)">Sound on</button><button id="full" aria-label="Fullscreen" title="Fullscreen (F)">⛶</button></div></header>
 <section id="loading">Preparing the expressway…</section>
 <main id="garage">
  <div class="identity"><canvas id="crest" width="144" height="144" aria-hidden="true"></canvas><div class="eyebrow" id="chassis"></div></div>
@@ -26,17 +26,18 @@
 </main>
 <button class="yta-btn" id="wheelView">Inspect wheels</button>
 <div id="rotate"><svg viewBox="0 0 32 24"><path d="M13 15c-9-.3-13-4-9-7 6-4 23-3 25 2 1 4-6 6-11 6m3-4-4 4 4 3"/></svg> Drag to orbit <i></i> Scroll to zoom</div>
+<aside id="preview" hidden></aside>
 <footer id="foot">
  <div id="cars" aria-label="Choose car"></div>
  <div id="events" class="yta-rim"><button id="mode"></button><button id="start"></button><button id="density"></button><button id="wet"></button><button id="drive" class="primary yta-btn yta-btn--primary">Drive <svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button></div>
- <div id="smallprint"><em class="yta-serif">Pacific Loop</em><a href="classic.html">Original game &amp; multiplayer ↗</a><button id="balance"></button><span id="record"></span></div>
+ <div id="smallprint"><button id="news">What’s new</button><a href="classic.html">Original game &amp; multiplayer ↗</a><button id="balance"></button><span id="record"></span></div>
 </footer>
 <section id="hud">
  <div id="place"><div id="where"></div><div id="dist"></div></div>
  <div id="points"><small id="challenge"></small><strong id="score">0</strong><div id="chain"></div><div id="ttl"></div></div>
  <button id="checkBody" hidden>Inspect damage · V</button><div id="signal"></div><div id="pop"></div><div id="notes"></div>
- <div id="dash"><div id="gear"></div><strong id="speed"></strong><small id="unit"></small><div id="tach"><i></i></div></div>
- <div id="radar"><canvas id="map" width="218" height="240"></canvas><div id="stats"></div></div>
+ <div id="dash"><div id="gear"></div><strong id="speed"></strong><small id="unit"></small><canvas id="dial" width="560" height="390"></canvas></div>
+ <div id="radar"><canvas id="map" width="640" height="192"></canvas><div id="stats"></div></div>
  <button id="pause" aria-label="Pause">Ⅱ</button>
  <div id="touch"><button data-key="KeyA">◀</button><button data-key="KeyD">▶</button><button data-action="KeyC">Cam</button><button data-action="KeyH">Flash</button><button data-key="KeyS">Brake</button><button data-key="KeyW">Gas</button></div>
 </section>

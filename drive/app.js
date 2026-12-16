@@ -1,5 +1,9 @@
+import {dial,award} from './instruments.js'
+import {radioMenu,stopRadio,nextSong} from './radio.js'
+import {search} from './match.js'
+import {Live,validName,named} from './live.js'
 import {Career,ranks} from './career.js'
-import {standings,handle} from './standings.js'
+import {standings} from './standings.js'
 let storage
 try{storage=localStorage}catch{}
 const career=new Career(storage)
@@ -12,17 +16,18 @@ import {Road} from './world.js'
 import {Motor} from './audio.js'
 import {finishes} from './mesh.js'
 const $=id=>document.getElementById(id),body=document.body
-const defaults={polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:3,mode:0,car:6,paint:-1,finish:0,design:0,rims:2,caliper:0xffed00,wing:1,insignia:2,tint:1,bodyColor:0x545962,accent:0xffed00,rimColor:0x34363c,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
+const live=new Live(career,$('onlineCount'))
+const defaults={launch:0,tipFinish:1,flameColor:0xff813d,flames:1,plume:100,polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:3,mode:0,car:6,paint:-1,finish:0,design:0,rims:2,caliper:0xffed00,wing:1,insignia:2,tint:1,bodyColor:0x545962,accent:0xffed00,rimColor:0x34363c,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
 if(/CrOS/.test(navigator.userAgent))defaults.quality=1
 const cfg={...defaults},best={}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('yeshesi.settings')));Object.assign(best,JSON.parse(localStorage.getItem('yeshesi.records')))}catch{}
 let duo,restoreRoad,presets={}
 try{presets=JSON.parse(localStorage.getItem('yeshesi.builds'))||{}}catch{}
-const parts=['polish','fiber','tips','smoke','cloud','lamps','logo','logoScale','wrapScale','caliper','insignia','bodyColor','accent','rimColor','rims','wing','tint','finish','design','paint']
+const parts=['tipFinish','flameColor','flames','plume','polish','fiber','tips','smoke','cloud','lamps','logo','logoScale','wrapScale','caliper','insignia','bodyColor','accent','rimColor','rims','wing','tint','finish','design','paint']
 const save=()=>{try{presets[cfg.car]=Object.fromEntries(parts.map(k=>[k,cfg[k]]));localStorage.setItem('yeshesi.builds',JSON.stringify(presets));localStorage.setItem('yeshesi.settings',JSON.stringify({...cfg,...restoreRoad,...duo?.saved}));localStorage.setItem('yeshesi.records',JSON.stringify(best))}catch{}}
 const settings={
  insignia:['Badges','Off','Factory','Signature','Blackout'],wing:['Spoiler','None','Ducktail','Track wing'],design:['Livery','Solid','Twin stripe','Wave','Offset','Slashes','Pinstripe','Checkered','Asymmetric','Rising belt','Ripples'],
- polish:['Rim surface','Brushed','Polished','Mirror'],fiber:['Carbon fiber','Off','Hood','Roof','Wing','Hood + wing','Full kit','Full body'],lamps:['Headlights','Neutral LED','Warm white','Ice blue','Amber'],cloud:['Tire smoke','Off','Light','Dense'],
+ launch:['Free drive start','Rolling','Standing'],tipFinish:['Pipe finish','Satin','Chrome','Burnt titanium'],flames:['Backfire','Off','Short','Long'],polish:['Rim surface','Brushed','Polished','Mirror'],fiber:['Carbon fiber','Off','Hood','Roof','Wing','Hood + wing','Full kit','Full body'],lamps:['Headlights','Neutral LED','Warm white','Ice blue','Amber'],cloud:['Tire smoke','Off','Light','Dense'],
  finish:['Finish','Clear coat','Satin','Chrome'],tint:['Window tint','Light','Smoke','Deep'],
  rims:['Wheel design','Five spoke','Turbine','Split seven','Mesh','Track six','Split five'],
  mode:['Event','Free drive','Daily 90 s','Sprint 3 min','Endurance 10 min','Cruise'],
@@ -53,13 +58,14 @@ function state(value){
 function row(k){return '<span>'+settings[k][0]+'</span>'+label(k)}
 function updateMenu(){
  for(const k of ['mode','start','density','wet'])$(k).innerHTML=row(k)
- $('chassis').textContent=['01    /    Sport coupe','02    /    Supercar','03    /    Sport sedan','04    /    Performance SUV','05    /    Open roadster','06    /    Classic muscle','07    /    Super SUV','08    /    Muscle coupe','09    /    Mid-engine coupe','10    /    Widebody sedan'][cfg.car]
+ $('chassis').textContent=['01    /    Sport coupe','02    /    Supercar','03    /    Sport sedan','04    /    Performance SUV','05    /    Open roadster','06    /    Classic muscle','07    /    Super SUV','08    /    Muscle coupe','09    /    Mid-engine coupe','10    /    Widebody sedan','11    /    Rear-engine coupe','12    /    Performance wagon','13    /    Grand tourer','14    /    Hypercar','15    /    Electric sedan','16    /    Electric pickup'][cfg.car]
  const mark=$('crest').getContext('2d')
  mark.clearRect(0,0,144,144);badge(mark,cfg.car,144)
  $('specname').textContent=specs[cfg.car].name
- $('numbers').innerHTML='<div><b>'+[586,714,408,685,484,511,707,650,495,717][cfg.car]+'</b><small>HP</small></div><div><b>'+mass[cfg.car]+'</b><small>KG</small></div><div><b>'+[6,8,4,8,6,8,8,8,8,8][cfg.car]+'</b><small>Cylinders</small></div>'
+ $('numbers').innerHTML='<div><b>'+[586,714,408,685,484,511,707,650,495,717,646,623,592,1479,1020,845][cfg.car]+'</b><small>HP</small></div><div><b>'+mass[cfg.car]+'</b><small>KG</small></div><div><b>'+[6,8,4,8,6,8,8,8,8,8,6,8,6,16,3,3][cfg.car]+'</b><small>'+(cfg.car>=14?'Motors':'Cylinders')+'</small></div>'
  $('cars').innerHTML=specs.map((car,i)=>'<button class="'+(cfg.car===i?'active':'')+'"><img src="drive/car'+i+'.jpg" alt=""><b>'+car.name.split(' ')[0]+'</b></button>').join('')
  Array.from($('cars').children).forEach((el,i)=>el.onclick=()=>cycle('car',i-cfg.car))
+ $('cars').querySelector('.active')?.scrollIntoView({block:'nearest',inline:'nearest'})
  $('specinfo').textContent=specs[cfg.car].label+'  ·  '+speed(specs[cfg.car].limit)+' '+label('units')
  body.dataset.cruise=cfg.mode===4?'yes':'no'
  $('record').textContent=cfg.mode===4?'UNSCORED':'Personal best    /    '+(best[recKey()]||0).toLocaleString()
@@ -84,7 +90,7 @@ function cycle(k,delta=1){
  save();updateMenu()
 }
 function popup(msg,seconds=1.12){
- $('pop').textContent=msg;popUntil=d.age+seconds
+ award($('pop'),msg);popUntil=d.age+seconds
 }
 function event(type,a,b,c){
  audio.event(type,a,b)
@@ -92,15 +98,15 @@ function event(type,a,b,c){
  if(type==='hit')popup('CONTACT   /   CHAIN LOST')
  if(type==='repair')popup('BODY REPAIRED',1)
  if(type==='score'){
-  const tier=career.rank,pay=career.score(a,d.points,cfg.car)
+  const tier=career.rank,pay=career.score(a,d.points,cfg.car);live.sync()
   popup((tier!==career.rank?ranks[career.rank].toUpperCase()+' ↑  ·  ':'')+a+'   +'+b+(a!=='PASS'?'   ·   '+Math.max(0,c).toFixed(2)+' m':'')+'   ·   +'+pay+' CR');record()
  }
  if(type==='yield')popup(a>0?'SIGNAL   →':'←   SIGNAL',.88)
  if(type==='flash')popup('HIGH BEAMS',.66)
- if(type==='finish'){career.finish(cfg.car);record();state('result');summary()}
+ if(type==='finish'){career.finish(cfg.car);live.sync();record();state('result');summary()}
 }
 function applyBuild(reset){
- const standard={...defaults,caliper:[0xd7dae1,0xf34927,0xc4422a,0xabb2c3,0xd65831,0x5b6068,0xffed00,0xe91e11,0xe62721,0x9b151a][cfg.car],insignia:1,paint:3,tint:0,bodyColor:0x2c69be,rimColor:0xcdd4de,accent:0xeff4ff,...[{}, {bodyColor:0xc32b34,paint:2,rims:0,wing:2,design:3}, {bodyColor:0xeeeae3,paint:4,rims:1,wing:0,accent:0xd4271a},{bodyColor:0x26303e,paint:1,rims:3,wing:1},{bodyColor:0xefede6,paint:4,rims:0,wing:0,accent:0xca3c21},{bodyColor:0xb43a1d,paint:2,rims:0,wing:0,design:1,accent:0x121212},{bodyColor:0x545962,paint:-1,rims:2,rimColor:0x34363c,wing:1,insignia:2,tint:1,accent:0xffed00},{bodyColor:0xf26019,paint:-1,rims:1,rimColor:0x2e3239,wing:2,accent:0xd21d13},{bodyColor:0xe22114,paint:-1,rims:2,rimColor:0x535967,wing:1,accent:0xd42918},{bodyColor:0xe31018,paint:-1,tint:1,insignia:2,rims:2,rimColor:0x373941,wing:1,accent:0x151618}][cfg.car]}
+ const standard={...defaults,caliper:[0xd7dae1,0xf34927,0xc4422a,0xabb2c3,0xd65831,0x5b6068,0xffed00,0xe91e11,0xe62721,0x9b151a,0xe8bb36,0xcc3729,0xf17a26,0x4786cd,0xca3a33,0x42474b][cfg.car],insignia:1,paint:3,tint:0,bodyColor:0x2c69be,rimColor:0xcdd4de,accent:0xeff4ff,...[{}, {bodyColor:0xc32b34,paint:2,rims:0,wing:2,design:3}, {bodyColor:0xeeeae3,paint:4,rims:1,wing:0,accent:0xd4271a},{bodyColor:0x26303e,paint:1,rims:3,wing:1},{bodyColor:0xefede6,paint:4,rims:0,wing:0,accent:0xca3c21},{bodyColor:0xb43a1d,paint:2,rims:0,wing:0,design:1,accent:0x121212},{bodyColor:0x545962,paint:-1,rims:2,rimColor:0x34363c,wing:1,insignia:2,tint:1,accent:0xffed00},{bodyColor:0xf26019,paint:-1,rims:1,rimColor:0x2e3239,wing:2,accent:0xd21d13},{bodyColor:0xe22114,paint:-1,rims:2,rimColor:0x535967,wing:1,accent:0xd42918},{bodyColor:0xe31018,paint:-1,tint:1,insignia:2,rims:2,rimColor:0x373941,wing:1,accent:0x151618},{paint:-1,bodyColor:0x9dbac5,wing:1,rims:3,rimColor:0x989a9e},{paint:-1,bodyColor:0x20453f,wing:1,rims:5,rimColor:0xb9c0ca,tint:1},{paint:-1,bodyColor:0xb7b9c1,wing:2,rims:4,rimColor:0x353944,fiber:3},{bodyColor:0x1747aa,accent:0x11182a,paint:-1,rims:3,wing:0,polish:2},{bodyColor:0xa80c1d,paint:-1,wing:0,rims:1,rimColor:0x353538},{bodyColor:0xb7bcc3,paint:-1,insignia:0,wing:0,rims:4,rimColor:0x282c30,finish:1,tint:2}][cfg.car]}
  for(let part of parts)cfg[part]=(!reset&&presets[cfg.car]?presets[cfg.car][part]:null)??standard[part]
  road.rebuild()
  if(road.cabin.last!==cfg.car)road.cabin.build(d)
@@ -112,27 +118,28 @@ function focusWheel(value){
 $('wheelView').onclick=()=>focusWheel(!road.wheelView)
 let group=0
 const hex=v=>'#'+v.toString(16).padStart(6,'0')
-const colors={bodyColor:'Paint',accent:'Graphics',logo:'Logo color',rimColor:'Wheel finish',caliper:'Calipers',tips:'Exhaust tips',smoke:'Smoke color'}
-const scales={wrapScale:['Pattern size',50,160],logoScale:['Logo size',45,122]}
+const colors={flameColor:'Flame color',bodyColor:'Paint',accent:'Graphics',logo:'Logo color',rimColor:'Wheel finish',caliper:'Calipers',tips:'Exhaust tips',smoke:'Smoke color'}
+const scales={plume:['Smoke size',60,165],wrapScale:['Pattern size',50,160],logoScale:['Logo size',45,122]}
 const pages=[
  ['Body',['bodyColor','finish','fiber','wing','tint','lamps'],2.36,1.02,.23],
  ['Graphics',['design','accent','wrapScale','insignia','logo','logoScale'],1.49,1.08,.01],
  ['Wheels',['rims','polish','rimColor','caliper'],1.17,1,.05],
- ['Exhaust',['tips','cloud','smoke'],.49,.97,-.43]
+ ['Exhaust',['tips','tipFinish','flames','flameColor','cloud','smoke','plume'],.49,.97,-.43]
 ]
 function trim(show){
  focusWheel(false)
- road.aimView=null;road.previewSmoke=false
+ road.aimView=null;road.previewFire=false;road.previewSmoke=false
  body.dataset.trim=show?'yes':'no'
  $('mainTab').classList.toggle('chosen',!show);$('styleTab').classList.toggle('chosen',show)
  if(!show)return
- const [,list,angle,zoom,lift]=pages[group]
+ const [,baseList,angle,zoom,lift]=pages[group]
+ const list=cfg.car>=14&&group===3?['cloud','smoke','plume']:baseList
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)Object.assign(road,{angle,zoom,lift})
  else road.aimView={angle,zoom,lift}
  if(group===2)focusWheel(true)
- road.previewSmoke=group===3
+ road.previewSmoke=group===3;road.previewFire=group===3
  const ui=$('custom')
- ui.innerHTML='<div class="partTabs">'+pages.map(([name],i)=>'<button data-page="'+i+'" aria-pressed="'+(i===group)+'">'+name+'</button>').join('')+'</div><div class="parts"></div>'+
+ ui.innerHTML='<div class="partTabs">'+pages.map(([name],i)=>'<button data-page="'+i+'" aria-pressed="'+(i===group)+'">'+(i===3&&cfg.car>=14?'Smoke':name)+'</button>').join('')+'</div><div class="parts"></div>'+
  '<div class="actions"><button id="resetCustom">Factory reset</button><button id="trimDone" class="primary">Done</button></div>'
  for(const b of ui.querySelectorAll('[data-page]'))b.onclick=()=>{group=+b.dataset.page;trim(true);ui.querySelector('[data-page="'+group+'"]').focus({preventScroll:true})}
  const target=ui.querySelector('.parts')
@@ -148,7 +155,8 @@ function trim(show){
    input.oninput=()=>{
     cfg[k]=parseInt(input.value.slice(1),16)
     if(k==='bodyColor')cfg.paint=-1
-    if(k==='tips')road.previewSmoke=false
+    if(k==='tips'){road.previewSmoke=false;road.previewFire=false}
+    if(k==='flameColor'){road.previewSmoke=false;road.previewFire=true}
     if(k==='smoke')road.previewSmoke=true
     if(k==='accent'&&cfg.logo<0)$('clrlogo').value=input.value
     if(k==='logo'&&(cfg.insignia===0||cfg.insignia===3)){cfg.insignia=2;$('triminsignia').textContent=label('insignia')}
@@ -160,7 +168,7 @@ function trim(show){
    el.className='slide'
    el.innerHTML='<label for="'+k+'">'+name+'</label><input type="range" id="'+k+'" min="'+min+'" max="'+max+'" value="'+cfg[k]+'"><output>'+cfg[k]+'%</output>'
    if(k==='logoScale')$(k).onchange=()=>road.rebuild()
-   $(k).oninput=e=>{cfg[k]=+e.target.value;el.lastChild.textContent=cfg[k]+'%';save()}
+   $(k).oninput=e=>{cfg[k]=+e.target.value;if(k==='plume')road.previewSmoke=true;el.lastChild.textContent=cfg[k]+'%';save()}
   }else{
    el.className='stepper'
    const name=settings[k][0]
@@ -170,13 +178,14 @@ function trim(show){
     if(k==='rims'||k==='polish')focusWheel(true)
     if(k==='lamps')road.aimView={angle:2.78,lift:.03,zoom:.89}
     if(k==='cloud')road.previewSmoke=true
+    if(k==='flames'){road.previewSmoke=false;road.previewFire=true}
     if(k==='fiber')road.aimView={angle:cfg.fiber===3?.61:2.58,lift:1.87,zoom:.98}
     if(k==='wing')road.aimView={angle:.74,lift:.35,zoom:.98}
    })
   }
  }
  list.forEach(control)
- if(group===3)target.insertAdjacentHTML('beforeend','<small>Brake hard or slide to make tire smoke. Pick a smoke color to preview it, or a tip color to clear the air.</small>')
+ if(group===3)target.insertAdjacentHTML('beforeend',cfg.car>=14?'<small>Electric drive. Tire smoke appears under hard braking or when sliding.</small>':'<small>Hard braking and slides make smoke. Shift or lift at high RPM for flames.</small>')
  $('resetCustom').onclick=()=>{applyBuild(true);save();trim(true);updateMenu()}
  $('trimDone').onclick=()=>{trim(false);updateMenu()}
  $('garage').scrollTop=0
@@ -201,7 +210,7 @@ function garage(){
 }
 let inspection,cameraBefore
 function inspect(){
- road.aimView=null;road.previewSmoke=false
+ road.aimView=null;road.previewFire=false;road.previewSmoke=false
  if(phase==='run'&&duo.active)duo.hold(true)
  state('inspect')
  cameraBefore={angle:road.angle,zoom:road.zoom,lift:road.lift}
@@ -224,6 +233,7 @@ $('returnDrive').onclick=()=>drive(false)
 $('checkBody').onclick=inspect
 $('repairBody').onclick=repair
 function drive(restart=true,remote=false){
+ if(!live.name)return registration()
  if(phase==='inspect'){Object.assign(road,cameraBefore);inspection=null;orbit=null}
  if(duo?.active&&!remote){
   if(restart){duo.restart();return}
@@ -232,9 +242,9 @@ function drive(restart=true,remote=false){
  if(phase==='load')return
  if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
  road.previewSmoke=false;road.aimView=null
- if(restart){record();career.start(cfg.mode,duo.active||!!duo.saved||!!restoreRoad);d.reset();popUntil=0;road.follow=0;showHint=6}
+ if(restart){record();career.start(cfg.mode,duo.active||!!duo.saved||!!restoreRoad);d.reset();if(cfg.launch&&!duo.active&&cfg.mode===0)Object.assign(d,{v:0,peak:0,gear:1,rpm:d.car.ev?0:940});popUntil=0;road.follow=0;showHint=6}
  audio.start();state('run');updateMenu();last=performance.now();timer=last;frames=0;frameTimes=[];slow=0
- $('notes').textContent='WASD    Drive     /     C    Camera     /     H    Flash     /     Esc    Pause'
+ $('notes').textContent='WASD    Drive     /     C    Camera     /     L    Lights     /     H    Flash     /     Esc    Pause'
 }
 function stats(){
  return '<div class="numbers">'+d.points.toLocaleString()+' pts</div><p>'+d.passes+' passes &nbsp; · &nbsp; '+d.close+' close &nbsp; · &nbsp; '+d.hits+' contacts<br>'+d.cuts+' cuts &nbsp; · &nbsp; '+d.splits+' splits<br>Best chain '+d.bestChain+' &nbsp; · &nbsp; Peak '+speed(d.peak)+' '+label('units')+' &nbsp; · &nbsp; '+((d.s-d.start)/1000).toFixed(2)+' km</p>'+ (career.mode<0?'':'<div class="payout">'+ranks[career.rank]+' &nbsp; · &nbsp; +'+career.gained.toLocaleString()+' XP &nbsp; · &nbsp; +'+career.earned.toLocaleString()+' CR</div>')
@@ -254,32 +264,48 @@ function pause(remote=false){
 }
 function paused(){
  section='paused'
- dialog('<h2>Paused</h2>'+(duo.saved?'<p>Room '+duo.code+(duo.active?(duo.channel?.relay?' · Relay':' · Direct'):' · Open for rejoin')+'</p>':'')+stats()+'<button class="wide" id="inspectBody">Inspect &amp; repair body</button><button class="wide" id="pauseMusic">Music &amp; game audio</button><div class="actions"><button id="resume" class="primary">Resume</button><button id="config">Setup</button></div><div class="actions"><button id="restart">Restart</button><button class="primary" id="home">Garage</button></div>')
+ dialog('<h2>Paused</h2>'+(duo.saved?'<p>'+(duo.code.startsWith('m')?'Quick match':'Room '+duo.code)+(duo.active?(duo.channel?.relay?' · Relay':' · Direct'):' · Open for rejoin')+'</p>':'')+stats()+'<button class="wide" id="inspectBody">Inspect &amp; repair body</button><button class="wide" id="pauseMusic">Music &amp; game audio</button><div class="actions"><button id="resume" class="primary">Resume</button><button id="config">Setup</button></div><div class="actions"><button id="restart">Restart</button><button class="primary" id="home">Garage</button></div>')
  $('pauseMusic').onclick=music
  $('inspectBody').onclick=inspect
  $('resume').onclick=()=>drive(false);$('config').onclick=setup;$('restart').onclick=()=>drive();$('home').onclick=garage
 }
 function setup(){
  section='setup'
- const options=[...(phase==='menu'?['density','flow','grip']:[]),...(phase==='menu'||cfg.mode===0?(duo.active?['manual']:['manual','wet']):[]),'camera','quality',...(duo.active?[]:['light']),'units','volume','fps']
+ const options=[...(phase==='menu'?['density','flow','grip','launch']:[]),...(phase==='menu'||cfg.mode===0?(duo.active?['manual']:['manual','wet']):[]),'camera','quality',...(duo.active?[]:['light']),'units','volume','fps']
  dialog('<h2>Drive setup</h2>'+options.map(k=>'<button class="row" id="o-'+k+'">'+row(k)+'</button>').join('')+
  '<p>Sport responds faster. Street takes longer to change direction and loses steering grip under braking. Flash high beams to request space. A driver needs a clear lane to move.</p>'+
- '<p>WASD or arrows drive · C camera · Z/X look left/right in cockpit · H flash · Q/E down/up · B repair · V inspect damage · M mute · R restart · F fullscreen · Esc pause<br>Controller uses the left stick, triggers, face buttons and bumpers.</p><button id="back" class="primary wide">Done</button>')
+ '<p>WASD or arrows drive · C camera · Z/X look left/right in cockpit · L beams · H flash · J music · N skip · Q/E down/up · B repair · V inspect damage · M mute · R restart · F fullscreen · Esc pause<br>Controller uses the left stick, triggers, face buttons and bumpers.</p><button id="back" class="primary wide">Done</button>')
  for(let k of options)$('o-'+k).onclick=e=>{cycle(k,e.shiftKey?-1:1);e.currentTarget.innerHTML=row(k)}
  $('back').onclick=back
 }
 let recentCode=''
 function music(){
  section='music'
- dialog('<h2>Music</h2><p>Open Spotify in another tab to choose a song or a saved playlist. Playback controls and credits stay in Spotify.</p><a class="musicLink" href="https://open.spotify.com/" target="_blank" rel="noopener noreferrer">Open Spotify ↗</a><div class="musicPicks"><a href="https://open.spotify.com/search/Kodak%20Black" target="_blank" rel="noopener noreferrer">Kodak Black ↗</a><a href="https://open.spotify.com/search/Drake" target="_blank" rel="noopener noreferrer">Drake ↗</a></div><label class="mixLevel">Game audio <input type="range" min="0" max="4" step="1" id="mixVolume" value="'+cfg.volume+'"><output id="mixText">'+label('volume')+'</output></label><button class="wide primary" id="returnMusic">Done</button>')
+ dialog('<h2>Music</h2><div id="musicList"></div><label class="mixLevel">Game audio <input type="range" min="0" max="4" step="1" id="mixVolume" value="'+cfg.volume+'"><output id="mixText">'+label('volume')+'</output></label><button class="wide primary" id="returnMusic">Done</button>')
  $('mixVolume').oninput=e=>{cfg.volume=+e.target.value;$('mixText').textContent=label('volume');$('sound').textContent=cfg.volume?'Sound on':'Sound off';save()}
  $('returnMusic').onclick=back
+ radioMenu($('musicList'),()=>{if(phase==='pause')drive(false);else back()})
 }
 $('music').onclick=music
+let cancelSearch,retrySearch
+function stopSearch(){
+ cancelSearch?.();cancelSearch=null;clearTimeout(retrySearch)
+}
+function findMatch(){
+ stopSearch();duo.close();section='room'
+ dialog('<h2>Finding a driver</h2><p id="status">Searching for another driver…</p><button class="wide" id="cancel">Cancel search</button>')
+ $('cancel').onclick=back
+ cancelSearch=search(career.driver,(code,host)=>{
+  $('status').textContent='Match found · Connecting…'
+  duo.open(code,host)
+  retrySearch=setTimeout(()=>{if(!duo.active&&cancelSearch)findMatch()},17000)
+ },msg=>{if($('status'))$('status').textContent=msg})
+}
 function rooms(){
  section='room'
- dialog('<h2>Drive together</h2><p>Pick a car first. The host sets the district, sky, weather and traffic. Both cars can collide. Repair your own car for free. Your partner sees your pilot tag, rank and score.</p><button id="create" class="wide primary">Create room</button><p>Or join with a room code</p><input id="code" placeholder="5 digits" inputmode="numeric" spellcheck="false" maxlength="5" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">Two drivers · WebRTC with Firebase relay fallback</p>')
+ dialog('<h2>Drive together</h2><p>Pick a car first. The host sets the district, sky, weather and traffic. Both cars can collide. Repair your own car for free. Your partner sees your username, rank and score.</p><button id="findMatch" class="wide primary">Find match</button><button id="create" class="wide">Create private room</button><p>Or join with a room code</p><input id="code" placeholder="5 digits" inputmode="numeric" spellcheck="false" maxlength="5" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">Two drivers · WebRTC with Firebase relay fallback</p>')
  $('cancel').onclick=back
+ $('findMatch').onclick=findMatch
  $('create').onclick=()=>connect(true)
  $('join').onclick=()=>connect(false)
  $('code').value=recentCode
@@ -316,12 +342,51 @@ $('career').onclick=$('balance').onclick=()=>{
   const [,,,bodyColor,accent,rimColor,caliper,finish,rims,design]=pack
   Object.assign(cfg,{paint:-1,fiber:0,bodyColor,accent,rimColor,caliper,finish,rims,design})
   road.rebuild();trim(false);road.angle=2.24;road.zoom=1.1;road.lift=.33;save();updateMenu()
- },back)
+ },back,live)
+}
+$('onlineCount').onclick=()=>$('career').click()
+function registration(){
+ section='register'
+ dialog('<form id="joinDrive"><small>YESHESI &nbsp; / &nbsp; PACIFIC LOOP</small><h2>Pick a username</h2><p>Your name, rank, car and best scores are public. Use a nickname. Credits, builds and progress stay in this browser.</p><input id="username" aria-label="Username" placeholder="Driver name" maxlength="16" minlength="3" required autocomplete="off" spellcheck="false" autofocus><p id="nameHint">3–16 letters, numbers or underscores</p><button id="enterGarage" class="primary wide">Enter garage</button></form>')
+ $('username').focus()
+ $('joinDrive').onsubmit=e=>{
+  e.preventDefault()
+  const name=$('username').value.trim()
+  if(!validName(name)){$('nameHint').textContent='Use 3–16 letters, numbers or underscores.';return}
+  panel.close();section='menu';live.enter(name);welcome()
+ }
+}
+let newsTimer
+function preview(manual){
+ const key='yeshesi.notes.16b'
+ if(!manual){
+  try{if(storage?.getItem(key))return;storage?.setItem(key,'seen')}catch{}
+ }
+ const box=$('preview')
+ const updates=[[13,'Six new cars','Try the W16 or a tri-motor EV.'],[10,'Drive from a stop','Select Standing in drive setup.'],[15,'Quick match','Search online without a code.'],[9,'Night driving','L switches beams. J controls music.']]
+ let i=0
+ const next=()=>{
+  clearTimeout(newsTimer)
+  if(i===updates.length){box.hidden=true;return}
+  const [car,title,detail]=updates[i++],url='drive/car'+car+'.jpg'
+  box.hidden=false;box.innerHTML='<img alt=""><span><b>'+title+'</b><small>'+detail+'</small></span><button aria-label="Skip updates">×</button>'
+  box.firstChild.src=window.media?.[url]||url
+  box.lastChild.onclick=()=>{clearTimeout(newsTimer);box.hidden=true}
+  newsTimer=setTimeout(next,3150)
+ }
+ next()
+}
+$('news').onclick=()=>preview(true)
+function welcome(){
+ if(/^#room=[0-9]{5}$/.test(location.hash)){
+  recentCode=parseRoom(location.hash);rooms();$('status').textContent='Invite ready. Select Join to connect.'
+  history.replaceState(null,'',location.pathname+location.search)
+ }else preview(false)
 }
 function back(){
  if(section==='music'){if(phase==='pause')paused();else{panel.close();section='menu'}return}
- if(section==='career'){panel.close();panel.classList.remove('career');section='menu';updateMenu();return}
- if(section==='room'){duo.close();section='menu';panel.close();return}
+ if(section==='career'){live.stop?.();panel.close();panel.classList.remove('career');section='menu';updateMenu();return}
+ if(section==='room'){stopSearch();duo.close();section='menu';panel.close();return}
  if(section==='choice'){panel.close();section='menu'}
  else if(section==='setup'){if(phase==='pause')paused();else panel.close()}
  else if(phase==='result')garage()
@@ -360,10 +425,13 @@ function action(code){
   if(code==='Escape'||code==='KeyV'||code==='Enter')drive(false)
   return
  }
+ if(code==='KeyN')nextSong()
+ if(code==='KeyJ'&&!$('radioDock').hidden){stopRadio();return}
  if(code==='KeyM')mute()
  if(code==='KeyF')$('full').click()
  if(phase==='menu'){
   if(code==='KeyJ')music()
+  if(code==='KeyU')preview(true)
   if(code==='KeyL')$('career').click()
   if(code==='Escape')trim(false)
   if(['Enter','Space'].includes(code))drive()
@@ -372,7 +440,9 @@ function action(code){
  }
  if(phase!=='run')return
  switch(code){
+  case 'KeyJ':pause();music();break
   case 'KeyC':cycle('camera');popup(label('camera').toUpperCase(),.7);break
+  case 'KeyL':road.highBeams=!road.highBeams;popup(road.highBeams?'HIGH BEAMS':'LOW BEAMS',.84);break
   case 'KeyH':if(duo.active&&!duo.host){d.flash=.5;duo.send({beam:true,epoch:duo.epoch})}else d.beams();break
   case 'KeyE':case 'KeyQ':if(cfg.manual)d.shiftGear(code==='KeyE'?1:-1);else popup('AUTOMATIC',.55);break
   case 'Escape':case 'KeyP':pause();break
@@ -392,7 +462,7 @@ addEventListener('keydown',e=>{
  keys.add(e.code)
 })
 addEventListener('keyup',e=>keys.delete(e.code))
-addEventListener('blur',()=>{keys.clear();pause()})
+addEventListener('blur',()=>{keys.clear();if(!$('radioDock').contains(document.activeElement))pause()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
 for(let el of $('touch').children){
  el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);if(el.dataset.key)keys.add(el.dataset.key);else action(el.dataset.action)}
@@ -415,21 +485,37 @@ const radar=$('map').getContext('2d')
 function hud(){
  $('checkBody').hidden=!d.damage
  const c=radar
- c.clearRect(0,0,218,240);c.fillStyle='#060d19a6';c.beginPath();c.roundRect(8,5,202,228,30);c.fill()
- c.fillStyle='#e5efff37'
- for(let i=0;i<5;i++)c.fillRect(21+44*i,21,1.8,196)
- for(let t of d.traffic){
-  let y=166-(t.s-d.s)*1.38
-  if(y<20||y>213)continue
-  c.fillStyle=t.brake?'#ff755b':'#e9f4ff';c.fillRect(102+11.056*t.x,y-10,13,21)
+ c.clearRect(0,0,640,192);c.save();c.scale(640/384,1)
+ c.beginPath();c.roundRect(2,2,380,188,16);c.fillStyle='#090c12a6';c.fill();c.clip()
+ c.lineWidth=2;c.strokeStyle='#d2dae535';c.stroke()
+ const x=192+d.x*21,y=137
+ c.fillStyle='#cdd9e638'
+ for(let i=1;i<4;i++)for(let k=-1;k<=7;k++)c.fillRect(23+i*84,k*29+d.s*1.6%29,2,14)
+ for(const side of [-1,1]){
+  c.fillStyle=side*(d.x+d.lat*.24)>6.5?'#ff957d':'#dce1e99c'
+  c.fillRect(190+side*168,2,4,188)
  }
- c.fillStyle='#ff5138';c.beginPath();let x=109+11.056*d.x
- c.moveTo(x,151);c.lineTo(x-11,178);c.lineTo(x,174);c.lineTo(x+11,178);c.fill()
+ c.beginPath();c.moveTo(x,y);c.lineTo(clamp(x+d.lat*7,26,358),y-37-d.v*.61);c.lineWidth=14;c.strokeStyle='#b4d8fe47';c.stroke()
+ for(let t of d.traffic){
+  const gap=t.s-d.s,ty=y-gap*1.6
+  if(ty< -10||ty>204)continue
+  const eta=gap/Math.max(.001,d.v-t.v)
+  const risk=eta>=0&&eta<1.25&&Math.abs(t.x-d.x-d.lat*Math.min(.3,eta))<d.width+t.width
+  c.fillStyle=risk?'#ff8b74':t.brake?'#ffb699':'#b8c3d1'
+  const left=183+t.x*21
+  c.beginPath();c.roundRect(left,ty-11,18,22,4);c.fill();c.strokeStyle='#fff9';c.lineWidth=1;c.stroke()
+  c.fillStyle='#142637a8';c.fillRect(left+2,ty-5,14,6)
+ }
+ c.save();c.translate(x,y);c.rotate(clamp(d.yaw+d.spin,-1.2,1.2))
+ c.shadowBlur=13;c.shadowColor='#82bfff';c.fillStyle='#d3eaff';c.beginPath()
+ c.moveTo(0,-21);c.lineTo(-9,16);c.lineTo(0,11);c.lineTo(9,16);c.closePath()
+ c.strokeStyle='#fff';c.lineWidth=3;c.stroke();c.fill();c.restore()
  if(d.remote){
   const t=d.remote,gap=t.s-d.s
-  c.fillStyle='#6bc5ff';c.fillRect(101+11.056*t.x,clamp(155-gap*1.38,15,198),16,25)
-  $('signal').textContent=(duo.profile?handle(duo.profile[0])+'  ·  '+t.points.toLocaleString()+' pts':specs[t.model].name)+'   ·   '+(gap>=0?'+':'')+Math.round(gap)+' m   ·   '+Math.round(duo.ping)+' ms'
+  c.fillStyle='#72c2ff';c.beginPath();c.roundRect(180+21*t.x,clamp(120-gap*1.6,4,162),24,26,6);c.fill()
+  $('signal').textContent=(duo.profile?named(duo.profile)+'  ·  '+t.points.toLocaleString()+' pts':specs[t.model].name)+'   ·   '+(gap>=0?'+':'')+Math.round(gap)+' m   ·   '+Math.round(duo.ping)+' ms'
  }else $('signal').textContent=''
+ c.restore()
  $('where').textContent=districts[zone(d.s)]
  $('dist').textContent=((d.s-d.start)/1000).toFixed(2)+' KM   /   '+d.passes+' PASSES'
  const left=Math.max(0,Math.ceil(d.duration-d.age))
@@ -437,8 +523,8 @@ function hud(){
  $('score').textContent=d.points.toLocaleString()
  $('chain').textContent=d.chain?'×'+Number(d.combo.toFixed(2))+'   /   '+d.chain+' CHAIN':'×1   /   READY'
  $('ttl').style.transform='scaleX('+clamp(d.ttl/6.5)+')'
- $('speed').textContent=speed(d.v);$('gear').textContent=d.gear
- $('tach').style.setProperty('--rpm',100-clamp(d.rpm/7700)*100+'%')
+ $('speed').textContent=speed(d.v);$('gear').textContent=d.car.ev?'D':d.gear
+ if(cfg.camera!==1)dial(d.rpm,d.car.ev)
  $('pop').style.opacity=+(popUntil>d.age);$('notes').style.opacity=+(d.age<showHint)
  $('stats').textContent=cfg.fps?fps+' FPS  '+road.r.domElement.width+'px':''
 }
@@ -485,21 +571,19 @@ async function boot(){
   duo=new Duo(d,{
    paused:()=>phase==='pause'||phase==='inspect',
    code(s){recentCode=s;if($('code')&&panel.open){$('code').value=s;$('copy').disabled=$('invite').disabled=!(duo.peer?.open||duo.relayReady)}},
-   profile:()=>[career.driver,career.rank],
+   profile:()=>[career.driver,career.rank,live.name],
    rival:(driver,rank,car,points)=>career.rival(driver,rank,car,points),
-   start(){drive(true,true)},
+   start(){stopSearch();drive(true,true)},
    restore(s){restoreRoad=s},
    hold(on){if(on)pause(true);else if(phase==='pause'||phase==='inspect')drive(false,true)},
-   status(s){if($('status')&&panel.open)$('status').textContent=s;else popup(s)},
-   lost(s){if(phase==='menu'){rooms();$('status').textContent=s}else{popup(s,3);$('signal').textContent='';if(phase==='pause'){$('panel').querySelector('h2').textContent='Driver left · Solo'}}}
+   status(s){if(duo.code?.startsWith('m')&&s.includes(duo.code))s=phase==='run'?'Driver left · Solo':'Connecting drivers…';if($('status')&&panel.open)$('status').textContent=s;else popup(s)},
+   lost(s){if(cancelSearch)return findMatch();if(phase==='menu'){rooms();$('status').textContent=s}else{popup(s,3);$('signal').textContent='';if(phase==='pause'){$('panel').querySelector('h2').textContent='Driver left · Solo'}}}
   })
-  addEventListener('pagehide',()=>duo.close())
-  if(location.search.includes('bench'))window.bench={career,duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio}
+  addEventListener('pagehide',()=>{stopSearch();duo.close()})
+  if(location.search.includes('bench'))window.bench={live,career,duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio}
   road.render(d,cfg.camera,true,0,0);state('menu');updateMenu();requestAnimationFrame(loop)
-  if(/^#room=[0-9]{5}$/.test(location.hash)){
-   recentCode=parseRoom(location.hash);rooms();$('status').textContent='Invite ready. Select Join to connect.'
-   history.replaceState(null,'',location.pathname+location.search)
-  }
+  if(!live.name)registration()
+  else{live.enter(live.name);welcome()}
  }catch(e){
   console.error(e)
   $('loading').innerHTML='The 3D renderer could not start. Check WebGL 2 and reload.<br><a href="classic.html">Open the classic game</a>'

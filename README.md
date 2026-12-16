@@ -2,19 +2,19 @@
 
 [Play YesHesi](https://icodewithvibes.github.io/yeshesi/) · [Play the original](https://icodewithvibes.github.io/yeshesi/classic.html)
 
-An original WebGL 2 highway game. Choose one of ten cars, drag in the showroom to orbit, scroll to zoom and select Customize for per-car paint, wheel, tint, wing, badge and livery settings. The Garage tab offers a 3.456 km loop with six starting districts, a daily seeded 90-second run, three-minute Sprint, ten-minute Endurance, Cruise and free driving. Records are local. The daily traffic seed changes at UTC midnight. Settings and personal builds persist where the browser permits local storage.
+An original WebGL 2 highway game. Choose one of sixteen cars, drag in the showroom to orbit, scroll to zoom and select Customize for per-car paint, wheel, tint, wing, badge and livery settings. The Garage tab offers a 3.456 km loop with six starting districts, a daily seeded 90-second run, three-minute Sprint, ten-minute Endurance, Cruise and free driving. Personal records are local. The daily traffic seed changes at UTC midnight. Settings and personal builds persist where the browser permits local storage.
 
 ## Leaderboard and credits
 
-Open Leaderboard or press L in the garage. Free drive tracks your ten highest runs. Daily, Sprint and Endurance count finished runs. Rivals compares the best scores seen in your two-driver rooms. The game shares an automatically generated pilot tag, rank and score with your room partner. These are casual local records without server verification. Clearing site data erases them.
+Open Leaderboard or press L in the garage. Free drive tracks your ten highest runs. Daily, Sprint and Endurance count finished runs. Rivals compares the best scores seen in your two-driver rooms. A username is required. Connected drivers share public names, car, rank and best scores. This is a casual community leaderboard with client-reported results. Driver ID, XP, credits, builds and progress are saved in this browser. A username is a display name and cannot restore a save on another computer.
 
 Earn one XP per ten points and one credit per six points, rounded up per pass. Threads, cuts and splits add 12, 25 and 35 credits. Seven ranks run from Rookie to Legend. Open Shop to unlock cosmetic sets once and equip them on any car. Cars and repairs are free. Credits have no real-world value.
 
 ## Two-driver free drive
 
-Pick your car, open **Online**, then choose **Create room**. Share the five-digit code or copy the invite link privately. Your partner opens **Online**, enters the code and selects **Join**. The session starts automatically. Either driver can pause, resume or restart the pair. If the guest leaves, the host keeps driving and the same code stays available for rejoining. The room ends when the host chooses Garage or closes the tab.
+Pick your car, open **Online**, then choose **Find match** for automatic pairing or **Create private room**. Share the five-digit code or copy the invite link privately. Your partner opens **Online**, enters the code and selects **Join**. The session starts automatically. Either driver can pause, resume or restart the pair. If the guest leaves, the host keeps driving and the same code stays available for rejoining. The room ends when the host chooses Garage or closes the tab.
 
-The host sets traffic, district, conditions and daylight. Both players see the other car and paint color. Fine custom parts stay local. Drivers can collide with each other, traffic and barriers. The host resolves contact between the two players. Each driver repairs their own car. The second driver regroups near the host when more than 90 m behind or 245 m ahead. The HUD shows the other driver's distance and estimated round-trip time. No ranked records are saved in a room.
+The host sets traffic, district, conditions and daylight. Both players see the other car and paint color. Fine custom parts stay local. Drivers can collide with each other, traffic and barriers. The host resolves contact between the two players. Each driver repairs their own car. The second driver regroups near the host when more than 90 m behind or 245 m ahead. The HUD shows the other driver's distance and estimated round-trip time. Rivals uses a separate board. L toggles high beams while driving.
 
 The room uses bundled PeerJS 1.5.4 (MIT), public PeerJS signaling and a browser WebRTC data channel. Hosts register a temporary entry with the original game’s Firebase room service. If a direct connection stalls, guests try this relay after about four seconds. Relayed rooms send fewer updates. The pause screen shows the active connection type. Room codes are temporary invitations, not authentication. Share only with trusted friends. Peers may see network addresses. The relay processes game state including pilot tags, scores and driving inputs. Restrictive networks and service limits can prevent either path from working.
 
@@ -51,7 +51,7 @@ The Badges control cycles through Off, Factory, Signature and Blackout. Signatur
 
 Customize has four panels for bodywork, graphics, wheels and exhaust. Choose carbon fiber panels, LED color, livery scale, logo color and size, rim polish, exhaust tip color and smoke. Smoke responds to braking and lateral slip. A preview is available in the garage. The cockpit display plots nearby traffic using the running simulation.
 
-Music opens the web player in a separate tab. Choose a saved playlist there. The game controls its own audio volume only and has no access to Spotify accounts or recordings.
+J opens the in-game player or turns it off. N selects the next video. Tracks play through visible YouTube embeds with provider captions where available. Third-party playback requires the hosted game and may include ads or restrictions. My stream takes a direct HTTPS audio URL with optional artwork and permitted LRC lyrics. No Spotify login or recordings are used.
 
 ## Building and testing
 
@@ -60,7 +60,7 @@ Music opens the web player in a separate tab. Choose a saved playlist there. The
 - `node tools/contact-test.mjs` checks the collision solver, damage, repairs and traffic density.
 - `node tools/duo-test.mjs` checks multiplayer synchronization.
 - `python tools/package.py YesHesi.html` creates the standalone edition with inline modules, media and textures. Python 3.10+ is sufficient.
-- `blender -b --factory-startup --python-exit-code 1 -P tools/coachwork.py` regenerates the ten bodies, cabin components and simplified meshes. Tested with Blender 5.3. The command replaces the generated .blend and binary assets. The Blender project is a body workshop. Wheels, paint shaders and tuning parts are attached at runtime.
+- `blender -b --factory-startup --python-exit-code 1 -P tools/coachwork.py` regenerates the sixteen bodies, cabin components and simplified meshes. Tested with Blender 5.3. The command replaces the generated .blend and binary assets. The Blender project is a body workshop. Wheels, paint shaders and tuning parts are attached at runtime.
 - Append `?bench` to the local URL to expose the active simulation and frame timings as `window.bench` for browser tests. This view is opt-in and local.
 - The source checkout retains the previous game in classic.html, including its separate rooms and save UI. It uses its own assets and external services. YesHesi has its own two-driver online mode. The offline edition omits the Classic link.
 

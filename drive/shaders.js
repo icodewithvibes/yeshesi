@@ -1,7 +1,8 @@
 export const vert=`
 attribute vec4 shade;
 uniform vec4 endDents,doorDents;
-uniform float damaged;
+uniform float damaged,puff,backfire;
+uniform vec3 tail;
 varying float bruise;
 uniform float travel,reflection,inStudio,wheelPhase,wheelTurn;
 varying vec3 local;
@@ -10,8 +11,19 @@ varying vec2 tc;
 varying float type;
 void main(){
  vec3 at=position,nn=normal;
+ if(shade.w==62.){
+  at.y*=puff;
+  at.z=2.1+(at.z-2.1)*puff;
+ }else if(shade.w==64.){
+  float j=abs(position.x)-1.;
+  float x=sign(position.x)*(tail.x+j*.147);
+  float r=(uv.x-.5)*(.157+.046*(1.-tail.z))*(1.-.91*uv.y);
+  at=vec3(x+r*cos(position.y),.237+r*sin(position.y)+backfire*.113*uv.y*uv.y,tail.y+uv.y*backfire);
+  if(j>tail.z)at=vec3(0.);
+  nn=vec3(0.,0.,1.);
+ }
  if(uv.x>3. && (shade.w==13.||shade.w==25.||shade.w==26.||shade.w==28.||shade.w>=58.)){
-  vec3 hub=vec3(uv.y,.35,uv.x-5.);
+  vec3 hub=vec3(uv.y,abs(uv.x-5.)>1.7?.3948:.35,uv.x-5.);
   at-=hub;
   if(shade.w!=26.&&shade.w!=61.){
    float c=cos(wheelPhase),s=sin(wheelPhase);
@@ -61,6 +73,8 @@ varying float bruise;
 uniform sampler2D tyre,forest,chip,panels,grainWall,grainRoad;
 uniform float mist,storm;
 uniform sampler2D road,wall,tiles,city,sky,signs,plate,tree;
+uniform float tipFinish,backfire;
+uniform vec3 tail,projector,flameTone;
 uniform vec3 paint,rimColor,accent,caliper,logoTone,tipTone,smokeTone,lightTone;
 uniform float polish,fiber,logoScale,logoInk,smokeLevel,aim,wrapScale;
 uniform vec2 buf,badgeFit;
@@ -105,12 +119,16 @@ void main(){
  // Two projector lobes with a low-beam cutoff and softer peripheral spill.
  float direct=sun*(1.-inside);
  float ahead=max(0.,-wp.z-1.86);
- float sideDist=wp.x-px-aim*min(ahead,35.);
- float span=.47+ahead*.146;
- float lobes=1./(1.+sq((abs(sideDist)-.65-.035*ahead)/span));
- float reach=1.-smoothstep(10.+beam*8.,42.+beam*38.,ahead);
- float cutoff=1.-smoothstep(.86+.009*ahead+beam,1.24+.022*ahead+beam*1.5,wp.y);
- float head=lobes*reach*cutoff*smoothstep(.32,3.8,ahead)*(1.-direct*.91)*(1.-inStudio);
+ float sideDist=wp.x-px-aim*(ahead+1.86);
+ float span=.52+ahead*(.127-.029*beam);
+ float l=(sideDist+.625+.017*ahead)/span;
+ float rbeam=(sideDist-.625-.044*ahead)/span;
+ float lens=.58/(1.+l*l)+.68/(1.+rbeam*rbeam);
+ float shoulder=.29/(1.+sq(sideDist/(.96+.34*ahead)));
+ float reach=(1.-smoothstep(17.+beam*19.,59.+beam*43.,ahead))/(1.+sq(ahead/(26.+beam*27.)));
+ float edge=projector.x+ahead*(.006*projector.y*30.-.011+.008*smoothstep(-.5,1.7,sideDist)+beam*.024)-projector.z*sideDist;
+ float cutoff=1.-smoothstep(edge-.04,edge+.072+.003*ahead,wp.y);
+ float head=(lens+shoulder)*reach*cutoff*smoothstep(.07,2.15,ahead)*(1.-direct*.91)*(1.-inStudio);
  float pool=mix(lit*lit,.5+.5*cos((z-4.)*.785398),inside);
  vec3 street=mix(vec3(.82,.91,1.),vec3(1.,.743,.48),max(inside,1.-smoothstep(265.,298.,abs(mod(z-1152.+1728.,3456.)-1728.))));
  tint=mix(tint,vec3(1.04,1.012,.971),direct);
@@ -155,7 +173,8 @@ void main(){
   col+=tint*(.55+wet)*spec*(.07+.5*aggregate)*(.48+noise)*smoothstep(0.,7.,abs(wp.z));
   float throwLight=pool/(1.+sq((x-5.4)*.32));
   col+=street*throwLight*(.061+wet*.053)*(.64+aggregate)*(1.-direct*.88);
-  col+=lightTone*head*(.234+.133*beam)*(.55+noise+stripe*.32)*(.65+night*.32);
+  float glint=wet*(1.-inside)/(1.+sq((abs(sideDist+.14*rNormal.x)-.64)/(.15+ahead*.031)));
+  col+=lightTone*head*((.197+.122*beam)*(.49+noise+stripe*.55)+glint*(.096+.37*grains))*(.87+night*.13);
   float streak=1./(1.+sq((x-6.47+rNormal.x*.88+.41*(noise-.32))*3.2));
   col+=street*streak*wet*(.07+.36*pool)*(.21+.93*noise)*(1.-direct*.75);
   if(wet>.0&&reflection<.5&&inside<.99){
@@ -276,7 +295,7 @@ void main(){
    if(design==9.&&stripe>.73&&abs(zl-.12)<.532&&abs(y-.51-.035*sin(zl*6.3))<.117*size&&fract((y-.51-.035*sin(zl*6.3))*21./size)<.43)base=accent;
    if(design==4.&&stripe>.62&&fract(zl*.92-y*1.8)<.32*size&&zl>.11)base=accent;
   }
-  if(k==25&&hero>.5&&local.z>1.88&&local.y>.15&&local.y<.327&&abs(local.x)>.16)base=tipTone;
+  if(k==25&&hero>.5&&tail.x>0.&&abs(local.z-tail.y)<.094&&abs(local.y-.237)<.103&&abs(abs(local.x)-tail.x-.073*tail.z)<.157)base=tipTone;
   float gloss=hero>.5&&k==10?(finish<.5?1.:finish<1.5?.29:1.44):1.;
   if(probeReady>.5&&hero>.5){
    vec3 reflected=textureCube(probe,vec3(-ref.x,ref.y,ref.z)).rgb;
@@ -289,8 +308,15 @@ void main(){
   if(k==11)coat=(hero>.5?.49-glassTint*.094:.32)+fres*.26;
   if(k==28||k==25)coat=.38;
   col+=gloss*(env*coat+tint*(line*.063+spot*.35+halo*.135+sheen*.315));
-  if(k==25&&hero>.5&&local.z>1.88&&local.y>.15&&local.y<.327&&abs(local.x)>.16)
-   col=tipTone*(.64+.45*abs(N.z))+.17*env+vec3(.18*spot);
+  if(k==25&&hero>.5&&tail.x>0.&&abs(local.z-tail.y)<.094&&abs(local.y-.237)<.103&&abs(abs(local.x)-tail.x-.073*tail.z)<.157)
+  {
+   float rim=pow(sat(1.-abs(ref.y-.36+.23*ref.z)),18.);
+   vec3 tube=tipTone;
+   if(tipFinish>1.5)tube=mix(tube,mix(vec3(.71,.42,.22),vec3(.17,.29,.64),smoothstep(-.055,-.002,local.z-tail.y)),.86);
+   col=tube*(.48+.34*abs(N.z))+.19*env+vec3(.17*spot);
+   if(tipFinish>.5)col+=env*.34+.46*rim+.077*abs(N.y);
+   col+=flameTone*backfire*.34;
+  }
   if(hero>.5&&k==28){
    float mirror=polish*.5;
    float flash=pow(sat(1.-abs(ref.y-.39+.17*ref.z)),24.);
@@ -397,7 +423,7 @@ void main(){
   col=special>.5&&k==47&&logoInk<.5?vec3(.774):ink.rgb;alpha=ink.a;
  }else if(k==12&&local.y<1.18&&local.z< -1.65&&abs(local.x)<1.1){
   vec3 led=hero>.5?lightTone:vec3(.92,.965,1.);
-  col=mix(col,led*(1.04+.13*abs(N.z)+.15*hero*beam),step(.55,albedo.b));
+  col=mix(col,led*(.85+.15*abs(N.z)+.087*hero*beam)+vec3(.08*pow(abs(N.z),12.)),step(.55,albedo.b));
  }else if(k==15||k==16){
   col=col*(.77+.16*night)+stopLight*vec3(.68,.24,.16);
  }else if(k==17||k==18){
@@ -408,11 +434,24 @@ void main(){
   float falloff=sat(1.-length(p));
   float glare=falloff/(1.+sq(17.*p.y));
   if(k==19)col=hero>.5?lightTone:vec3(.8,.91,1.);
-  alpha=(falloff*falloff+.26*glare)*(k==19?.65+hero*beam*.28:.46+stopLight*.48)*smoothstep(.18,.74,abs(dir.z))*(1.-direct*.74);
+  alpha=(falloff*falloff+.26*glare)*(k==19?.47+hero*beam*.22:.46+stopLight*.48)*smoothstep(.18,.74,abs(dir.z))*(1.-direct*.74);
  }else if(k==57){
   if(direct<.02||reflection>.5)discard;
   vec2 uv=abs(tc-.5)*2.;
   alpha=.67*direct*(1.-smoothstep(.52,.995,uv.x))*(1.-smoothstep(.64,.994,uv.y));
+ }else if(k==65){
+  if(hero>.5||inStudio>.5||reflection>.5||direct>.91)discard;
+  float x=abs(tc.x-.5)*6.8;
+  float halo=1./(1.+sq((x-.63)/(.34+.84*tc.y)));
+  alpha=(.17+.034*wet)*halo*smoothstep(0.,.12,tc.y)*(1.-smoothstep(.12,1.,tc.y))*(1.-direct)*(1.-smoothstep(2.5,3.4,x));
+  col=mix(vec3(.83,.91,1.),vec3(1.,.882,.704),sat(paint.r-paint.b+.23));
+ }else if(k==64){
+  if(backfire<.018||reflection>.5)discard;
+  float grain=texture2D(road,vec2(tc.x*.37+local.x,tc.y*.47-rainTime*3.)).r;
+  float fringe=sat(1.-abs(tc.x*2.-1.)+(grain-.53)*.96);
+  alpha=fringe*(1.-smoothstep(.28,1.,tc.y+(grain-.5)*.48))*sat(5.*backfire)*.83;
+  col=mix(vec3(.36,.61,1.),flameTone,smoothstep(.0,.38,tc.y));
+  col+=vec3(.86,.81,.62)*fringe*(1.-tc.y);
  }else if(k==62){
   if(smokeLevel<.025||reflection>.5)discard;
   vec2 v=tc*2.-1.;
@@ -432,6 +471,7 @@ void main(){
   if(inStudio>.5)discard;
   vec2 p=vec2((tc.x-.5)*2.,tc.y);
   float jitter=texture2D(road,vec2(wp.x*.7,z*.79)).r;
+  if(hero>.5)col+=flameTone*backfire*1.8;
   alpha=sat(1.-abs(abs(p.x)-.46)*2.3)*p.y*p.y*(1.-smoothstep(.79,1.,p.y))*(.12+wet*.42+stopLight*.27)*(.28+jitter);
  }else if(k==0){
   col*=tint*(lux+.12*N.y+.2*head)*(.76+.44*texture2D(wall,vec2(local.x+local.z,local.y)*.26).r);

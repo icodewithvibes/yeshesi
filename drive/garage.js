@@ -1,7 +1,8 @@
 import * as T from './three.js'
 import {Batch} from './mesh.js'
+export const outlets=[.59,.249,.561,.568,.34,.583,.598,.537,.544,.647,.289,.573,.561,.244,0,0]
 export const profile=[
- [2.29,1.37,.963,.978,.746],[2.255,1.365,1.005,.887,.678],[2.128,1.264,.918,1,.781],[2.45,1.483,1.01,1.13,.917],[2.018,1.198,.933,.874,.644],[2.435,1.444,.992,.935,.718],[2.404,1.458,.972,1.148,.917],[2.416,1.407,.957,.969,.763],[2.316,1.359,.967,.898,.673],[2.55,1.526,1.014,.982,.785]]
+ [2.29,1.37,.963,.978,.746],[2.255,1.365,1.005,.887,.678],[2.128,1.264,.918,1,.781],[2.45,1.483,1.01,1.13,.917],[2.018,1.198,.933,.874,.644],[2.435,1.444,.992,.935,.718],[2.404,1.458,.972,1.148,.917],[2.416,1.407,.957,.969,.763],[2.316,1.359,.967,.898,.673],[2.55,1.526,1.014,.982,.785],[2.278,1.226,.952,.873,.768],[2.485,1.469,.984,1.066,.859],[2.354,1.394,.969,.973,.797],[2.264,1.355,1.039,.91,.759],[2.502,1.48,.989,.953,.797],[2.842,1.815,1.046,1.145,1.109]]
 export async function readShell(i,lite=false){
  const buf=await (await fetch('drive/'+(lite?'traffic':'shell')+i+'.bin')).arrayBuffer()
  const v=new DataView(buf),count=v.getUint32(0,true),p=[],n=[],c=[],uv=[]
@@ -86,7 +87,8 @@ function rim(b,x,z,s,style){
 }
 export function buildHero(mat,shell,i,cfg,lite=false){
  let b=new Batch(),[L,axle,W,h,taillight]=profile[i]
- const suv=i===3||i===6
+ const suv=i===3||i===6||i===11
+ if(i!==15){
  b.face(0,taillight,L+.085,.54,.203,0x101217,13)
  b.face(0,taillight+.105,L+.091,.715,.012,0x3a414e,25)
  b.face(0,taillight-.103,L+.091,.717,.013,0x222633,13)
@@ -99,12 +101,13 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   else if(i===8)b.quad([.114,.568,-L+.041],[-.114,.568,-L+.041],[-.114,.616,-L+.174],[.114,.616,-L+.174],0xffffff,47)
   else b.face(0,.314,-L-(i===3?.188:i===5?.142:.143),-.137,.107,0xffffff,47)
  }
+ }
  b.face(0,.45,L+.133,.465,.136,0xffffff,14)
- if(cfg.rolling){
+ if(cfg.rolling&&i<14){
   for(let sign of [-1,1]){
    const rr=i===9?.087:.063
    for(let j=0;j<(i===9?1:2);j++){
-    const x=sign*([.59,.249,.561,.568,.34,.583,.598,.537,.544,.647][i]+j*.147)
+    const x=sign*(outlets[i]+j*.147)
     b.bar([x,.237,L-.1],[x,.237,L+.165],rr,0x888d95,25,14)
     b.bar([x,.237,L-.093],[x,.237,L+.166],rr*.79,0x080a10,13,14)
    }
@@ -126,11 +129,14 @@ export function buildHero(mat,shell,i,cfg,lite=false){
      }
     }
     for(let j=first;j<b.p.length/3;j++){
+     if(i===15){
+      b.p[j*3+1]*=1.128;b.p[j*3+2]=z+(b.p[j*3+2]-z)*1.128
+     }
      b.uv[j*2]=5+z;b.uv[j*2+1]=s*(W-.116)
     }
    }
    if(!lite){
-    const y=[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621][i]
+    const y=[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621,.634,.68,.548,.521,.564,.931][i]
     if(i===3){
      b.box(0,.499,-L-.123,.879,.565,.087,0x12151b,13)
      for(let q=-7;q<=7;q++)b.box(q*.052,.499,-L-.171,.016,.526,.021,0x969da6,25)
@@ -147,8 +153,8 @@ export function buildHero(mat,shell,i,cfg,lite=false){
    if(lite)b.face(s*.727,taillight+.087,L+.13,.095,.047,0xffb02b,s>0?18:17)
   b.face(s*.537,taillight,L+.114,1.02,.52,0xff2714,20)
   b.face(s*.54,taillight,L+.115,.94,.167,0xff4522,20)
-  b.face(s*(i===6?.667:.516),[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621][i],-L-.09,-1.06,.57,0xa7ccff,19)
-  if(cfg.wing===2&&!suv){
+  b.face(s*(i===6?.667:.516),[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621,.634,.68,.548,.521,.564,.931][i],-L-.09,-1.06,.57,0xa7ccff,19)
+  if(cfg.wing===2&&!suv&&i!==15){
    const root=s*.524
    b.box(root,h-.008,L-.28,.121,.069,.292,0x171a21,13)
    b.bar([root,h-.025,L-.365],[s*.597,h+.327,L-.135],.032,0x333946,13)
@@ -176,9 +182,16 @@ export function buildHero(mat,shell,i,cfg,lite=false){
    for(let q of [-.29,.22])b.bar(edge(.009,q,.037),edge(.015,q,.037),.009,0x9ca5ad,25,8)
   }
  }
- if(suv&&cfg.wing){
+ if(i===15){
+  if(cfg.wing)b.box(0,1.182,L-.039,1.968,.044,.161,0x161b21,13)
+  if(cfg.wing===2)foil(1.226,L-.07,.959,.177,.026)
+  for(const side of [-1,1]){
+   b.box(.773*side,.444,-L-.111,.269,.038,.077,0xffffff,12)
+   b.box(.891*side,.942,L+.059,.095,.034,.033,0xff3224,16)
+  }
+ }else if(suv&&cfg.wing){
   // Anchor the extension at the trailing edge of the roof, above the hatch glass.
-  const y=i===6?1.614:1.692,z=i===6?1.55:1.575,long=cfg.wing===2
+  const y=i===11?1.449:i===6?1.614:1.692,z=i===11?1.464:i===6?1.55:1.575,long=cfg.wing===2
   b.box(0,y-.015,z+.074,1.458,.082,.277,0xffffff,63)
   b.box(0,y+.002,z+.213,1.508,.044,.216,0x191d25,13)
   b.box(0,y-.031,z+.324,.486,.019,.014,0xfc1d17,16)
@@ -217,9 +230,9 @@ export function buildHero(mat,shell,i,cfg,lite=false){
  const smooth=v=>{v=Math.min(1,Math.max(0,v));return v*v*(3-2*v)}
  for(let n=0;n<b.p.length;n+=3){
   const x=b.p[n],y=b.p[n+1],z=b.p[n+2],k=b.c[4*n/3+3],d=Math.abs(z)
-  if(d<L-.24||b.uv[n/3*2]>3||y>1.12||k===10||k===63||k===19||k===20||cfg.wing===2&&y>h-.075)continue
-  const u=Math.abs(x)/W,front=[.265,.345,.229,.215,.277,.174,.267,.261,.359,.255][i]
-  const rear=[.195,.258,.208,.171,.209,.163,.211,.194,.238,.193][i]
+  if(i===15||d<L-.24||b.uv[n/3*2]>3||y>1.12||k===10||k===63||k===19||k===20||cfg.wing===2&&y>h-.075)continue
+  const u=Math.abs(x)/W,front=[.265,.345,.229,.215,.277,.174,.267,.261,.359,.255,.265,.229,.265,.345,.229,0][i]
+  const rear=[.195,.258,.208,.171,.209,.163,.211,.194,.238,.193,.195,.208,.195,.258,.208,0][i]
   // Plates and centre emblems sit on the crown. Wing elements are shaped separately.
   if(k===13&&y>h-.068&&cfg.wing===1&&z>0)continue
   const inset=k===14?.044:k===47?.037:k===48?.039:k===49?.034:.037

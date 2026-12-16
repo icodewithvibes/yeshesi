@@ -13,13 +13,14 @@ async function database(){
  if(!globalThis.firebase.database)await script('database')
  return firebase.initializeApp({databaseURL:'https://hoopcity17-ceb48-default-rtdb.firebaseio.com',projectId:'hoopcity17-ceb48'},'yh-rooms').database()
 }
+export const roomsDB=()=>client??=database().catch(e=>{client=null;throw e})
 export class Relay{
  constructor(room,host,ready,accept){
   this.host=host;this.accept=accept
   this.connect(room,ready).catch(()=>this.close())
  }
  async connect(room,ready){
-  const db=await(client??=database().catch(e=>{client=null;throw e}))
+  const db=await roomsDB()
   if(this.closed)return
   // Match the classic game's room protocol. A participant publishes JSON
   // presence fields and a server timestamp on its own node.

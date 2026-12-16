@@ -25,22 +25,26 @@ export class Impact{
   const t=d.age-d.crashAt,side=d.hitSide,hard=d.force
   this.smoke.visible=this.trails.visible=!menu&&t>=0&&t<.99
   if(!this.trails.visible)return
-  const src=d.x+d.hitX*d.width,z=clamp(-d.hitZ,-d.half,d.half)
+  if(this.when!==d.crashAt||this.hitCount!==d.hits){
+   this.hitCount=d.hits;this.when=d.crashAt;this.origin=d.x+d.hitX*d.width
+   this.seed=Math.floor(1000*d.crashAt+31*d.hitX+d.s)%96
+  }
+  const src=this.origin,z=clamp(-d.hitZ,-d.half,d.half)
   for(let i=0;i<this.speed.length;i++){
-   const [a,b,c,e]=this.speed[i]
+   const [a,b,c,e]=this.speed[(i+this.seed)%96]
    const time=t-e*(d.wall?.36:.095)
    if(i<40){
     const f=clamp(t-e*.21)
-    this.pos.setXYZ(i,src+side*(a*2-.75)*(.32+f),.18+b*(.22+f*1.24),z+f*(3+c*10))
+    this.pos.setXYZ(i,src+(d.impactX+a*2-1)*(.32+f),.18+b*(.22+f*1.24),z+f*(3+c*10))
    }
    for(let j=0;j<2;j++){
     const f=clamp(time-.019*j,0,.13+.36*b)
-    this.data.setXYZ(i*2+j,src+side*(a*6-2.38)*f,.31+Math.abs(f*(b*4.3-5.9*f)),z+(6+c*19)*f)
+    this.data.setXYZ(i*2+j,src+(d.impactX*4+(a-.5)*7+d.impactTurn)*f,.31+Math.abs(f*(b*4.3-5.9*f)),z+(d.v*(.13+c*.34)+d.impactZ*5)*f)
    }
   }
   this.trails.geometry.setDrawRange(0,Math.ceil(96*hard)*2)
   this.trails.material.opacity=clamp(1-t*.96)*hard
-  this.smoke.material.uniforms.size.value=height*(.24+t*1.17)
+  this.smoke.material.uniforms.size.value=height*(.17+t*(.52+hard))
   this.smoke.material.uniforms.fade.value=.28*hard*(1-t)
   this.pos.needsUpdate=this.data.needsUpdate=true
  }

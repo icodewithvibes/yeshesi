@@ -34,6 +34,7 @@ for font in ('geist','instrumentserif'):
 s=s.replace('<script type="module" src="./drive/app.js"></script>', '<script>window.media='+json.dumps(files)+'</script><script type="importmap">'+json.dumps({'imports':imports})+'</script><script type="module">import "yh/app.js"</script>')
 s=s.replace('<a href="classic.html">Original game &amp; multiplayer ↗</a>', '<span>YESHESI &nbsp; / &nbsp; PACIFIC LOOP</span>')
 s=s.replace('</body>', '<!-- '+(assets/'THREE-LICENSE.txt').read_text(encoding='utf8')+' -->\n</body>')
+s=s.replace('</body>', '<!-- '+(assets/'CIRCUIT-LICENSE.txt').read_text(encoding='utf8')+' -->\n</body>')
 dest=Path(sys.argv[1]) if len(sys.argv)>1 else root/'YesHesi.html'
 dest.write_text(s,encoding='utf8')
 print(dest,dest.stat().st_size,'bytes')

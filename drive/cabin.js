@@ -113,13 +113,13 @@ export class Cabin{
    this.scene.traverse(m=>{if(m.isMesh){m.geometry.dispose();materials.add(m.material)}})
    for(let m of materials){if(m.map&&m.map!==this.rear.texture&&m.map!==this.leather&&!Object.values(this.trimMaps).includes(m.map))m.map.dispose();m.dispose()}
   }
-  const cfg=d.cfg,id=cfg.car,classic=id===5,truck=id===3||id===6,sport=id===8||id===1||id===4
+  const cfg=d.cfg,id=cfg.car,classic=id===5,truck=id===15||id===3||id===6,sport=id===13||id===10||id===8||id===1||id===4
   const scene=this.scene=new T.Scene(),dash=new T.Group(),wheel=this.wheel=new T.Group(),hood=this.hood=new T.Group()
   scene.add(dash,wheel,hood);this.dash=dash
   const phong=(color,shine=12,specular=0x30343b,map=null)=>new T.MeshPhongMaterial({color,shininess:shine,specular,map,side:T.DoubleSide})
   const black=phong(0x2a2b32,17,0x191b1f),leather=phong(0x7383a1,22,0x333337,this.leather)
   const trim=phong(0x444953,35,0x777c83),metal=phong(0x90959d,48,0xf5f6f9),rubber=phong(0x25272c,6,0x16171a)
-  const accent=phong([0x6388bb,0xbd2725,0x9aa9c1,0x776859,0xb43027,0x764524,0x9299a3,0xea5426,0xb32721,0xb22622][id],29)
+  const accent=phong([0x6388bb,0xbd2725,0x9aa9c1,0x776859,0xb43027,0x764524,0x9299a3,0xea5426,0xb32721,0xb22622,0x809eb6,0xb6b9be,0xf9a458,0x6a86b8,0xcdced1,0xa1aab7][id],29)
   const muscle=id===7||id===9,wood=classic||id===3
   function grain(mat,map,scale){
    mat.map=map;mat.userData.scale=scale
@@ -329,13 +329,13 @@ export class Cabin{
   if(d.age-this.lastText<.066&&d.age>=this.lastText&&v===this.lastV)return
   this.lastText=d.age;this.lastV=v
   const a=this.readout.g,b=this.screen.g
-  const accent=['#9cbef4','#ff9185','#a9ccff','#c2d3da','#ffe2b2','#ebbf8c','#b1caff','#f7b295','#fba898','#efb0ad'][cfg.car]
+  const accent=['#9cbef4','#ff9185','#a9ccff','#c2d3da','#ffe2b2','#ebbf8c','#b1caff','#f7b295','#fba898','#efb0ad','#9dc8f4','#ecf5fa','#ffc168','#aaddff','#e8f3fb','#acbace'][cfg.car]
   const gradient=a.createLinearGradient(0,0,0,244)
   gradient.addColorStop(0,'#202b3a');gradient.addColorStop(1,'#06090d')
   a.fillStyle=gradient;a.fillRect(0,0,144,244);a.textAlign='center'
   a.font='bold 75px Arial';a.fillStyle='#f7fbff';a.fillText(v,72,146,143)
   a.font='bold 23px Arial';a.fillStyle='#a4bcd4';a.fillText(cfg.units?'KM/H':'MPH',72,178)
-  a.fillStyle=accent;a.font='bold 48px Arial';a.fillText((cfg.manual?'M':'D')+d.gear,72,60)
+  a.fillStyle=accent;a.font='bold 48px Arial';a.fillText(d.car.ev?'EV':(cfg.manual?'M':'D')+d.gear,72,60)
   for(let i=0;i<15;i++){a.fillStyle=i>d.rpm/515?'#283243':i>12?'#ee6856':accent;a.fillRect(6+i*9,207,6,17)}
   this.readout.map.needsUpdate=true
   if(d.age-this.lastScreen<(cfg.quality===1?.113:.075)&&d.age>=this.lastScreen)return
@@ -366,7 +366,7 @@ export class Cabin{
   b.textAlign='left';b.fillStyle='#b4c7df';b.font='bold 20px Arial'
   b.fillText(specs[cfg.car].name.toUpperCase(),252,85,242)
   b.fillStyle='#f0f5fa';b.font='bold 40px Arial'
-  b.fillText(Math.round(d.rpm/10)*10+' RPM',252,137,236)
+  b.fillText(d.car.ev?Math.round((d.load-d.brake*.17)*(cfg.car===14?761:630))+' kW':Math.round(d.rpm/10)*10+' RPM',252,137,236)
   for(let i=0;i<27;i++){
    b.fillStyle=i>d.rpm/286?'#263243':i>22?'#ee6856':accent
    b.fillRect(253+i*8.8,155,6,19)

@@ -63,3 +63,29 @@ The cabin uses a separate perspective camera, steering assembly, rotating pointe
 The Chromebook preset reduces the render buffer as needed, renders the rear mirror at a lower rate, limits rain and reflection updates and uses a lightweight five-tap image filter. Both driving modes still simulate at 100 Hz when rendering keeps up with the fixed-step accumulator. Steering stays local in a room. The host transmits the traffic state separately from the faster player updates. Clients reject stale position packets, estimate travel in transit and ease small position corrections.
 
 Physical ChromeOS performance, battery use, real controller behavior and cross-network latency remain unverified. Desktop CPU slowdown does not change the GPU.
+
+## Sixteen-car build
+
+The first six cars use fictional specifications. The next ten have dry performance targets informed by Car and Driver instrumented tests, with estimates for missing values. These are game approximations. Sport adds assistance and lateral authority. See tools/dynamics-test.mjs for the 100 Hz standing launch, stopping and speed checks.
+
+Wackhawk — https://www.caranddriver.com/reviews/a15078588/2018-jeep-grand-cherokee-trackhawk-full-test-review/
+
+Dinero — https://www.caranddriver.com/reviews/a15097562/2017-chevrolet-camaro-zl1-test-review/
+
+Vivet — https://www.caranddriver.com/reviews/a29462701/2020-chevy-corvette-by-the-numbers/
+
+Hellcat — https://www.caranddriver.com/reviews/a30622605/2020-dodge-charger-hellcat-widebody-by-the-numbers/
+
+Alpen R — https://www.caranddriver.com/reviews/a32065924/2021-porsche-911-turbo-s-drive/
+
+Avantor 6 — https://www.caranddriver.com/reviews/a69619676/2026-audi-rs6-avant-performance-test/
+
+Kaizen 35 — https://www.caranddriver.com/reviews/a23405694/2018-nissan-gt-r-by-the-numbers/
+
+Chicane 16 — https://www.caranddriver.com/news/a35105452/bugatti-chiron-tested-quickest-car-ever/
+
+Volt S — https://www.caranddriver.com/reviews/a38423992/2021-tesla-model-s-plaid-by-the-numbers/
+
+Cyphertruck — https://www.caranddriver.com/reviews/a60115630/2024-tesla-cybertruck-beast-test/
+
+Motion and timbre study on YouTube used hAEovJf_2mo, bC7k-V1EENg, SzPoPTNfDbs, Rl074svYSEw, i9Mq9GMi0QA and 6ndDlN6X-lM. The game synthesizes its own engine, motor and road sound. Video sources are not bundled.

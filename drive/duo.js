@@ -170,7 +170,7 @@ export class Duo{
    return
   }
   if(!this.active){
-   if(!valid(m.hello,[9,0xffffff])||(!this.host&&!valid(m.setup,[5,4,2,2,3])))return
+   if(!valid(m.hello,[15,0xffffff])||(!this.host&&!valid(m.setup,[5,4,2,2,3])))return
    const returning=this.host&&!!this.saved
    this.saved??=Object.fromEntries(['mode','start','wet','light','flow','density'].map(k=>[k,this.cfg[k]]))
    if(!this.host)[this.cfg.start,this.cfg.wet,this.cfg.light,this.cfg.flow,this.cfg.density]=m.setup
@@ -217,7 +217,7 @@ export class Duo{
   if(!Number.isSafeInteger(m.n)||m.n<=this.rx||!Array.isArray(m.p)||m.p.length!==9||!clean(m.p))return
   this.rx=m.n
   const [s,x,v,lat,y,r,b,points,kick]=m.p
-  if(Math.abs(s-d.s)>5000||Math.abs(x)>8||v<0||v>96||Math.abs(lat)>22||Math.abs(y)>2||Math.abs(r)>1||Math.abs(kick)>2)return
+  if(Math.abs(s-d.s)>5000||Math.abs(x)>8||v<0||v>119||Math.abs(lat)>22||Math.abs(y)>2||Math.abs(r)>1||Math.abs(kick)>2)return
   if(!Number.isSafeInteger(points)||points<0||points>999999999)return
   if(this.profile&&points>0&&points!==(this.packet?.points||0)){
    if(Number.isInteger(m.tier)&&m.tier>=0&&m.tier<7)this.profile[1]=m.tier
@@ -230,7 +230,7 @@ export class Duo{
   const t=m.t
   for(let i=0;i<d.traffic.length;i++){
    const j=i*10,car=d.traffic[i],model=t[j+3],color=t[j+4]
-   if(!valid([model,color],[9,8])||Math.abs(t[j])>2000||Math.abs(t[j+1])>8||t[j+2]<0||t[j+2]>105)continue
+   if(!valid([model,color],[15,8])||Math.abs(t[j])>2000||Math.abs(t[j+1])>8||t[j+2]<0||t[j+2]>105)continue
    const speed=t[j+2],pos=s+t[j]+speed*lag
    const snap=car.generation!==t[j+9]||Math.abs(car.s-pos)>4||model!==car.model||color!==car.color
    if(snap){

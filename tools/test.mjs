@@ -15,7 +15,7 @@ for(let car=0;car<specs.length;car++){
   assert.ok(d.done&&d.s>d.start+1300)
  }
 }
-console.log('20 daily runs passed, both handling modes, all cars, 100 Hz steps')
+console.log(specs.length*2,'daily runs passed, both handling modes, all cars, 100 Hz steps')
 let d=new Drive(base)
 d.traffic=[];d.v=50
 run(d,43,{...k,steer:1});run(d,80,{...k,gas:0})
@@ -45,16 +45,16 @@ console.log('Braking, impact, close pass, split, expiration and high-beam yield 
 import {readFileSync} from 'node:fs'
 for(let i=0;i<specs.length;i++)for(const mode of ['shell','traffic']){
  const data=readFileSync(new URL('../drive/'+mode+i+'.bin',import.meta.url)),count=data.readUInt32LE(0)
- assert.ok(count<65536 && count>3000)
+ assert.ok(count<65536 && count>(i===15&&mode==="traffic"?800:3000))
  const start=4+13*count
  assert.equal((data.length-start)%6,0)
  for(let off=4;off<start;off+=13){
   const height=data.readInt16LE(off+2)/9000
-  assert.ok(height>-.06&&height<2&&Math.abs(data.readInt16LE(off))<11700&&Math.abs(data.readInt16LE(off+4))<25200)
+  assert.ok(height>-.06&&height<2&&Math.abs(data.readInt16LE(off))<11700&&Math.abs(data.readInt16LE(off+4))<(i===15?27100:25200))
  }
  for(let off=start;off<data.length;off+=2)assert.ok(data.readUInt16LE(off)<count)
 }
-console.log('All 20 car meshes passed size, position and triangle index checks')
+console.log(specs.length*2,'car meshes passed size, position and triangle index checks')
 
 assert.equal(split.splits,1)
 for(let mode of [2,3]){

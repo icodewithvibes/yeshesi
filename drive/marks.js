@@ -7,6 +7,21 @@ vinyl.src='drive/vinyl.png'
 export const ready=Promise.all([art.decode(),vinyl.decode()])
 const frames=[[51,41,356,366],[407,83,438,323],[867,67,373,337],[63,440,316,374],[413,473,409,289],[847,474,387,342],[24,839,395,379],[416,833,419,365],[833,902,414,265]]
 export function badge(g,i,size=512){
+ if(i>=10){
+  g.save();g.scale(size/100,size/100)
+  const steel=g.createLinearGradient(0,0,20,99)
+  ;['#a6b4bf','#ffffff','#8595a9','#ffffff'].forEach((color,j)=>steel.addColorStop(j/3,color))
+  g.fillStyle=steel;g.strokeStyle=steel;g.lineWidth=6
+  const mark=new Path2D([
+   'M4 80 44 12H56L21 80ZM39 80 63 37 96 80H75L64 63 54 80Z',
+   'M5 42 25 22H90L81 34H30L10 54ZM22 58 37 40H78L67 52H43L31 67ZM39 76 54 58H92L80 70H59L50 81Z',
+   'M9 18H28V45L60 18H84L46 49 69 79H45L28 56V79H9ZM62 53 93 24V46L74 64Z',
+   'M7 50 23 17H85L70 33H34L24 50 34 67H70L85 83H23Z M38 44H93L84 56H38Z',
+   'M4 21H24L52 72 39 88ZM37 12H58L48 40ZM58 62 72 21H96L53 88Z',
+   'M5 25 50 7 95 25 50 21ZM10 34 43 39 49 93ZM55 37 94 31 61 65Z'
+  ][i-10])
+  g.fill(mark);g.restore();return
+ }
  if(i===6||i===9){
   g.save()
   const x=i===6?40:944
@@ -58,7 +73,7 @@ export function paintMarks(g,i){
  g.font='italic 900 86px Arial';g.fillStyle='#e6edf9';g.textAlign='center';g.fillText('YES HESI',768,271)
  g.save();g.translate(691,461);g.transform(1,0,-.44,1,0,0);g.fillStyle='#f61519';g.lineWidth=16
  g.font='1000 103px Arial';g.strokeStyle='#080b0e'
- const trim=['KRS','V8','S4','A8','CS','F69','WRT','D1','VT','HC'][i]
+ const trim=['KRS','V8','S4','A8','CS','F69','WRT','D1','VT','HC','AR','A6','K35','X16','VS','CT'][i]
  g.strokeText(trim,0,0,308);g.fillText(trim,0,0,308);g.restore()
  const corner=document.createElement('canvas');corner.width=corner.height=174
  badge(corner.getContext('2d'),i,173)
