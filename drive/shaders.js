@@ -1,5 +1,8 @@
 export const vert=`
 attribute vec4 shade;
+uniform vec4 endDents,doorDents;
+uniform float damaged;
+varying float bruise;
 uniform float travel,reflection,inStudio,wheelPhase,wheelTurn;
 varying vec3 local;
 varying vec3 wp, n, albedo;
@@ -22,6 +25,25 @@ void main(){
   }
   at+=hub;
  }
+ // Deform in chassis space so panels, trim and lamp housings fold together.
+ // Wheel and suspension vertices are tagged with axle coordinates in the UVs.
+ bruise=0.;
+ if(damaged>.5&&uv.x<=3.&&shade.w<58.){
+  float across=smoothstep(-.55,.55,at.x);
+  vec2 caps=at.z<0.?endDents.xy:endDents.zw;
+  vec2 flank=at.x<0.?doorDents.xy:doorDents.zw;
+  float top=1.-smoothstep(.85,1.32,at.y);
+  float end=mix(caps.x,caps.y,across)*smoothstep(1.12,2.26,abs(at.z))*top;
+  float side=mix(flank.x,flank.y,smoothstep(-.64,.64,at.z))*smoothstep(.48,.89,abs(at.x))
+     *(1.-smoothstep(.83,1.99,abs(at.z)))*top;
+  bruise=min(1.,end+side);
+  float crease=sin(at.x*18.+at.z*11.+at.y*13.)*.5+sin(at.y*30.-at.z*7.)*.5;
+  float fold=sin(abs(at.z)*16.+at.x*8.)*.5+.5;
+  at.z-=sign(at.z)*end*(.288+.043*crease);
+  at.x-=sign(at.x)*side*(.15+.033*crease);
+  at.y+=end*(.024+.105*fold+.02*crease)+side*.019*crease;
+  nn=normalize(nn+bruise*vec3(.32*fold,.62*crease,-.28*crease));
+ }
  vec3 p=(modelMatrix*vec4(at,1.)).xyz;
  float d=-p.z;
  // Two horizontal bends and a crest, expressed in the tangent frame of the car.
@@ -35,6 +57,7 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`
 export const frag=`
+varying float bruise;
 uniform sampler2D tyre,forest,chip,panels,grainWall,grainRoad;
 uniform float mist,storm;
 uniform sampler2D road,wall,tiles,city,sky,signs,plate,tree;
@@ -350,6 +373,26 @@ void main(){
   alpha=sat(1.-abs(abs(p.x)-.46)*2.3)*p.y*p.y*(1.-smoothstep(.79,1.,p.y))*(.12+wet*.42+stopLight*.27)*(.28+jitter);
  }else if(k==0){
   col*=tint*(lux+.12*N.y+.2*head)*(.76+.44*texture2D(wall,vec2(local.x+local.z,local.y)*.26).r);
+ }
+ if(bruise>.025){
+  if(k==10||k==25||k==13||k==14||k==15||k==16||k==12){
+   // Fine bright gouges, rough exposed steel and a darker rim on the torn paint.
+   float u=local.x+local.z*.86;
+   vec2 uv=vec2(u,local.y+.052*sin(u*4.)+.027*u);
+   float rough=texture2D(road,uv*vec2(.55,4.6)).r;
+   float scuff=texture2D(wall,uv*vec2(.34,9.1)).g;
+   float band=1.-smoothstep(.035,.295,abs(uv.y-.56+.049*sin(3.*u)));
+   float grain=texture2D(road,uv*vec2(.29,.91)).r;
+   float wear=bruise*band;
+   float stripe=texture2D(grainRoad,uv*vec2(.16,5.2)).r;
+   float scratch=texture2D(road,uv*vec2(.12,7.2)).b;
+   float gouge=texture2D(chip,uv*vec2(.5,1.75)).r;
+   float torn=smoothstep(.28,.54,.22*wear+abs(stripe-.5)*2.45+(rough-.36)*1.5+(scratch-.37)*1.46+(gouge-.5)*1.56);
+   vec3 steel=vec3(.48,.51,.53)*(.41+grain+scuff*.36+.23*lit);
+   col*=1.-.49*wear-.11*bruise;
+   col=mix(col,steel,min(.94,wear*1.21)*torn);
+   if(k==15||k==16||k==12)col*=1.-.82*smoothstep(.28,.64,bruise);
+  }else if(k==19||k==20)alpha*=1.-smoothstep(.24,.67,bruise);
  }
  if(alpha<.012)discard;
  if(direct>.01){

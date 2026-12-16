@@ -5,11 +5,11 @@ export class Lens{
   this.size=new T.Vector2()
   this.cam=new T.OrthographicCamera(-1,1,1,-1,0,2)
   this.stage=new T.Scene()
-  this.u={pic:{value:this.target.texture},px:{value:new T.Vector2()},speed:{value:0},shock:{value:0},menu:{value:0}}
+  this.u={lean:{value:0},pic:{value:this.target.texture},px:{value:new T.Vector2()},speed:{value:0},shock:{value:0},menu:{value:0}}
   this.stage.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
    uniforms:this.u,depthTest:false,depthWrite:false,
    vertexShader:'varying vec2 tc; void main(){tc=uv;gl_Position=vec4(position.xy,.5,1.);}',
-   fragmentShader:`varying vec2 tc;uniform sampler2D pic;uniform vec2 px;uniform float speed,shock,menu;
+   fragmentShader:`varying vec2 tc;uniform sampler2D pic;uniform vec2 px;uniform float speed,shock,menu,lean;
    void main(){
     vec2 p=tc-vec2(.5,.575);
     vec3 col=texture2D(pic,tc).rgb;
@@ -21,6 +21,14 @@ export class Lens{
     col=mix(col,mean,.16+.4*smoothstep(.21,.9,contrast));
     float edge=smoothstep(.205,.61,length(p*vec2(1.3,1.)));
     vec2 blur=(edge*speed*.022+shock*.031)*p;
+    if(lean>.5){
+     // Reuse edge taps for highlight spill. Keep motion softness off the car.
+     vec3 glow=max(mean-.63,0.);
+     if(edge*speed+shock>.08)col=mix(col,texture2D(pic,tc+blur*.57).rgb,.33*edge*speed+.26*shock);
+     col+=glow*.42+shock*vec3(.15,.025,0.);
+     gl_FragColor=vec4(((col-.27)*1.098+.27)*(1.-dot(p,p)*.49),1.);
+     return;
+    }
     vec3 streak=texture2D(pic,tc+blur).rgb+texture2D(pic,tc-blur).rgb+
       texture2D(pic,tc+blur*.47).rgb+texture2D(pic,tc-blur*.47).rgb;
     col=mix(col,streak*.25,min(.8,edge*speed+.5*shock));
@@ -39,7 +47,8 @@ export class Lens{
    }`
   })))
  }
- draw(r,scene,cam,d,menu){
+ draw(r,scene,cam,d,menu,cheap){
+  this.u.lean.value=+cheap
   const size=r.getDrawingBufferSize(this.size)
   this.target.setSize(size.x,size.y)
   this.u.px.value.set(1/size.x,1/size.y)

@@ -1,3 +1,4 @@
+import {dent} from './contact.js'
 import {Impact} from './impact.js'
 import {paintMarks,ready} from './marks.js'
 import {shoulder} from './roadside.js'
@@ -100,17 +101,27 @@ function highway(mat,idx){
  return mesh
 }
 function farCar(mat,model){
- let b=new Batch(),h=[1.35,1.16,1.44,1.78,1.24,1.31,1.73,1.33,1.24,1.48][model]
- b.box(0,.55,0,1.89,.79,4.43,0xffffff,10)
- b.box(0,h*.5+.42,0,1.58,h-.87,2.61,0x172131,11)
- b.box(0,h-.031,0,1.54,.062,2.57,0xffffff,10)
- for(let s of [-1,1]){
-  const height=profile[model][4]
-  b.face(s*.575,height,2.23,.404,.094,0xff2518,16)
-  b.face(s*.575,height,2.24,1.88,1.17,0xff1a0e,20)
-  b.face(s*.73,.61,-2.229,-.38,.127,0xffffff,12)
-  b.box(s*.79,.18,0,.283,.35,3.72,0x121417,13)
-  b.face(s*.77,.92,2.23,.23,.09,0xffa522,s>0?18:17)
+ const b=new Batch(),[L,axle,W,belt,h]=profile[model]
+ const tall=model===3||model===6,open=model===4,roof=[1.35,1.16,1.44,1.78,1.24,1.31,1.73,1.33,1.24,1.48][model]
+ // Tapered sills, glasshouse, roof and lamp signatures remain distinct in the distance.
+ const row=(z,w,y)=>[[-w*.87,.15,z],[-w,.36,z],[-w,y-.067,z],[-.87*w,y,z],[.87*w,y,z],[w,y-.067,z],[w,.36,z],[w*.87,.15,z]]
+ const rows=[row(-L,W*.82,belt*.78),row(-axle,W,belt*.95),row(.23,W*.99,belt),row(axle,W,belt),row(L,W*.9,belt*.91)]
+ function bridge(a,c,k){for(let j=0;j<a.length-1;j++)b.quad(a[j],a[j+1],c[j+1],c[j],0xffffff,k)}
+ for(let i=1;i<rows.length;i++)bridge(rows[i-1],rows[i],10)
+ for(const r of [rows[0],rows[4]])for(let j=0;j<3;j++)b.quad(r[j],r[j+1],r[6-j],r[7-j],0xffffff,10)
+ const cabin=(z,w,y)=>[[-w,y,z],[w,y,z]]
+ const bottom=cabin(-axle*.73,.864*W,belt*.93),front=cabin(-.39,.718*W,roof),back=cabin(tall?L*.73:.69,.71*W,roof),tail=cabin(L*(tall?.92:.69),.848*W,belt*.95)
+ bridge(bottom,front,11)
+ if(!open){
+  bridge(front,back,10);bridge(back,tail,11)
+  for(let j=0;j<2;j++)b.quad(bottom[j],front[j],back[j],tail[j],0x192638,11)
+ }
+ for(const sign of [-1,1]){
+  b.face(sign*.567,h,L+.012,model===9?.87:.424,.096,0xff2518,16)
+  b.face(sign*.57,h,L+.028,1.65,1.04,0xff1a0e,20)
+  b.face(sign*.59,.61,-L-.012,-.388,.11,0xffffff,12)
+  for(const a of [-axle,axle])b.box(sign*W*.83,.255,a,.258,.502,.61,0x121417,13)
+  b.face(sign*.747,h+.041,L+.015,.14,.09,0xffa522,sign>0?18:17)
  }
  return b.mesh(mat)
 }
@@ -176,6 +187,7 @@ export class Road {
    }
   })}
   for(let k of ['spray','wheelPhase','wheelTurn','travel','px','beam','stopLight','turn','wet','night','hero'])U[k]={value:0}
+  U.damaged={value:0};U.endDents={value:new T.Vector4()};U.doorDents={value:new T.Vector4()}
   U.paint={value:new T.Color()}
   const mat=this.mat=new T.ShaderMaterial({uniforms:U,vertexShader:vert,fragmentShader:frag,side:T.DoubleSide,transparent:true,forceSinglePass:true})
   const gm=mat.clone();gm.uniforms=U;gm.depthWrite=false;gm.blending=T.AdditiveBlending
@@ -201,6 +213,7 @@ export class Road {
   const low=await Promise.all(ids.map(i=>readShell(i,true)))
   this.models=low.map((v,i)=>new T.Mesh(buildHero(mat,v,i,{wing:0},true),mat))
 
+  this.lowShells=low
   this.simple=this.models.map((_,i)=>farCar(mat,i))
   this.rebuild()
   let b=new Batch()
@@ -222,25 +235,36 @@ export class Road {
    paintMarks(t.image.getContext('2d'),c.car);t.needsUpdate=true;this.markIndex=c.car
    this.U.badgeFit.value.set([-.176,-.28,-.364,-.36,-.19,-.11,-.49,-.19,-.44,-.37][c.car],[.564,.521,.57,.654,.541,.556,.786,.576,.533,.578][c.car])
   }
+  this.chaseGeo?.dispose()
   this.heroGeo?.dispose()
   this.heroGeo=buildHero(this.mat,this.shells[c.car],c.car,c)
+  // In the chase view the body covers the wheel faces and the front fascia.
+  this.chaseGeo=buildHero(this.mat,this.lowShells[c.car],c.car,{...c,rolling:true})
   this.lastCapture=-10
  }
  resize(){
-  let q=this.cfg.quality,lim=q===1?854:q===2?1920:1440
+  let q=this.cfg.quality,lim=q===1?1366:q===2?1920:1440
   const scale=Math.min(innerWidth*devicePixelRatio,lim)/innerWidth*(q===2?1:this.scale)
   this.r.setSize(Math.round(innerWidth*scale),Math.round(innerHeight*scale),false)
+  this.cabin.lastMirror=-1;this.wetAt=-1
   this.cam.aspect=innerWidth/innerHeight;this.cam.updateProjectionMatrix()
  }
- drawCar(model,x,z,yaw,roll,color,brake,turn,hero=false,speed=0){
+ drawCar(model,x,z,yaw,roll,color,brake,turn,hero=false,speed=0,damage=0){
   let i=this.count++,obj=this.pool[i]
   if(!obj){
    const car=this.models[0].clone(),ground=this.contact.clone()
    obj={car,ground}
    for(const mesh of [ground,car]){
     this.scene.add(mesh);mesh.frustumCulled=false
+    mesh.onAfterRender=()=>{this.U.damaged.value=0;this.mat.uniformsNeedUpdate=true}
     mesh.onBeforeRender=()=>{
      const u=this.U
+     const bits=mesh===car?obj.damage:0
+     u.damaged.value=+!!bits
+     if(bits){
+      u.endDents.value.set(dent(bits,0),dent(bits,1),dent(bits,2),dent(bits,3))
+      u.doorDents.value.set(dent(bits,4),dent(bits,5),dent(bits,6),dent(bits,7))
+     }
      u.spray.value=obj.spray;u.wheelPhase.value=obj.spin;u.wheelTurn.value=obj.turnAngle
      rgb(obj.color,u.paint.value);u.stopLight.value=obj.brake;u.turn.value=obj.turn;u.hero.value=obj.hero
      this.mat.uniformsNeedUpdate=true
@@ -248,20 +272,21 @@ export class Road {
    }
    this.pool.push(obj)
   }
+  obj.damage=damage
   obj.spray=clamp(speed/50)
   obj.spin=this.room.visible?0:mod((this.U.travel.value-z)/.347,Math.PI*2);obj.turnAngle=hero?this.turnAngle:yaw*.49
   obj.color=color;obj.brake=brake;obj.turn=turn;obj.hero=+hero
   const m=obj.car,g=obj.ground
-  m.geometry=hero?this.heroGeo:(Math.abs(z)<(this.cfg.quality===1?39:76)?this.models:this.simple)[model].geometry
+  m.geometry=hero?(this.cfg.quality===1&&!this.room.visible?this.chaseGeo:this.heroGeo):(Math.abs(z)<(this.cfg.quality===1?74:104)?this.models:this.simple)[model].geometry
 
-  g.visible=m.visible=true
+  g.visible=hero||Math.abs(z)<(this.cfg.quality===1?60:125);m.visible=true
   m.position.set(x,0,z);m.rotation.set(0,-yaw,-roll,'YXZ')
   g.position.copy(m.position);g.rotation.y=-yaw
   g.renderOrder=1000-Math.abs(z);m.renderOrder=g.renderOrder+.02
  }
  render(d,view,menu,time,dt){
   if(!this.loaded)return
-  this.r.info.reset()
+  this.r.info.reset();this.U.damaged.value=0
   const cfg=this.cfg,U=this.U,cam=this.cam
   U.special.value=cfg.car===9?2:cfg.car===6?1:0
   U.insignia.value=cfg.insignia
@@ -275,7 +300,7 @@ export class Road {
   U.beam.value=+(d.flash>0&&(d.flash>.32||d.flash<.19))
   const speed=d.v/88
   const cockpit=view===1,hood=view===2
-  this.follow=approach(this.follow,menu?0:clamp(d.lat*.079,-.9,.9),8,dt)
+  this.follow=approach(this.follow,menu?0:clamp(d.lat*.064,-.77,.77),10,dt)
   let fov=menu?40:cockpit?64:hood?59:54
   this.pace=approach(this.pace??speed,speed,6,dt)
   cam.fov=fov+(menu?0:this.pace*(cockpit?11:15)-d.shake*4)+Math.max(0,1.42-cam.aspect)*18
@@ -289,6 +314,7 @@ export class Road {
    if(f>.001)cam.position.lerp(new T.Vector3(d.x+2.55,.561,-axle-.42-.09*Math.sin(time*.5)),f)
    cam.lookAt(d.x+.93*f,.754-.39*f,-axle*f)
    cam.setViewOffset(innerWidth,innerHeight,cam.aspect>1.2?-innerWidth*.133:0,cam.aspect>1.2?innerHeight*(document.body.dataset.trim==="yes"?.015:.108):innerHeight*.188,innerWidth,innerHeight)
+   if(d.inspect)cam.setViewOffset(innerWidth,innerHeight,0,innerHeight*.09,innerWidth,innerHeight)
    tilt=.013
   }else{
    cam.clearViewOffset()
@@ -303,36 +329,40 @@ export class Road {
   }
   this.bg.bearing.value=.027*Math.sin(d.s*.007272)+cam.rotation.y*.043
   this.bg.tilt.value=menu?.055:-tilt*1.19;this.bg.aspect.value=cam.aspect
-  const limit=cfg.quality===1?285:480
+  const cheap=cfg.quality===1||this.scale<.77
+  const limit=cheap?320:480
+  const rear=cockpit&&!menu&&time-this.cabin.lastMirror>(cheap?.059:.032)
+  const probe=(menu||view===0)&&time-this.lastCapture>(menu?4:cheap?.036:.067)
+  const behind=rear?234:probe?136:105
   this.track.forEach((m,i)=>{
    let z=mod(d.s-i*96+1728,3456)-1728
-   m.visible=!menu&&z<(cockpit?276:156)&&z>-limit
+   m.visible=!menu&&z<behind&&z>-limit
    m.position.z=z;m.renderOrder=-120+z*.19
   })
   this.turnAngle=menu?0:d.steer*.126
   this.count=0
   if(!menu)for(const t of d.traffic){
    let z=d.s-t.s
-   if(z>(cockpit?116:10)||z< -limit||z>10&&time-this.cabin.lastMirror<=(cfg.quality===1?.062:.032))continue
-   this.drawCar(t.model,t.x,z,t.rot+(t.bump||0)*Math.sin(t.hit*9)*.29,0,palette[t.color],t.brake,t.turn&&Math.sin(d.age*11)>0?t.turn:0,false,t.v)
+   if(z>(rear?116:view===0?9:3)||z< -limit)continue
+   this.drawCar(t.model,t.x,z,t.rot+t.spin,0,palette[t.color],t.brake,t.turn&&Math.sin(d.age*11)>0?t.turn:0,false,t.v,t.damage)
   }
-  if(!menu&&d.remote){
+  if(!menu&&d.remote&&d.s-d.remote.s<(rear?116:view===0?9:3)){
    const o=d.remote
-   this.drawCar(o.model,o.x,d.s-o.s,o.yaw,o.roll,o.color,o.brake,0,false,o.v)
+   this.drawCar(o.model,o.x,d.s-o.s,o.yaw,o.roll,o.color,o.brake,0,false,o.v,o.damage)
   }
   if(menu||view===0){
-   this.drawCar(cfg.car,d.x,0,d.yaw+d.spin,d.roll+d.kick*.45,cfg.bodyColor,d.brake,0,true,d.v)
+   this.drawCar(cfg.car,d.x,0,d.yaw+d.spin,d.roll+d.kick*.45,cfg.bodyColor,d.brake,0,true,d.v,d.damage)
    const body=this.pool[this.count-1].car
    body.rotation.x=d.pitch*.54
    body.position.y=Math.abs(d.pitch)*.24
   }
   for(let i=this.count;i<this.pool.length;i++)this.pool[i].car.visible=this.pool[i].ground.visible=false
-  const r=this.r,cheap=cfg.quality===1||this.scale<.77
+  const r=this.r
   r.getDrawingBufferSize(U.buf.value)
   const capture=menu||view===0
   U.probeReady.value=0
   if(this.wasMenu!==menu){this.lastCapture=-10;this.wasMenu=menu}
-  if(capture&&time-this.lastCapture>(menu?4:cheap?.22:.067)){
+  if(capture&&time-this.lastCapture>(menu?4:cheap?.036:.067)){
    this.lastCapture=time
    const own=this.pool[this.count-1]
    own.car.visible=own.ground.visible=false
@@ -342,43 +372,63 @@ export class Road {
    for(const m of distant)m.visible=false
    for(let i=0;i<this.count-1;i++){
     const o=this.pool[i]
-    if(Math.abs(o.car.position.z)>46){o.ground.visible=o.car.visible=false;hidden.push(o)}
+    if(Math.abs(o.car.position.z)>(cheap?18:46)){o.ground.visible=o.car.visible=false;hidden.push(o)}
    }
    this.envCam.position.set(d.x,1.27,0)
    U.wet.value=0
-   this.envCam.update(r,this.scene)
+   if(!menu&&cheap&&this.envCam.coordinateSystem===r.coordinateSystem&&this.probeBuilt){
+    // Spread the six views over separate frames instead of a six-render spike.
+    this.envCam.updateMatrixWorld()
+    this.face=((this.face??0)+1)%6
+    r.setRenderTarget(this.envRT,this.face)
+    r.render(this.scene,this.envCam.children[this.face])
+    r.setRenderTarget(null)
+   }else{
+    this.envCam.update(r,this.scene)
+    this.probeBuilt=!menu
+   }
    U.wet.value=menu?1:[0,.76,1,.34,1][cfg.wet]
    for(const m of distant)m.visible=true
-   for(let o of hidden)o.ground.visible=o.car.visible=true
+   for(let o of hidden){o.car.visible=true;o.ground.visible=Math.abs(o.car.position.z)<(cfg.quality===1?60:125)}
    own.car.visible=own.ground.visible=true
    U.probe.value=this.envRT.texture
   }
   U.probeReady.value=+capture
   if(menu||cfg.wet&&(!cheap||time-(this.wetAt??-1)>.032||this.lastView!==view)){
    this.lastView=view;this.wetAt=time
-   const width=cheap?288:Math.min(832,Math.floor(U.buf.value.x*.5))
+   const width=cheap?(menu?536:400):Math.min(832,Math.floor(U.buf.value.x*.5))
    this.poolRT.setSize(width,Math.round(width/cam.aspect))
    U.puddles.value=null;U.reflection.value=1
    const trim=this.track.filter(m=>m.visible&&(m.position.z< -(cheap?64:158)||m.position.z>120))
    for(const m of trim)m.visible=false
    const culled=this.pool.filter(o=>o.car.visible&&Math.abs(o.car.position.z)>(cheap?55:115))
    for(const o of culled)o.car.visible=o.ground.visible=false
+   const own=this.pool[this.count-1]
+   const silhouette=cfg.quality===1&&!menu&&view===0
+   if(silhouette)own.car.geometry=this.models[cfg.car].geometry
    r.setRenderTarget(this.poolRT)
    r.render(this.scene,cam)
+   if(silhouette)own.car.geometry=this.chaseGeo
    r.setRenderTarget(null)
    for(const m of trim)m.visible=true
-   for(const o of culled)o.car.visible=o.ground.visible=true
+   for(const o of culled){o.car.visible=true;o.ground.visible=Math.abs(o.car.position.z)<(cfg.quality===1?60:125)}
    U.puddles.value=this.poolRT.texture;U.reflection.value=0
   }
   this.impact.draw(d,menu,U.buf.value.y)
-  const msaa=menu&&cfg.quality!==1?4:0
+  const msaa=menu?(cheap?2:4):0
   if(this.lens.target.samples!==msaa){
    this.lens.target.dispose();this.lens.target.samples=msaa
   }
-  if(cheap)this.r.render(this.scene,cam)
-  else this.lens.draw(this.r,this.scene,cam,d,menu)
+  this.lens.target.setSize(U.buf.value.x,U.buf.value.y)
+  if(cheap&&!menu&&view){
+   // The lower windscreen is occluded by the cabin/bonnet. Keep extra room for head motion.
+   const cut=Math.floor(U.buf.value.y*(cockpit?.226:.19))
+   this.lens.target.scissor.set(0,cut,U.buf.value.x,U.buf.value.y-cut);this.lens.target.scissorTest=true
+  }
+  this.lens.draw(r,this.scene,cam,d,menu,cheap&&!menu)
+  this.lens.target.scissorTest=false
   this.impact.trails.visible=this.impact.smoke.visible=false
-  if(cockpit&&!menu&&time-this.cabin.lastMirror>(cheap?.062:.032)){
+  if(rear){
    this.cabin.lastMirror=time
    U.wet.value=0
    const m=this.mirror

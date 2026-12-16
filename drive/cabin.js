@@ -1,3 +1,5 @@
+import {badge} from './marks.js'
+import {dent} from './contact.js'
 import * as T from './three.js'
 import {specs,clamp,approach,underground,districts,zone} from './sim.js'
 const pi=Math.PI
@@ -9,6 +11,15 @@ function batch(group){
   m.updateMatrix()
   const geo=m.geometry.index?m.geometry.toNonIndexed():m.geometry
   geo.applyMatrix4(m.matrix)
+  // Trim tiles are mapped in metres, independent of the size of each part.
+  const repeat=m.material.userData.scale
+  if(repeat){
+   const {position:p,uv}=geo.attributes
+   for(let i=0;i<p.count;i++){
+    const z=p.getZ(i)
+    uv.setXY(i,(p.getX(i)+z*.41)*repeat,(p.getY(i)-z*.75)*repeat)
+   }
+  }
   if(!parts.has(m.material))parts.set(m.material,[])
   parts.get(m.material).push(geo)
   group.remove(m)
@@ -29,9 +40,42 @@ function display(w,h){
  map.generateMipmaps=false;map.minFilter=T.LinearFilter
  return {g:canvas.getContext('2d'),map,material:new T.MeshBasicMaterial({map})}
 }
-function dial(mph,rpm){
+// Bake the weave, perforations and brushed alloy once. Mipmaps keep them
+// stable around the steering rim when the driver's head moves.
+function swatch(type){
+ const c=document.createElement('canvas');c.width=c.height=256
+ const g=c.getContext('2d'),pixels=g.createImageData(256,256)
+ let seed=23934
+ for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+  seed=(seed*16807)%2147483647
+  const grain=seed/2147483647-.5
+  const u=(x+y)%16,v=(x-y+256)%16
+  let l
+  if(type==='weave')l=58+((u<8)===(v<8)?u:v)%8*6+grain*14
+  if(type==='brushed')l=167+12*Math.cos(y*5.55)+9*Math.cos(y*1.9)+grain*38
+  if(type==='grip'){
+   const r=Math.hypot(u-8,v-8)
+   l=r<3?19:r<4?130:76+grain*37
+  }
+  if(type==='hide')l=76+grain*37+8*Math.sin(x*.32+Math.sin(y*.8)*3.2)
+  if(type==='walnut')l=111+16*Math.sin(y*.45+Math.sin(x*.05)*1.4)+grain*28
+  const j=4*(y*256+x)
+  pixels.data[j]=l;pixels.data[j+1]=l;pixels.data[j+2]=l;pixels.data[j+3]=255
+ }
+ g.putImageData(pixels,0,0)
+ const map=new T.CanvasTexture(c)
+ map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping
+ map.anisotropy=2
+ return map
+}
+function dial(mph,rpm,classic,sport){
  const {g,material}=display(384,384)
- g.fillStyle='#060a10';g.fillRect(0,0,384,384);g.translate(192,192)
+ const face=g.createRadialGradient(174,149,16,192,192,192)
+ face.addColorStop(0,classic?'#494442':sport?'#303946':'#232e3a');face.addColorStop(.73,'#0b1019');face.addColorStop(1,'#010206')
+ g.fillStyle=face;g.fillRect(0,0,384,384);g.translate(192,192)
+ g.strokeStyle=classic?'#cac1b6':sport?'#e74a33':'#8995a5'
+ g.lineWidth=4;g.beginPath();g.arc(0,0,181,2.37,7.06);g.stroke()
+ g.strokeStyle='#3c4751';g.lineWidth=2;g.beginPath();g.arc(0,0,97,2.37,7.06);g.stroke()
  g.textAlign='center';g.textBaseline='middle'
  for(let i=0;i<=40;i++){
   const a=2.37+i*.117
@@ -48,6 +92,7 @@ function dial(mph,rpm){
 export class Cabin{
  constructor(leather,sky){
   this.skyMap=sky
+  this.trimMaps=Object.fromEntries(['weave','brushed','grip','hide','walnut'].map(k=>[k,swatch(k)]))
   this.leather=leather;leather.colorSpace=T.SRGBColorSpace
   this.rear=new T.WebGLRenderTarget(448,112)
   this.eye=new T.PerspectiveCamera(70,1,.025,6)
@@ -66,7 +111,7 @@ export class Cabin{
   if(this.scene){
    const materials=new Set()
    this.scene.traverse(m=>{if(m.isMesh){m.geometry.dispose();materials.add(m.material)}})
-   for(let m of materials){if(m.map&&m.map!==this.rear.texture&&m.map!==this.leather)m.map.dispose();m.dispose()}
+   for(let m of materials){if(m.map&&m.map!==this.rear.texture&&m.map!==this.leather&&!Object.values(this.trimMaps).includes(m.map))m.map.dispose();m.dispose()}
   }
   const cfg=d.cfg,id=cfg.car,classic=id===5,truck=id===3||id===6,sport=id===8||id===1||id===4
   const scene=this.scene=new T.Scene(),dash=new T.Group(),wheel=this.wheel=new T.Group(),hood=this.hood=new T.Group()
@@ -75,9 +120,27 @@ export class Cabin{
   const black=phong(0x2a2b32,17,0x191b1f),leather=phong(0x7383a1,22,0x333337,this.leather)
   const trim=phong(0x444953,35,0x777c83),metal=phong(0x90959d,48,0xf5f6f9),rubber=phong(0x25272c,6,0x16171a)
   const accent=phong([0x6388bb,0xbd2725,0x9aa9c1,0x776859,0xb43027,0x764524,0x9299a3,0xea5426,0xb32721,0xb22622][id],29)
+  const muscle=id===7||id===9,wood=classic||id===3
+  function grain(mat,map,scale){
+   mat.map=map;mat.userData.scale=scale
+   return mat
+  }
+  grain(black,this.trimMaps.hide,4.1);black.color.setHex(0x898b93)
+  grain(leather,this.leather,3.9);leather.color.setHex(0x898fa1)
+  grain(metal,this.trimMaps.brushed,4)
+  const grip=grain(phong(0x999ca4,24,0x48484b),this.trimMaps.grip,6.6)
+  const fascia=grain(phong(wood?0xc48d68:0xa5acb4,31,0x59606a),wood?this.trimMaps.walnut:this.trimMaps.weave,4.8)
+  const thread=new T.MeshBasicMaterial({color:muscle||sport?0xc65445:0x9ca5af})
   const glow=new T.MeshBasicMaterial({color:0xdaebff}),red=new T.MeshBasicMaterial({color:0xff4836})
   this.paint=phong(cfg.bodyColor,57,0xefefff)
+  this.crush={value:new T.Vector2()}
   this.paint.onBeforeCompile=shader=>{
+   shader.uniforms.bends=this.crush
+   shader.vertexShader='uniform vec2 bends;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    vec3 transformed=position;
+    float depth=mix(bends.x,bends.y,smoothstep(-.02,.66,position.x))*smoothstep(1.33,2.23,-position.z);
+    transformed.y+=depth*(.18+.068*sin(18.*position.z+position.x*6.)+.041*sin(14.*position.x));
+    transformed.z+=depth*.21;`)
    shader.uniforms.bg=this.skyMap
    shader.fragmentShader='uniform sampler2D bg;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
     vec3 reflected=reflect(-normalize(vViewPosition),normal);
@@ -107,31 +170,53 @@ export class Cabin{
   // Cowl, side glass frames and headliner surround the driver's eye in metres.
   block(dash,black,.315,-.451,-.937,1.94,.47,.399,.096)
   block(dash,leather,.315,-.282,-.932,1.94,.135,.339,.059)
+  // Sculpted instrument rail with a recessed passenger-side trim insert.
+  block(dash,fascia,.84,-.302,-.722,1.016,.124,.074,.028)
+  block(dash,fascia,-.453,-.287,-.676,.32,.163,.052,.028)
+  pipe(dash,leather,.037,[-.597,-.224,-.687],[-.304,-.209,-.693],[.26,-.21,-.717],[.767,-.214,-.694],[1.22,-.239,-.668])
+  pipe(dash,metal,.002,[.512,-.252,-.67],[.89,-.248,-.673],[1.23,-.27,-.666])
+  for(let j=0;j<149;j++){
+   const x=-.57+j*.012
+   if(x<-.278||x>.5)block(dash,thread,x,-.209-.018*x*x,-.654,.007,.0015,.0016,0)
+  }
   for(let s of [-1,1]){
    const x=.325+s*.943
    block(dash,black,x,-.416,-.259,.124,.408,1.22,.044)
    pipe(dash,trim,.018,[x,-.235,.15],[x,-.219,-.49],[x,-.179,-.899])
    const frame=[[.325+s*.734,.37,-.34],[.325+s*.794,.212,-.493],[.325+s*.87,-.02,-.732],[.325+s*.922,-.23,-.98]]
-   pipe(dash,black,truck?.059:.046,...frame)
+   pipe(dash,black,truck?.054:.043,...frame)
+   pipe(dash,fascia,.028,[x-s*.067,-.29,.07],[x-s*.079,-.265,-.31],[x-s*.082,-.259,-.574],[x-s*.109,-.27,-.692])
+   pipe(dash,accent,.003,[x-s*.095,-.28,.07],[x-s*.105,-.25,-.329],[x-s*.116,-.244,-.626])
+   pipe(dash,metal,.007,[x-s*.076,-.266,-.367],[x-s*.108,-.259,-.433],[x-s*.092,-.266,-.54])
+   const tweeter=mesh(dash,new T.SphereGeometry(1,16,8),grip,x-s*.097,-.188,-.773)
+   tweeter.scale.set(.056,.039,.089)
    pipe(dash,trim,.012,...frame.map(([a,b,c])=>[a-s*.036,b,c+.017]))
    pipe(dash,rubber,.009,...frame.map(([a,b,c])=>[a+s*.051,b,c]))
   }
   if(id!==4){
-   block(dash,black,.32,.455,-.513,1.74,.27,.28,.05)
+   block(dash,black,.32,.475,-.513,1.74,.27,.28,.05)
+   block(dash,rubber,-.052,.359,-.536,.393,.093,.08,.024)
+   block(dash,trim,-.052,.317,-.532,.316,.004,.043,.002)
+   block(dash,black,.247,.367,-.604,.178,.136,.161,.031)
+   for(const x of [-.24,.133])block(dash,metal,x,.333,-.512,.019,.02,.03,.004)
    pipe(dash,trim,.012,[-.47,.32,-.57],[.25,.337,-.575],[1.09,.313,-.57])
   }
   for(const [y,r,m] of [[-.282,.009,accent],[-.297,.004,metal],[-.311,.005,black]]){
    pipe(dash,m,r,[-.65,y-.015,-.6],[-.39,y,-.613],[.02,y,-.71],[.3,y,-.77],[.62,y+.012,-.76],[1.31,y-.014,-.76])
   }
-  for(let i=0;i<98;i++)block(dash,trim,-.57+.015*i,-.241,-.667,.009,.002,.003,0)
+
   // Arched instrument binnacle with separate chrome bezels and mechanical needles.
   const cx=-.041
   block(dash,black,cx,-.248,-.764,.447,.254,.21,.092)
-  pipe(dash,leather,.021,[-.28,-.24,-.661],[-.224,-.154,-.665],[cx,-.123,-.663],[.135,-.154,-.665],[.199,-.24,-.661])
+  if(!muscle&&!classic)pipe(dash,leather,.021,[-.28,-.24,-.661],[-.224,-.154,-.665],[cx,-.123,-.663],[.135,-.154,-.665],[.199,-.24,-.661])
   this.needles=[]
   for(let s of [-1,1]){
    const x=cx+s*.106,y=-.224
-   disc(dash,dial(!cfg.units,s<0),x,y,-.65,.08)
+   if(muscle||classic){
+    ring(dash,fascia,x,y,-.666,.094,.011)
+    ring(dash,metal,x,y,-.654,.089,.002)
+   }
+   disc(dash,dial(!cfg.units,s<0,classic,sport),x,y,-.65,.08)
    ring(dash,metal,x,y,-.65,.081,.0045);ring(dash,trim,x,y,-.646,.076,.0025)
    const pin=new T.Group();pin.position.set(x,y,-.643);dash.add(pin);this.needles.push(pin)
    block(pin,red,.028,0,0,.082,.0026,.002,0)
@@ -142,12 +227,33 @@ export class Cabin{
   // Inset screen, aluminium vent vanes, knurled climate knobs and control bank.
   const consoleGroup=new T.Group();consoleGroup.position.set(.358,-.237,-.641);consoleGroup.rotation.y=-.245
   dash.add(consoleGroup)
-  const w=truck?.295:sport?.312:.277,h=truck?.163:.137
+  consoleGroup.position.set(truck?.382:sport?.331:.36,truck?-.254:classic?-.276:-.239,truck?-.643:-.631)
+  consoleGroup.rotation.y=sport?-.46:truck?-.125:-.263
+  const w=truck?.272:sport?.249:classic?.214:.277,h=truck?.19:sport?.122:classic?.103:.137
+  block(consoleGroup,fascia,0,-.106,-.019,w+.077,h+.27,.079,.038)
+  for(const s of [-1,1]){
+   pipe(consoleGroup,metal,.004,[s*(w*.5+.029),h*.5,-.003],[s*(w*.5+.029),-.108,.025],[s*.144,-.26,.066])
+   pipe(consoleGroup,accent,.0025,[s*(w*.5+.034),h*.48,.001],[s*(w*.5+.034),-.109,.027],[s*.15,-.26,.066])
+  }
   block(consoleGroup,trim,0,0,0,w+.024,h+.023,.048,.016)
   block(consoleGroup,black,0,0,.022,w+.014,h+.016,.013,.013)
   this.screen=display(512,244)
   mesh(consoleGroup,new T.PlaneGeometry(w,h),this.screen.material,0,0,.033)
   function vent(group,x,y,z,width){
+   if(sport||classic){
+    for(const side of [-1,1]){
+     const a=x+side*.032
+     disc(group,black,a,y,z+.011,.03)
+     ring(group,metal,a,y,z+.018,.029,.0032)
+     ring(group,trim,a,y,z+.016,.025,.0025)
+     for(let n=0;n<8;n++){
+      const t=n*pi/4
+      block(group,trim,a+.014*Math.sin(t),y+.014*Math.cos(t),z+.018,.0026,.02,.005,0).rotation.z=-t
+     }
+     disc(group,metal,a,y,z+.023,.006)
+    }
+    return
+   }
    block(group,metal,x,y,z,width,.072,.023,.017)
    block(group,black,x,y,z+.006,width-.006,.066,.02,.015)
    for(let j=-2;j<=2;j++)block(group,trim,x,y+.011*j,z+.019,width-.017,.003,.012,0)
@@ -155,7 +261,7 @@ export class Cabin{
   }
   vent(dash,-.388,-.259,-.626,.155)
   for(let s of [-1,1]){
-   vent(consoleGroup,s*.08,-.136,.028,.136)
+   vent(consoleGroup,s*.08,truck?-.15:classic?-.113:-.136,.028,.136)
    ring(consoleGroup,metal,s*.116,-.21,.061,.023,.005);disc(consoleGroup,rubber,s*.116,-.21,.065,.021)
    block(consoleGroup,glow,s*.116,-.195,.066,.002,.009,.001,0)
    block(dash,metal,cx+s*.15,-.261,-.566,.033,.106,.013,.012).rotation.z=-s*.208
@@ -163,20 +269,29 @@ export class Cabin{
    if(s===1)block(dash,black,cx+s*.145,-.232,-.553,.003,.016,.002,0)
    block(dash,rubber,cx+s*.15,-.317,-.574,.175,.028,.026,.009).rotation.z=s*.173
   }
-  block(consoleGroup,red,0,-.136,.051,.009,.009,.004,0).rotation.z=.78
+  for(let j=-2;j<=2;j++){
+   block(consoleGroup,trim,j*.031,-.202,.056,.027,.022,.012,.003)
+   block(consoleGroup,glow,j*.031,-.197,.063,.009,.0017,.002,0)
+  }
+  block(consoleGroup,red,0,truck?-.15:classic?-.113:-.136,.051,.009,.009,.004,0).rotation.z=.78
   batch(consoleGroup)
   // The steering rack rotates independently of the static paddles.
   wheel.position.set(cx,-.295,-.491);wheel.rotation.order='XYZ';wheel.rotation.x=-.255
   const radius=truck?.186:sport?.168:.177
-  ring(wheel,classic?accent:leather,0,0,0,radius,classic?.014:.021)
-  ring(wheel,trim,0,0,.012,radius-.016,.0021)
+  const rim=ring(wheel,classic?fascia:grip,0,0,0,radius,classic?.014:.021)
+  if(sport){
+   const a=rim.geometry.attributes.position
+   for(let i=0;i<a.count;i++)a.setY(i,a.getY(i)*(.89+.11*Math.abs(a.getX(i)/radius)))
+   rim.geometry.computeVertexNormals()
+  }
+  if(!sport)ring(wheel,trim,0,0,.012,radius-.016,.0021)
   for(let j=0;j<98;j++){
    let a=j*2*pi/98
-   block(wheel,metal,Math.cos(a)*(radius-.017),Math.sin(a)*(radius-.017),.013,.0047,.0012,.0012,0).rotation.z=a+pi*.5
+   block(wheel,thread,Math.cos(a)*(radius-.014),Math.sin(a)*(radius-.014)*(sport?.89+.11*Math.abs(Math.cos(a)):1),.016,.006,.0015,.0015,0).rotation.z=a+pi*.5
   }
-  block(wheel,accent,0,radius,0,.013,.042,.041,.004)
+  if(!classic)block(wheel,accent,0,radius*(sport?.89:1),0,.013,.042,.041,.004)
   for(let s of [-1,1]){
-   pipe(wheel,rubber,.022,[s*.151,.079,0],[s*(radius-.008),.032,.004],[s*(radius-.006),-.035,0])
+   if(!classic)pipe(wheel,grip,.023,[s*.151,.079,0],[s*(radius-.008),.032,.004],[s*(radius-.006),-.035,0])
    block(wheel,metal,s*.104,-.006,.003,.122,.049,.02,.015).rotation.z=s*.21
    block(wheel,black,s*.109,0,.012,.101,.043,.02,.012).rotation.z=s*.21
    for(let j=0;j<3;j++){
@@ -185,10 +300,14 @@ export class Cabin{
    }
    block(wheel,trim,s*.032,-.106,0,.022,.133,.02).rotation.z=s*.22
   }
-  block(wheel,leather,0,-.009,.016,.15,.122,.058,.045)
+  block(wheel,metal,0,-.01,.011,.158,.126,.048,.048)
+  block(wheel,grip,0,-.009,.016,.15,.122,.058,.045)
   ring(wheel,metal,0,0,.05,.029,.002)
   disc(wheel,black,0,0,.051,.028)
-  for(let j=-1;j<=1;j++)block(wheel,metal,.009*j,0,.053,.005,.029,.003,0).rotation.z=-.48
+  const mark=display(192,192)
+  badge(mark.g,id,192)
+  mark.material.transparent=true
+  mesh(wheel,new T.PlaneGeometry(.042,.042),mark.material,0,0,.053)
   // Live rear image sits on a physical mirror in the cabin and follows head movement.
   const mirror=new T.Group();dash.add(mirror);mirror.position.set(.262,.244,-.548);mirror.rotation.y=-.178
   block(mirror,rubber,0,.066,-.051,.038,.119,.045,.011)
@@ -232,6 +351,7 @@ export class Cabin{
   if(this.last!==cfg.car||this.units!==cfg.units)this.build(d)
   const cockpit=view===1,eye=this.eye
   this.dash.visible=this.wheel.visible=cockpit
+  this.crush.value.set(dent(d.damage,0),dent(d.damage,1))
   this.paint.color.setHex(cfg.bodyColor)
   this.hood.position.set(cockpit?0:-.32,cockpit?-.16:-.109,cockpit?0:.53)
   const tube=underground(d.s),day=cfg.light===2
@@ -240,6 +360,7 @@ export class Cabin{
   this.key.color.setHex(tube?0xffae72:0xc7ddff)
   this.key.intensity=light*(1.17+.64*Math.cos(d.s*pi/(tube?4:12)))
   this.key.position.z=1.45+Math.sin(d.s*pi/12)*1.35
+  this.key.position.x=1.8*Math.sin(d.s*pi/24)
   this.wheel.rotation.z=-d.steer*1.13-d.yaw*.5-d.spin*.68
   this.needles[0].rotation.z=-2.37-4.68*d.rpm/8000
   this.needles[1].rotation.z=-2.37-4.68*d.v/89

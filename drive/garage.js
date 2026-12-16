@@ -100,10 +100,20 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   else b.face(0,.314,-L-(i===3?.188:i===5?.142:.143),-.137,.107,0xffffff,47)
  }
  b.face(0,.45,L+.133,.465,.136,0xffffff,14)
+ if(cfg.rolling){
+  for(let sign of [-1,1]){
+   const rr=i===9?.087:.063
+   for(let j=0;j<(i===9?1:2);j++){
+    const x=sign*(.657-.142*j)
+    b.bar([x,.22,L-.1],[x,.22,L+.039],rr,0x888d95,25,14)
+    b.bar([x,.22,L-.093],[x,.22,L+.041],rr*.79,0x080a10,13,14)
+   }
+  }
+ }
  for(let s of [-1,1]){
   for(let z of [-axle,axle]){
     const first=b.p.length/3
-    if(!lite)rim(b,W*s,z,s,cfg.rims)
+    if(!lite&&!cfg.rolling)rim(b,W*s,z,s,cfg.rims)
     else {
      let pt=(a,r,y)=>[s*(W+y),.35+Math.cos(a)*r,z+Math.sin(a)*r]
      for(let j=0;j<14;j++){

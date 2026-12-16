@@ -1,8 +1,10 @@
+import {apply,solve,chassis} from './contact.js'
 import {clamp,approach,lane} from './sim.js'
-const clock=()=>performance.now(),prefix='yh-pacific-v2-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const clock=()=>performance.now(),prefix='yh-pacific-v3-',alphabet='ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(7)),n=>alphabet[n%32]).join('')
 const valid=(a,max)=>Array.isArray(a)&&a.length===max.length&&a.every((n,i)=>Number.isInteger(n)&&n>=0&&n<=max[i])
 const clean=a=>a.every(Number.isFinite)
+const validImpulse=q=>Array.isArray(q)&&q.length===8&&clean(q)&&q.every((v,i)=>Math.abs(v)<=[3,4,120,120,180,1,1,1][i])&&q[7]>=0
 const round=x=>Math.round(x*100)/100
 export class Duo{
  constructor(d,handlers){
@@ -52,7 +54,7 @@ export class Duo{
   if(Number.isFinite(m.ping))return this.send({pong:m.ping})
   if(Number.isFinite(m.pong)&&m.pong===this.probe){let ms=clamp(clock()-m.pong,0,2000);this.ping=this.ping?this.ping*.56+.44*ms:ms;return}
   if(!this.active){
-   if(!valid(m.hello,[9,0xffffff])||(!this.host&&!valid(m.setup,[5,4,2,2,2])))return
+   if(!valid(m.hello,[9,0xffffff])||(!this.host&&!valid(m.setup,[5,4,2,2,3])))return
    this.saved=Object.fromEntries(['mode','start','wet','light','flow','density'].map(k=>[k,this.cfg[k]]))
    if(!this.host)[this.cfg.start,this.cfg.wet,this.cfg.light,this.cfg.flow,this.cfg.density]=m.setup
    this.cfg.mode=0
@@ -70,6 +72,19 @@ export class Duo{
    return
   }
   if(m.epoch!==this.epoch)return
+  if(!this.host&&validImpulse(m.impact)&&Number.isSafeInteger(m.id)&&m.id>this.lastHit){
+   this.lastHit=m.id
+   d.impulse(m.impact)
+   return
+  }
+  if(this.host&&validImpulse(m.tap)&&Number.isInteger(m.car)){
+   const t=d.traffic[m.car]
+   if(t&&t.generation===m.gen&&Math.abs(t.s-d.remote.s)<19&&Math.abs(t.x-d.remote.x)<5&&m.id>this.lastTap&&Number.isSafeInteger(m.id)){
+    this.lastTap=m.id
+    apply(t,m.tap);t.drift+=m.tap[0];t.hit=.47
+   }
+   return
+  }
   if(m.beam&&this.host){d.beams(d.remote);return}
   if(typeof m.hold==='boolean'){this.ui.hold(m.hold);return}
   if(!Number.isSafeInteger(m.n)||m.n<=this.rx||!Array.isArray(m.p)||m.p.length!==9||!clean(m.p))return
@@ -78,26 +93,31 @@ export class Duo{
   if(Math.abs(s-d.s)>5000||Math.abs(x)>8||v<0||v>96||Math.abs(lat)>22||Math.abs(y)>2||Math.abs(r)>1||Math.abs(kick)>2)return
   const lag=clamp(this.ping*.0005,0,.115)
   this.packet={s,x,v,lat,y,r,b,points,kick,lag,time:clock()}
-  if(this.host||!Array.isArray(m.t)||m.t.length!==d.traffic.length*8||!clean(m.t))return
+  if(Number.isInteger(m.damage)&&m.damage>=0&&m.damage<=4294967295)d.remote.damage=m.damage
+  if(this.host||!Array.isArray(m.t)||m.t.length!==d.traffic.length*10||!clean(m.t))return
   const t=m.t
   for(let i=0;i<d.traffic.length;i++){
-   const j=i*8,car=d.traffic[i],model=t[j+3],color=t[j+4]
+   const j=i*10,car=d.traffic[i],model=t[j+3],color=t[j+4]
    if(!valid([model,color],[9,8])||Math.abs(t[j])>2000||Math.abs(t[j+1])>8||t[j+2]<0||t[j+2]>105)continue
    const speed=t[j+2],pos=s+t[j]+speed*lag
-   const snap=Math.abs(car.s-pos)>4||model!==car.model||color!==car.color
+   const snap=car.generation!==t[j+9]||Math.abs(car.s-pos)>4||model!==car.model||color!==car.color
    if(snap){
-    Object.assign(car,{s:pos,x:t[j+1],model,color,passed:pos<d.s,whoosh:false,min:9,hit:0,
-     width:[.95,.99,.91,1,.92,.98,.96,.945,.955,.999][model],half:[2.31,2.29,2.15,2.48,2.04,2.46,2.42,2.434,2.34,2.577][model]})
+    Object.assign(car,chassis(model),{s:pos,x:t[j+1],color,passed:pos<d.s,whoosh:false,min:9,hit:0,drift:0,generation:t[j+9]})
    }
-   car.v=speed;car.error=pos-car.s;car.targetX=t[j+1];car.rot=clamp(t[j+5],-.4,.4);car.brake=+!!t[j+6];car.turn=Math.sign(t[j+7])
+   car.damage=t[j+8]>>>0
+   car.v=speed;car.error=pos-car.s;car.targetX=t[j+1];car.rot=clamp(t[j+5],-1,1);car.brake=+!!t[j+6];car.turn=Math.sign(t[j+7])
   }
  }
  reset(){
   const d=this.d
   d.follower=!this.host
   if(d.follower)d.x=lane(2)
-  d.remote={model:this.identity[0],color:this.identity[1],x:lane(this.host?2:1),s:d.s,v:29,yaw:0,roll:0,brake:0,points:0}
+  this.lastHit=this.hitSeq=this.tapSeq=this.lastTap=this.lock=this.nextHit=0
+  d.remote={...chassis(this.identity[0]),color:this.identity[1],x:lane(this.host?2:1),s:d.s,v:29,yaw:0,roll:0,brake:0,points:0}
   this.packet=null;this.posted=this.trafficAt=-1000
+ }
+ trafficHit(car,gen,tap){
+  this.send({epoch:this.epoch,car,gen,tap,id:++this.tapSeq})
  }
  hold(value){
   if(this.restarting)this.pendingPause=value
@@ -118,7 +138,18 @@ export class Duo{
    const target=p.s+p.v*age,side=clamp(p.x+p.lat*age,-7.25,7.25)
    const delta=target-o.s
    o.s=Math.abs(delta)>5?target:approach(o.s+(age<.21?p.v*dt:0),target,31,dt)
-   o.x=approach(o.x,side,34,dt);o.v=p.v;o.yaw=approach(o.yaw,p.y+p.kick,25,dt)
+   o.x=approach(o.x,side,34,dt);o.v=p.v;o.lat=p.lat;o.yaw=approach(o.yaw,p.y+p.kick,25,dt)
+   // Only one peer computes the two complementary impulses. Allow time for
+   // the corrected position to travel back before evaluating a second hit.
+   if(this.host&&age<.21&&now>=this.lock){
+    const hit=solve(d,o,now>=(this.nextHit||0))
+    if(hit){
+     d.impulse(hit.a)
+     this.send({impact:hit.b,id:++this.hitSeq,epoch:this.epoch})
+     this.lock=now+clamp(this.ping+50,85,320)
+     if(hit.speed>.32)this.nextHit=now+460
+    }
+   }
    o.roll=p.r;o.brake=p.b;o.points=p.points
    if(!this.host&&(d.s<o.s-90||d.s>o.s+245)){
     d.s=o.s;d.x=lane(o.x>0?1:2);d.v=o.v;d.lat=0;d.clear()
@@ -128,10 +159,10 @@ export class Duo{
   }
   if(now-this.posted<23||this.channel?.dataChannel?.bufferedAmount>16384)return
   this.posted=now
-  const m={n:this.seq++,epoch:this.epoch,p:[round(d.s),round(d.x),round(d.v),round(d.lat),round(d.yaw),round(d.roll),round(d.brake),d.points,round(d.spin)]}
+  const m={damage:d.damage,n:this.seq++,epoch:this.epoch,p:[round(d.s),round(d.x),round(d.v),round(d.lat),round(d.yaw),round(d.roll),round(d.brake),d.points,round(d.spin)]}
   if(this.host&&now-this.trafficAt>=72){
    this.trafficAt=now;m.t=[]
-   for(const t of d.traffic)m.t.push(round(t.s-d.s),round(t.x),round(t.v),t.model,t.color,round(t.rot),t.brake,t.turn)
+   for(const t of d.traffic)m.t.push(round(t.s-d.s),round(t.x),round(t.v),t.model,t.color,round(t.rot+t.spin),t.brake,t.turn,t.damage,t.generation)
   }
   this.send(m)
  }

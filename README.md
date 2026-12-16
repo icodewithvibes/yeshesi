@@ -1,14 +1,14 @@
 # YesHesi
 
-An original WebGL 2 highway game. Choose one of ten cars, drag in the showroom to orbit, scroll to zoom and select Customize for per-car paint, wheel, tint, wing, badge and livery settings. The Garage tab offers a 3.456 km loop with six starting districts, a daily seeded 90-second run three-minute Sprint, ten-minute Endurance, Cruise and free driving. Records are local. The daily traffic seed changes at UTC midnight. Settings and personal builds persist where the browser permits local storage.
+[Play YesHesi](https://icodewithvibes.github.io/yeshesi/) · [Play the original](https://icodewithvibes.github.io/yeshesi/classic.html)
 
-[Play YesHesi](https://icodewithvibes.github.io/nightshift-express/) · [Play the original](https://icodewithvibes.github.io/nightshift-express/classic.html)
+An original WebGL 2 highway game. Choose one of ten cars, drag in the showroom to orbit, scroll to zoom and select Customize for per-car paint, wheel, tint, wing, badge and livery settings. The Garage tab offers a 3.456 km loop with six starting districts, a daily seeded 90-second run, three-minute Sprint, ten-minute Endurance, Cruise and free driving. Records are local. The daily traffic seed changes at UTC midnight. Settings and personal builds persist where the browser permits local storage.
 
 ## Two-driver free drive
 
 Pick your car, open **Online**, then choose **Create room**. Share the seven-character code privately. Your partner opens **Online**, enters the code and selects **Join**. The session starts automatically. Either driver can pause, resume or restart the pair. Choose Garage to disconnect. The other player can keep driving solo.
 
-The host sets traffic, district, conditions and daylight. Both players see the other car and paint color. Fine custom parts stay local. The two human drivers pass through one another. AI traffic and barriers are solid. The second driver regroups near the host when more than 90 m behind or 245 m ahead. The HUD shows the other driver's distance and estimated round-trip time. No ranked records are saved in a room.
+The host sets traffic, district, conditions and daylight. Both players see the other car and paint color. Fine custom parts stay local. Drivers can collide with each other, traffic and barriers. The host resolves contact between the two players. Each driver repairs their own car. The second driver regroups near the host when more than 90 m behind or 245 m ahead. The HUD shows the other driver's distance and estimated round-trip time. No ranked records are saved in a room.
 
 The room uses bundled PeerJS 1.5.4 (MIT), public PeerJS signaling and a browser WebRTC data channel. Only connect with someone you trust. Network addresses may be visible to a peer. Restrictive networks can prevent connections. The game times out rather than keeping a frozen second car on the road. It has no dedicated relay service.
 
@@ -25,20 +25,26 @@ Open the packaged YesHesi.html in Chrome or Edge. Solo runs work offline. Online
 | C | Chase, cockpit or hood camera |
 | Z / X | Look left / right in the cockpit |
 | Q / E | Manual downshift / upshift |
+| V | Pause and inspect damage. Drag to orbit, scroll to zoom, Esc to resume |
+| B | Repair your car while keeping speed, position, score and impact count |
 | R | Restart the run |
 | M / F | Sound / fullscreen |
 | Esc or P | Pause. Esc also resumes |
 | Standard controller | Left stick, triggers, bottom face button for beams, left face button for camera, bumpers to shift, Start to drive or pause |
 
+Choose light, regular, rush-hour or empty roads. Regular uses 28 vehicles around the loop, down from 46.
+
 A pass scores once when your rear bumper clears traffic. Closing speed and minimum side clearance affect the award. A close pass with less than 65 cm clearance earns a Thread. A clean pass through a pair earns a Split. Alternate sides in quick succession for a Cut. Keep passing within 6.5 seconds to grow a chain. Contact ends the chain. Sport responds faster. Street lowers lateral grip and gives braking a larger effect on steering. These are game physics.
 
-ChromeOS defaults to the Chromebook preset on first launch. Use Settings → Graphics → Chromebook for a narrower render buffer and shorter scene range. Adaptive responds to measured frame time. Settings also has a frame counter. A GPU with hardware WebGL 2 acceleration is recommended.
+ChromeOS defaults to the Chromebook preset on first launch. Use Settings → Graphics → Chromebook for a render buffer up to 1366 pixels wide that adapts to frame time. Distant traffic uses simpler geometry, with less frequent mirror and reflection updates. Adaptive responds to measured frame time. Settings also has a frame counter. A GPU with hardware WebGL 2 acceleration is recommended.
 
 The Badges control cycles through Off, Factory, Signature and Blackout. Signature uses the larger door graphic. Only the Wackhawk and Hellcat get oversized rear-quarter vinyl. Inspect wheels brings the camera down to the brakes. Wet is pavement after rain. Rain and Storm add falling water, with wipers in the cockpit. Switch to Coastal fog for lower visibility.
 
 ## Building and testing
 
 - `node tools/test.mjs` uses Node 26 and checks the fixed-step simulation.
+- `node tools/contact-test.mjs` checks the collision solver, damage, repairs and traffic density.
+- `node tools/duo-test.mjs` checks multiplayer synchronization.
 - `python tools/package.py YesHesi.html` creates the standalone edition with inline modules, media and textures. Python 3.10+ is sufficient.
 - `blender -b --factory-startup --python-exit-code 1 -P tools/coachwork.py` regenerates the ten bodies, cabin components and simplified meshes. Tested with Blender 5.3. The command replaces the generated .blend and binary assets. The Blender project is a body workshop. Wheels, paint shaders and tuning parts are attached at runtime.
 - Append `?bench` to the local URL to expose the active simulation and frame timings as `window.bench` for browser tests. This view is opt-in and local.

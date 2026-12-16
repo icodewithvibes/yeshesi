@@ -25,7 +25,7 @@ export class Impact{
   const t=d.age-d.crashAt,side=d.hitSide,hard=d.force
   this.smoke.visible=this.trails.visible=!menu&&t>=0&&t<.99
   if(!this.trails.visible)return
-  const src=d.x-side*d.width,z=clamp(-d.hitZ,-d.half,d.half)
+  const src=d.x+d.hitX*d.width,z=clamp(-d.hitZ,-d.half,d.half)
   for(let i=0;i<this.speed.length;i++){
    const [a,b,c,e]=this.speed[i]
    const time=t-e*(d.wall?.36:.095)

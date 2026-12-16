@@ -1,3 +1,4 @@
+import {chassis,crush,apply,solve,settle,edge} from './contact.js'
 export const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v))
 export const approach=(x,y,k,dt)=>x+(y-x)*(1-Math.exp(-dt*k))
 export const lane=i=>(i-1.5)*3.98
@@ -28,26 +29,29 @@ export class Drive {
  reset(){
   const c=this.cfg
   this.car=specs[c.car];this.duration=duration[c.mode]||0;this.prevPass=null;this.splits=0;this.cuts=0
-  this.width=[.946,.985,.906,.99,.918,.977,.956,.945,.955,.999][c.car];this.half=[2.31,2.29,2.15,2.48,2.04,2.46,2.42,2.434,2.34,2.577][c.car]
+  Object.assign(this,chassis(c.car),{wallTime:0,hitX:0,lateralG:0,assist:0})
   this.start=c.start*576+64
   Object.assign(this,{s:this.start,x:lane(1),v:29,lat:0,steer:0,roll:0,yaw:0,rpm:4600,gear:3,cut:0,
    combo:1,chain:0,ttl:0,points:0,passes:0,hits:0,bestChain:0,peak:29,close:0,
    age:0,spin:0,spinRate:0,pitch:0,pitchRate:0,kick:0,kickRate:0,hitSide:0,force:0,crashAt:-10,hitZ:0,wall:false,look:0,impact:0,flash:0,cool:0,load:0,brake:0,shake:0,slip:0,done:false,shift:0})
   this.rng=random(c.mode===1?74023+Math.floor(Date.now()/86400000):93271+this.start)
   this.traffic=[]
-  this.spacing=[24,14,8.8][c.density]
-  for(let i=0;i<Math.floor(600/this.spacing);i++)this.spawn({},this.s+24+i*this.spacing,true)
+  this.spacing=[43,25,14,Infinity][c.density]
+  if(c.density===3)return
+  for(let i=0;i<Math.floor(600/this.spacing);i++)this.spawn({},this.s+41+i*this.spacing+this.rng()*this.spacing*.44,true)
   for(let i=0;i<4;i++)this.spawn({},this.s-30-i*23,true)
  }
  spawn(t,s,fresh=false){
   let rand=this.rng,l=Math.floor(rand()*4)
   for(let i=0;i<4;i++){
    let li=(l+i)%4
-   if(!this.traffic.some(o=>o!==t&&o.l===li&&Math.abs(o.s-s)<21)){l=li;break}
+   if(!this.traffic.some(o=>o!==t&&o.l===li&&Math.abs(o.s-s)<34)){l=li;break}
   }
-  let model=Math.floor(rand()*10),cruise=(23+(3-l)*3.4+rand()*6-(model===6?3:0))*[.8,1,1.23][this.cfg.flow]
-  Object.assign(t,{s,l,x:lane(l),v:cruise,cruise,model,color:Math.floor(rand()*9),width:[.95,.99,.91,1,.92,.98,.96,.945,.955,.999][model],
-   half:[2.31,2.29,2.15,2.48,2.04,2.46,2.42,2.434,2.34,2.577][model],passed:s<this.s,hit:0,brake:0,next:this.age+2+rand()*12,signal:0,move:0,to:l,turn:0,rot:0,min:9,asking:0,urgent:false,returning:false,whoosh:false})
+  const fleet=[0,2,3,6,2,0,2,3,7,5,2,6,9,2,8,1,4,0]
+  const model=fleet[Math.floor(rand()*fleet.length)]
+  const cruise=(23+(3-l)*3.25+rand()*4.8-(model===6?1.2:0))*[.8,1,1.23][this.cfg.flow]
+  Object.assign(t,{s,l,x:lane(l),v:cruise,cruise,...chassis(model),color:Math.floor(rand()*9),drift:0,generation:(t.generation||0)+1,
+   passed:s<this.s,hit:0,brake:0,next:this.age+2+rand()*12,signal:0,move:0,to:l,turn:0,rot:0,min:9,asking:0,urgent:false,returning:false,whoosh:false})
   if(fresh)this.traffic.push(t)
  }
  safe(t,l){
@@ -78,19 +82,44 @@ export class Drive {
  clear(){
   this.ttl=0;this.chain=0;this.combo=1;this.prevPass=null
  }
- hit(d,side,z=0,wall=false){
-  if(this.impact>0)return
-  this.clear();this.hits++;this.impact=1.45;this.shake=clamp(d/28,.18,1)
-  this.crashAt=this.age;this.hitSide=side;this.force=this.shake;this.hitZ=z;this.wall=wall
-  this.spinRate+=side*(wall?1.6:4.75)*this.force*(z<0?-1:1)
+ repair(){
+  this.damage=0
+  this.emit('repair')
+ }
+ hit(d,side,z=0,wall=false,x=-side){
+  this.clear();this.hits++;this.impact=1.45;this.shake=clamp(d/21,.12,1)
+  this.lateralG=0;this.assist=0
+  this.crashAt=this.age;this.hitSide=side;this.force=this.shake;this.hitZ=z;this.hitX=x;this.wall=wall
   this.kickRate=side*(wall?1.6:2.5)*this.force
   this.pitchRate+=(z<0?1:-1)*this.force*(wall?.38:1.02)
-  this.lat=side*(1.5+this.shake*3);this.steer=0;this.emit('hit',this.shake,-side)
+  this.emit('hit',this.shake,-side)
+ }
+ impulse(q){
+  apply(this,q)
+  if(q[7]>0)this.hit(q[7]*21,Math.sign(q[2])||-Math.sign(q[5]),q[6]*this.half,false,q[5])
+  this.confine()
+ }
+ confine(){
+  const max=edge(this),sign=Math.sign(this.x)
+  if(Math.abs(this.x)<=max)return
+  const approach=Math.max(0,this.lat*sign)
+  this.x=sign*max
+  if(approach>0){
+   this.lat=-sign*approach*.22
+   this.v=Math.max(0,this.v-approach*.36)
+   if(!this.wallTime&&(approach>.45||this.v>2)){
+    const side=sign*Math.sign(this.yaw+this.spin||sign)
+    const force=clamp((approach+this.v*.061)/14,.13,1)
+    this.hit(force*21,-sign,side*this.half*.52,true,sign)
+    this.spinRate-=sign*side*force*2.35
+    crush(this,sign,side*.51,force)
+    if(this.v>8)crush(this,sign,-side*.51,force*.72)
+    this.wallTime=.4
+   }
+  }
  }
  suspension(dt){
-  // Damped yaw, pitch and lateral suspension travel integrate at the physics rate.
-  this.spinRate-=dt*(62*this.spin+9.5*this.spinRate)
-  this.spin+=this.spinRate*dt
+  settle(this,dt)
   this.kickRate-=dt*(165*this.kick+12*this.kickRate)
   this.kick+=this.kickRate*dt
   const target=.011*this.load-.025*this.brake-.009*+(this.cut>.09)
@@ -109,27 +138,44 @@ export class Drive {
   this.rpm=approach(this.rpm,clamp(840+ratio*6750,970,7800),19,dt)
   this.load=approach(this.load,this.cut||ratio>1.01?0:k.gas,k.gas?9:15,dt)
   this.brake=approach(this.brake,k.brake,19,dt)
-  this.steer=approach(this.steer,k.steer,k.steer===0?13:street?6.8:9.3,dt)
+  const counter=this.lat*k.steer<-.18
+  const rate=street?(counter?9.7:!k.steer?11:6.8):(counter?16:!k.steer?14:9.8)
+  this.steer=approach(this.steer,k.steer,rate,dt)
   // Limit combined braking and turning by the available grip.
   // Short taps set up a gap. Countersteering settles lateral velocity before accelerating the other way.
   const authority=clamp(1.11-speed*.002, .89,1.08)
   let target=this.steer*clamp(speed*.46,0,13.1)*c.steer*authority
-  if(!street&&Math.abs(k.steer)<.04&&speed>18&&Math.abs(this.lat)<3.35){
-   const mid=clamp(Math.round(this.x/3.98),-1,1)*3.98
-   const miss=mid-this.x-this.lat*.134
-   if(Math.abs(miss)<.46&&this.traffic.some(t=>t.s>this.s-3&&t.s<this.s+37&&Math.abs(t.x-mid)<2.28)){
-    target+=clamp(miss*5.6,-1.45,1.45)
+  // On release, take up the last few centimetres only when two real cars
+  // define a usable opening. Never pull toward a lane marking or a lone car.
+  let guide=0
+  if(!street&&Math.abs(k.steer)<.04&&speed>18&&Math.abs(this.lat)<3.5&&this.impact<=0){
+   const end=this.x+this.lat*.153
+   let left=-Infinity,right=Infinity
+   for(const t of this.traffic){
+    const gap=t.s-this.s
+    if(gap< -4||gap>Math.max(12,(speed-t.v)*.82))continue
+    const x=t.x+clamp(t.rot*t.v*.19,-.42,.42)
+    if(x<end)left=Math.max(left,x+t.width)
+    else right=Math.min(right,x-t.width)
    }
+   const size=right-left,miss=(right+left)*.5-end
+   if(size>=2*this.width-.015&&size<2*this.width+.97&&Math.abs(miss)<.38)
+    guide=clamp(miss*5,-.94,.94)
   }
+  this.assist=approach(this.assist,guide,14,dt)
+  if(!k.steer)target+=this.assist
   const grip=(street?11.9:18.9)*([1,.97,.93,1,.88][this.cfg.wet]||1)*(.58+.42*c.steer)*Math.sqrt(1-.74*this.brake*this.brake)
   let demand=(target-this.lat)*(street?4.15:6.25)
-  if(this.lat*k.steer<-.26)demand*=1.3
+  if(counter)demand*=1.18
   this.slip=approach(this.slip,clamp(Math.abs(demand)/grip-1)*clamp(speed/25),7,dt)
-  this.lat+=clamp(demand,-grip,grip)*dt
+  // Slew lateral acceleration, not position. Countersteering unwinds the
+  // loaded suspension sooner while the tyres still obey the grip limit.
+  this.lateralG=approach(this.lateralG,clamp(demand,-grip,grip),counter?68:street?28:47,dt)
+  this.lat+=this.lateralG*dt
   if(speed<4)this.lat*=Math.exp(-dt*8)
   this.x+=this.lat*dt
   this.yaw=approach(this.yaw,Math.atan2(this.lat,Math.max(17,speed))*.74+this.steer*.039,10,dt)
-  this.roll=approach(this.roll,clamp(demand/grip,-1,1)*([.041,.027,.044,.063,.032,.053,.058,.037,.028,.048][this.cfg.car]),6,dt)
+  this.roll=approach(this.roll,clamp(this.lateralG/grip,-1,1)*([.041,.027,.044,.063,.032,.053,.058,.037,.028,.048][this.cfg.car]),6,dt)
   // Torque falls off in too tall a gear. Wet starts and heavy cornering share tyre grip.
   const traction=[1,.95,.88,.96,.81][this.cfg.wet]
   const launch=clamp(speed/22)
@@ -141,10 +187,8 @@ export class Drive {
   const acc=tractive-this.brake*(street?11:15)*traction-.48-coast-(c.drive*.415-.50)*(speed/c.limit)**2-this.slip*.75
   this.v=clamp(speed+acc*dt,0,c.limit)
   this.peak=Math.max(this.peak,this.v)
-  if(Math.abs(this.x)>8.205-this.width){
-   if(this.impact<=0){this.hit(Math.abs(this.lat)*1.5+speed*.055,-Math.sign(this.x),.4,true);this.v*=1-.21*this.force}
-   this.x=clamp(this.x,-8.205+this.width,8.205-this.width)
-  }
+  this.wallTime=Math.max(0,this.wallTime-dt)
+  this.confine()
   this.s+=this.v*dt
  }
  step(dt,k){
@@ -153,7 +197,7 @@ export class Drive {
   this.impact=Math.max(0,this.impact-dt);this.shake*=Math.exp(-6*dt)
   this.cool-=dt;this.flash=Math.max(0,this.flash-dt)
   if(this.ttl>0&&(this.ttl-=dt)<=0)this.clear()
-  this.driver(dt,k);this.suspension(dt)
+  this.suspension(dt);this.driver(dt,k)
   let far=this.s+450
   for(const t of this.traffic)far=Math.max(far,t.s)
   for(const t of this.traffic){
@@ -163,6 +207,7 @@ export class Drive {
     t.s+=ds;t.error=(t.error||0)-ds
     t.x=approach(t.x,t.targetX??t.x,26,dt)
    }else{
+   t.x-=t.drift
    if(t.s>this.s+760){
     const rear=Math.min(this.s-136,...this.traffic.map(o=>o.s))
     this.spawn(t,rear-this.spacing)
@@ -186,8 +231,11 @@ export class Drive {
     const r=this.remote,delta=r.s-t.s
     if(delta>0&&delta<gap&&Math.abs(t.x-r.x)<1.92){gap=delta;front=r.v}
    }
-   const want=Math.min(t.cruise,Math.max(0,front+(gap-8-t.v*.48)*.85))
-   t.brake=want<t.v-1?1:0;t.v+=clamp(want-t.v,-8,2.7)*dt
+   const want=Math.min(t.cruise,Math.max(0,front+(gap-7-t.v*.79)*.64))
+   // Brake progressively rather than flickering lamps on each speed correction.
+   const acc=clamp((want-t.v)*1.44,-9,2.36)
+   t.brake=acc< -1.65?1:acc>-.52?0:t.brake
+   t.v=Math.max(0,t.v+acc*dt)
    if(t.asking>0&&t.l===t.to){
     t.asking-=dt
     if(t.s-this.s<8)t.asking=0
@@ -195,7 +243,8 @@ export class Drive {
    }
    if(this.age>t.next&&t.l===t.to&&t.asking<=0){
     t.next=this.age+4+this.rng()*11
-    if(gap<34||this.rng()<.38)this.signal(t,gap<34||this.rng()<.5?-1:1)
+    if(gap<43&&front<t.cruise-1.35&&t.l>0)this.signal(t,-1)
+    else if(gap>67&&t.l<3&&t.v<34-t.l*2.85&&this.rng()<.34)this.signal(t,1)
    }
    if(t.l!==t.to){
     if(t.signal>0){
@@ -204,49 +253,47 @@ export class Drive {
     }else{
      // Recheck the landing lane as the player changes direction during an overtake.
      const forecast=this.x+this.lat*.32
-     if(!t.returning&&t.move<.55&&Math.abs(forecast-lane(t.to))<2.26&&t.s-this.s> -6&&t.s-this.s<10+Math.max(0,this.v-t.v)*1.08&&Math.abs(this.x-lane(t.l))>2.15)t.returning=true
-     const rate=t.returning?-.99:t.urgent?.89:.55
+     const blocked=(driver,x)=>Math.abs(x-lane(t.to))<2.26&&t.s-driver.s> -6&&t.s-driver.s<10+Math.max(0,driver.v-t.v)*1.08&&Math.abs(driver.x-lane(t.l))>2.15
+     if(!t.returning&&t.move<.55&&(blocked(this,forecast)||this.remote&&blocked(this.remote,this.remote.x+this.remote.lat*.32)))t.returning=true
+     const rate=t.returning?-.79:t.urgent?.84:.47
      t.move=clamp(t.move+dt*rate)
      t.x=lane(t.l)+3.98*t.turn*t.move*t.move*(3-2*t.move)
-     t.rot=approach(t.rot,t.turn*rate*.174*Math.sin(t.move*Math.PI),16,dt)
+     t.rot=approach(t.rot,Math.atan2(23.88*t.turn*rate*t.move*(1-t.move),Math.max(12,t.v)),16,dt)
      if(t.move===1||t.returning&&t.move===0){
       if(t.returning)t.to=t.l
       t.l=t.to;t.move=t.turn=t.rot=0;t.returning=t.urgent=false;t.next=this.age+3+this.rng()*6
      }
     }
    }
+   // Disturbed traffic countersteers toward its original lane over time.
+   t.lat-=dt*(8.5*t.drift+3.65*t.lat)
+   t.drift+=dt*t.lat;t.x+=t.drift
+   settle(t,dt)
+   const bound=edge(t),x=clamp(t.x,-bound,bound)
+   if(t.x!==x){t.drift+=x-t.x;t.x=x;t.lat*=-.22}
    t.s+=t.v*dt
    if(gap<6.8&&front<t.v)t.v=front
    }
    const z=t.s-this.s,dx=this.x-t.x,gapX=Math.abs(dx)-(this.width+t.width),over=t.half+this.half
-   t.hit=Math.max(0,t.hit-dt);t.bump=(t.bump||0)*Math.exp(-3*dt)
+   t.hit=Math.max(0,t.hit-dt)
    if(Math.abs(z)<over){
     t.min=Math.min(t.min,gapX)
     if(!t.whoosh&&z<1.6&&this.v-t.v>2&&gapX>=0){
      this.emit('pass',dx,this.v-t.v);t.whoosh=true
     }
-    if(gapX<-.035&&!t.hit&&this.impact<=0){
-     let diff=this.v-t.v
-     this.hit(Math.abs(diff)+Math.abs(this.lat),dx>0?1:-1,z)
-     t.bump=-this.hitSide*this.force
-     if(z>0&&diff>0){
-      this.v=Math.max(0,t.v+diff*.12);t.v+=diff*.2
-      if(Math.abs(dx)<1.35)this.s=t.s-over
-     }else if(z<0&&diff<0)t.v=this.v*.8
-     t.hit=2;t.passed=true
-    }
-    // Resolve overlap throughout the cooldown. Impacts cannot grant a pass through traffic.
-    if(gapX<-.035){
-     const dir=dx>0?1:-1,side=t.x+dir*(this.width+t.width)
-     if((over-Math.abs(z)<-gapX||Math.abs(side)>8.2-this.width)&&z>0){
-      this.s=t.s-over;this.v=Math.min(this.v,t.v)
-     }else if(z<0&&over+z< -gapX){
-      t.s=this.s-over;t.v=Math.min(this.v,t.v)
-     }else if(Math.abs(side)<=8.2-this.width){
-      this.x=side
-      if(this.lat*dir<0)this.lat*=.26
+   }
+   if(Math.abs(z)<5.7&&Math.abs(dx)<4.9){
+    const hit=solve(this,t,!t.hit)
+    if(hit){
+     const old=t.x
+     this.impulse(hit.a)
+     apply(t,hit.b)
+     t.drift+=t.x-old
+     t.passed=true
+     if(hit.b[7]>0){
+      t.hit=.52
+      if(this.follower)this.emit('trafficHit',this.traffic.indexOf(t),t.generation,hit.b)
      }
-     t.passed=true;t.hit=Math.max(.35,t.hit)
     }
    }
    if(z< -over&&!t.passed){
@@ -257,7 +304,7 @@ export class Drive {
      const tight=clamp(1-Math.max(0,t.min)/1.15),fast=clamp((this.v-25)/49)
      const opposite=prev&&prev.dx*dx<0&&prev.min<.95&&t.min<.95
      const split=opposite&&Math.abs(prev.s-t.s)<5.35&&this.age-prev.time<.42
-     const cut=!split&&opposite&&this.age-prev.time<1.42&&Math.abs(prev.x-this.x)>.83
+     const cut=!split&&opposite&&this.age-prev.time<clamp(42/rel,1.32,1.85)&&Math.abs(prev.x-this.x)>.83
      const near=t.min<.65
      this.ttl=6.5;this.chain++;this.passes++;if(near)this.close++
      if(split)this.splits++;if(cut)this.cuts++

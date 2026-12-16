@@ -163,3 +163,12 @@ dialog .wide{padding:12px}
 body[data-camera="1"] #notes{display:none}
 
 [data-state=run]:is([data-camera="1"],[data-camera="2"]) #rain, [data-state=pause] #rain, [data-state=result] #rain{visibility:hidden}
+#inspection{display:none;position:absolute;bottom:4%;left:50%;transform:translateX(-50%);text-align:center;white-space:nowrap;border-radius:20px;background:#0f1117dc;border:1px solid #ffffff2a;padding:14px 22px;backdrop-filter:blur(14px)}
+body[data-state=inspect] #inspection{display:block}
+body[data-state=inspect] #rain{visibility:hidden}
+#inspection small{display:block;margin:4px auto 12px;color:#b1bac7}
+#inspection button{padding:10px 14px;margin-inline:3px}
+#inspection button:disabled{opacity:.55}
+#checkBody{position:absolute;top:calc(4vh + 72px);left:3vw;padding:8px 13px;border-radius:10px;font-size:12px;background:#11151dd9;color:#ecf1fb}
+#checkBody[hidden]{display:none}
+@media(max-height:580px){#inspection{padding:7px 12px;bottom:2%}#inspection small{display:none}#inspection button{margin-top:5px}}

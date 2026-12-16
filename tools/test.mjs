@@ -27,7 +27,7 @@ function encounter(offset,split=false){
  d.traffic=[];d.v=47;d.x=0
  for(let angle of split?[-1,1]:[1]){
   const t={}
-  d.spawn(t,d.s+14,true);Object.assign(t,{l:1,to:1,x:angle*offset,v:26,cruise:26,width:.91,half:2.24})
+  d.spawn(t,d.s+14,true);Object.assign(t,{l:angle<0?1:2,to:angle<0?1:2,x:angle*offset,v:26,cruise:26,width:.91,half:2.24})
  }
  run(d,115);return [d,events]
 }
@@ -89,7 +89,7 @@ console.log('Hellcat controlled weave',frames,scores)
 
 const impulse=new Drive(base)
 impulse.traffic=[]
-impulse.hit(24,1,4)
+impulse.impulse([0,0,1,-4,3,-.6,1,1])
 run(impulse,12)
 assert(impulse.spin>.18&&impulse.kick>0&&impulse.pitch<0)
 run(impulse,120)
@@ -98,3 +98,18 @@ const dry=new Drive(base),storm=new Drive({...base,wet:4})
 for(const d of [dry,storm]){d.traffic=[];d.v=58;run(d,190,{gas:0,steer:0,brake:1})}
 assert(dry.v+3<storm.v)
 console.log('Crash deflection, recovery and wet braking passed')
+
+for(const grip of [0,1]){
+ const d=new Drive({...base,grip,car:9,density:3})
+ d.x=0;d.v=52
+ let returning=false
+ for(let i=0;i<190;i++){
+  const prev=d.lat
+  run(d,1,{gas:0,brake:0,steer:i<38?1:i<76?-1:0})
+  assert(Math.abs(d.lat-prev)<.2)
+  if(i===37)assert(d.lat>3)
+  if(d.lat<-.3)returning=true
+ }
+ assert(returning&&Math.abs(d.lat)<.03&&!d.hits)
+}
+console.log('Late countersteer and key release settled smoothly in both handling modes')

@@ -1,3 +1,4 @@
+import {mass} from './contact.js'
 import {Duo,roomCode} from './duo.js'
 import {badge} from './marks.js'
 import {Storm} from './weather.js'
@@ -22,7 +23,7 @@ const settings={
  start:['District',...districts.map(s=>s.toLowerCase().replace(/\b\w/g,x=>x.toUpperCase()))],
  car:['Car',...specs.map(x=>x.name)],quality:['Graphics','Adaptive','Chromebook','High'],
  grip:['Handling','Sport','Street'],flow:['Traffic speed','Relaxed','Normal','Fast'],
- density:['Traffic density','Light','Regular','Rush hour'],camera:['Camera','Chase','Cockpit','Hood'],
+ density:['Traffic','Light','Regular','Rush hour','Empty'],camera:['Camera','Chase','Cockpit','Hood'],
  manual:['Transmission','Automatic','Manual'],wet:['Weather','Dry','Wet','Rain','Coastal fog','Storm'],light:['Sky','Blue hour','Midnight','Daylight'],
  units:['Speed','MPH','KM/H'],volume:['Volume','Off','25%','50%','75%','100%'],fps:['Frame counter','Hidden','Show']
 }
@@ -45,12 +46,12 @@ function state(value){
 }
 function row(k){return '<span>'+settings[k][0]+'</span>'+label(k)}
 function updateMenu(){
- for(const k of ['mode','start','wet'])$(k).innerHTML=row(k)
+ for(const k of ['mode','start','density','wet'])$(k).innerHTML=row(k)
  $('chassis').textContent=['01    /    Sport coupe','02    /    Supercar','03    /    Sport sedan','04    /    Performance SUV','05    /    Open roadster','06    /    Classic muscle','07    /    Super SUV','08    /    Muscle coupe','09    /    Mid-engine coupe','10    /    Widebody sedan'][cfg.car]
  const mark=$('crest').getContext('2d')
  mark.clearRect(0,0,144,144);badge(mark,cfg.car,144)
  $('specname').textContent=specs[cfg.car].name
- $('numbers').innerHTML='<div><b>'+[586,714,408,685,484,511,707,650,495,717][cfg.car]+'</b><small>HP</small></div><div><b>'+[1560,1490,1320,2190,1145,1670,2433,1761,1530,2080][cfg.car]+'</b><small>KG</small></div><div><b>'+[6,8,4,8,6,8,8,8,8,8][cfg.car]+'</b><small>Cylinders</small></div>'
+ $('numbers').innerHTML='<div><b>'+[586,714,408,685,484,511,707,650,495,717][cfg.car]+'</b><small>HP</small></div><div><b>'+mass[cfg.car]+'</b><small>KG</small></div><div><b>'+[6,8,4,8,6,8,8,8,8,8][cfg.car]+'</b><small>Cylinders</small></div>'
  $('cars').innerHTML=specs.map((car,i)=>'<button class="'+(cfg.car===i?'active':'')+'"><img src="drive/car'+i+'.jpg" alt=""><b>'+car.name.split(' ')[0]+'</b></button>').join('')
  Array.from($('cars').children).forEach((el,i)=>el.onclick=()=>cycle('car',i-cfg.car))
  $('specinfo').textContent=specs[cfg.car].label+'  ·  '+speed(specs[cfg.car].limit)+' '+label('units')
@@ -80,7 +81,9 @@ function popup(msg,seconds=1.12){
 }
 function event(type,a,b,c){
  audio.event(type,a,b)
+ if(type==='trafficHit')duo?.trafficHit(a,b,c)
  if(type==='hit')popup('CONTACT   /   CHAIN LOST')
+ if(type==='repair')popup('BODY REPAIRED',1)
  if(type==='score'){
   popup(a+'   +'+b+(a!=='PASS'?'   ·   '+Math.max(0,c).toFixed(2)+' m':''));record()
  }
@@ -119,10 +122,10 @@ $('edit').onclick=$('styleTab').onclick=()=>trim(true)
 $('mainTab').onclick=()=>{trim(false);updateMenu()}
 let orbit=null
 $('game').style.pointerEvents='auto'
-$('game').onpointerdown=e=>{if(phase==='menu'){focusWheel(false);orbit=[e.clientX,e.clientY];$('game').setPointerCapture(e.pointerId)}}
+$('game').onpointerdown=e=>{if(phase==='menu'||phase==='inspect'){focusWheel(false);orbit=[e.clientX,e.clientY];$('game').setPointerCapture(e.pointerId)}}
 $('game').onpointermove=e=>{if(orbit!==null){road.angle+=(e.clientX-orbit[0])*.009;road.lift=clamp(road.lift+(e.clientY-orbit[1])*.01,-.85,3.5);orbit=[e.clientX,e.clientY]}}
 $('game').onlostpointercapture=()=>orbit=null
-$('game').onwheel=e=>{if(phase==='menu')road.zoom=clamp(road.zoom+e.deltaY*.00068,.73,1.45)}
+$('game').onwheel=e=>{if(phase==='menu'||phase==='inspect')road.zoom=clamp(road.zoom+e.deltaY*.00068,.73,1.45)}
 function garage(){
  const inRoom=!!(duo.active||restoreRoad)
  duo.close()
@@ -132,7 +135,31 @@ function garage(){
  if(!inRoom)record()
  state('menu');d.reset();updateMenu()
 }
+let inspection,cameraBefore
+function inspect(){
+ if(phase==='run'&&duo.active)duo.hold(true)
+ state('inspect')
+ cameraBefore={angle:road.angle,zoom:road.zoom,lift:road.lift}
+ road.angle=d.wall||Math.abs(d.hitZ)<d.half*.78?Math.sign(d.hitX||1)*1.34:d.hitZ<0?.57:2.62
+ road.lift=.39;road.zoom=1.03;road.closeUp=0
+ inspection=Object.assign(Object.create(d),{inspect:true,yaw:0,spin:0,roll:0,kick:0,pitch:0,brake:0,shake:0,v:0})
+ condition()
+}
+function condition(){
+ const labels=['Front','Rear','Left side','Right side'].filter((_,i)=>d.damage>>>(i*8)&255)
+ $('condition').textContent=labels.join('  ·  ')||'Body intact'
+ $('repairBody').disabled=!d.damage
+}
+function repair(){
+ if(d.damage)d.repair()
+ else popup('BODY INTACT',.8)
+ if(phase==='inspect')condition()
+}
+$('returnDrive').onclick=()=>drive(false)
+$('checkBody').onclick=inspect
+$('repairBody').onclick=repair
 function drive(restart=true,remote=false){
+ if(phase==='inspect'){Object.assign(road,cameraBefore);inspection=null;orbit=null}
  if(duo?.active&&!remote){
   if(restart){duo.restart();return}
   duo.hold(false)
@@ -161,7 +188,8 @@ function pause(remote=false){
 }
 function paused(){
  section='paused'
- dialog('<h2>Paused</h2>'+stats()+'<div class="actions"><button id="resume" class="primary">Resume</button><button id="config">Setup</button></div><div class="actions"><button id="restart">Restart</button><button class="primary" id="home">Garage</button></div>')
+ dialog('<h2>Paused</h2>'+stats()+'<button class="wide" id="inspectBody">Inspect &amp; repair body</button><div class="actions"><button id="resume" class="primary">Resume</button><button id="config">Setup</button></div><div class="actions"><button id="restart">Restart</button><button class="primary" id="home">Garage</button></div>')
+ $('inspectBody').onclick=inspect
  $('resume').onclick=()=>drive(false);$('config').onclick=setup;$('restart').onclick=()=>drive();$('home').onclick=garage
 }
 function setup(){
@@ -169,13 +197,13 @@ function setup(){
  const options=[...(phase==='menu'?['density','flow','grip']:[]),...(phase==='menu'||cfg.mode===0?(duo.active?['manual']:['manual','wet']):[]),'camera','quality',...(duo.active?[]:['light']),'units','volume','fps']
  dialog('<h2>Drive setup</h2>'+options.map(k=>'<button class="row" id="o-'+k+'">'+row(k)+'</button>').join('')+
  '<p>Sport responds faster. Street takes longer to change direction and loses steering grip under braking. Flash high beams to request space. A driver needs a clear lane to move.</p>'+
- '<p>WASD or arrows drive · C camera · Z/X look left/right in cockpit · H flash · Q/E down/up · M mute · R restart · F fullscreen · Esc pause<br>Controller uses the left stick, triggers, face buttons and bumpers.</p><button id="back" class="primary wide">Done</button>')
+ '<p>WASD or arrows drive · C camera · Z/X look left/right in cockpit · H flash · Q/E down/up · B repair · V inspect damage · M mute · R restart · F fullscreen · Esc pause<br>Controller uses the left stick, triggers, face buttons and bumpers.</p><button id="back" class="primary wide">Done</button>')
  for(let k of options)$('o-'+k).onclick=e=>{cycle(k,e.shiftKey?-1:1);e.currentTarget.innerHTML=row(k)}
  $('back').onclick=back
 }
 function rooms(){
  section='room'
- dialog('<h2>Drive together</h2><p>Pick a car first. The host sets the district, sky, weather and traffic. Both drivers share one road and can pass through each other.</p><button id="create" class="wide primary">Create room</button><p>Or join with a room code</p><input id="code" placeholder="7 letters or digits" spellcheck="false" maxlength="7" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">Two drivers · Direct WebRTC connection via PeerJS</p>')
+ dialog('<h2>Drive together</h2><p>Pick a car first. The host sets the district, sky, weather and traffic. Both cars can collide. Repairs only affect your own car.</p><button id="create" class="wide primary">Create room</button><p>Or join with a room code</p><input id="code" placeholder="7 letters or digits" spellcheck="false" maxlength="7" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">Two drivers · Direct WebRTC connection via PeerJS</p>')
  $('cancel').onclick=back
  $('create').onclick=()=>connect(true)
  $('join').onclick=()=>connect(false)
@@ -206,14 +234,14 @@ function choose(key){
  settings[key].slice(1).forEach((name,i)=>{
   const item=document.createElement('button')
   if(i===cfg[key])item.className='picked'
-  if(key!=='mode'){
+  if(key==='wet'||key==='start'){
    const pic=new Image();pic.alt='';pic.src='drive/'+key+i+'.jpg';item.append(pic)
   }
   item.append(document.createTextNode(name));item.onclick=()=>{cycle(key,i-cfg[key]);back()}
   $('choices').append(item)
  })
 }
-for(let k of ['wet','start','mode'])$(k).onclick=()=>choose(k)
+for(let k of ['wet','start','density','mode'])$(k).onclick=()=>choose(k)
 $('drive').onclick=()=>drive();$('setup').onclick=setup;$('pause').onclick=pause
 function mute(){cfg.volume=cfg.volume?0:3;save();updateMenu();if(phase==='run')popup(cfg.volume?'SOUND ON':'MUTED',.65)}
 $('sound').onclick=mute
@@ -224,6 +252,11 @@ function action(code){
   if(code==='Escape')back()
   else if(code==='Enter'&&phase==='pause'&&section==='paused')drive(false)
   else if(code==='Enter'&&phase==='result')drive()
+  return
+ }
+ if(phase==='inspect'){
+  if(code==='KeyB')repair()
+  if(code==='Escape'||code==='KeyV'||code==='Enter')drive(false)
   return
  }
  if(code==='KeyM')mute()
@@ -240,12 +273,15 @@ function action(code){
   case 'KeyH':if(duo.active&&!duo.host){d.flash=.5;duo.send({beam:true,epoch:duo.epoch})}else d.beams();break
   case 'KeyE':case 'KeyQ':if(cfg.manual)d.shiftGear(code==='KeyE'?1:-1);else popup('AUTOMATIC',.55);break
   case 'Escape':case 'KeyP':pause();break
+  case 'KeyB':repair();break
+  case 'KeyV':inspect();break
   case 'KeyR':drive();break
  }
 }
 addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return
  if(panel.open&&e.code!=='Escape')return
+ if(phase==='inspect'&&document.activeElement.matches('button:focus-visible')&&['Enter','Space'].includes(e.code))return
  if(!panel.open&&phase==='menu'&&document.activeElement.matches('a:focus-visible,button:focus-visible')&&['Enter','Space'].includes(e.code))return
  if(['Space','Escape','Enter','ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
  if(!e.repeat)action(e.code)
@@ -262,7 +298,7 @@ let lastBtns=[]
 function controls(){
  const p=Array.from(navigator.getGamepads?.()||[]).find(p=>p&&p.mapping==='standard')
  if(p){
-  const binds={0:'KeyH',2:'KeyC',4:'KeyQ',5:'KeyE',9:phase==='run'?'Escape':'Enter'}
+  const binds={0:'KeyH',2:'KeyC',3:'KeyB',4:'KeyQ',5:'KeyE',9:phase==='run'?'Escape':'Enter'}
   for(let i in binds)if(p.buttons[i]?.pressed&&!lastBtns[i])action(binds[i])
   lastBtns=p.buttons.map(b=>b.pressed)
  }else lastBtns=[]
@@ -273,6 +309,7 @@ function controls(){
 }
 const radar=$('map').getContext('2d')
 function hud(){
+ $('checkBody').hidden=!d.damage
  const c=radar
  c.clearRect(0,0,218,240);c.fillStyle='#060d19a6';c.beginPath();c.roundRect(8,5,202,228,30);c.fill()
  c.fillStyle='#e5efff37'
@@ -304,10 +341,11 @@ function hud(){
 function loop(t){
  requestAnimationFrame(loop)
  const elapsed=Math.max(0,t-last),dt=Math.min(.1,elapsed/1000)
- if(phase==='menu'&&elapsed<(cfg.quality===1?31:15))return
+ if((phase==='menu'||phase==='inspect')&&elapsed<(cfg.quality===1?31:15))return
  last=t
  if(phase==='load'||document.hidden)return
  const input=controls()
+ if(phase==='inspect'){road.render(inspection,0,true,t*.001,dt);return}
  if(phase==='pause'||phase==='result')return
  if(phase==='run'){
   acc+=dt
@@ -321,10 +359,10 @@ function loop(t){
   if(t-timer>=1100){
    fps=Math.round(frames*1000/(t-timer));timer=t;frames=0
    if(cfg.quality!==2){
-    slow=fps<(cfg.quality===1?54:49)?Math.max(1,slow+1):fps>=58?Math.min(-1,slow-1):0
+    slow=fps<(cfg.quality===1?55:49)?Math.max(1,slow+1):fps>=58?Math.min(-1,slow-1):0
     let s=road.scale
     if(slow>=2||slow<=-8){
-     road.scale=clamp(s+(slow>0?-.125:.0625),cfg.quality===1?.72:.5,1);slow=0
+     road.scale=clamp(s+(slow>0?-.125:.0625),cfg.quality===1?.62:.5,1);slow=0
      if(s!==road.scale)road.resize()
     }
    }
@@ -343,7 +381,7 @@ async function boot(){
   duo=new Duo(d,{
    start(){drive(true,true)},
    restore(s){restoreRoad=s},
-   hold(on){if(on)pause(true);else if(phase==='pause')drive(false,true)},
+   hold(on){if(on)pause(true);else if(phase==='pause'||phase==='inspect')drive(false,true)},
    status(s){if($('status')&&panel.open)$('status').textContent=s;else popup(s)},
    lost(s){if(phase==='menu'){rooms();$('status').textContent=s}else{popup(s,3);$('signal').textContent='';if(phase==='pause'){$('panel').querySelector('h2').textContent='Driver left · Solo'}}}
   })
