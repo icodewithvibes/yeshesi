@@ -339,3 +339,44 @@ header nav .chosen,#events #drive,#dock button:is(:hover,:focus-visible),[data-f
 @media(max-width:1130px){header nav button{padding-inline:8px}header .tools button{padding-inline:6px}header #sound{font-size:0}}
 @media(max-width:850px){header nav button{padding-inline:5px;font-size:10px}header .tools{display:none}}
 @media(max-width:440px){header nav button{padding-inline:3px;font-size:9px}}
+
+/* The studio is a temporary look inside the same selected body. */
+#showViews,#cabinView,#lampView,#interiorView{display:none}
+[data-state=menu][data-new-fleet=yes]:not([data-fleet=yes]) #showViews,
+[data-state=menu][data-trim=yes] #showViews{display:flex;align-items:center;position:absolute;bottom:19.5vh;right:var(--g);gap:8px}
+[data-state=menu][data-trim=yes] #showViews{right:auto;left:var(--g)}
+#showViews button,#showViews #wheelView{position:static;align-items:center;gap:7px;height:35px;font:530 12px Geist,sans-serif;padding:0 15px;line-height:1;white-space:nowrap;background:#14161a9e;backdrop-filter:blur(15px)}
+#showViews button:hover,#showViews #wheelView:hover{background:#30333acc}
+[data-state=menu][data-new-fleet=yes] #interiorView,
+[data-state=menu][data-trim=yes][data-new-fleet=yes] #lampView{display:flex}
+#interiorView svg{width:17px;height:17px;stroke:#ededef;fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}
+[data-studio="1"] :is(#garage,header,#foot,#showViews,#rotate,#preview),
+[data-studio="2"] :is(#garage,header,#foot,#showViews,#rotate,#preview){display:none!important}
+:is([data-studio="1"],[data-studio="2"]) #cabinView{display:block;position:absolute;inset:0;pointer-events:none;background:linear-gradient(#03050865,transparent 15%,transparent 85%,#03050870)}
+#seatNav,#seatSwatches,#seatStep{display:flex;align-items:center;gap:6px;position:absolute;border:1px solid #ffffff27;border-radius:30px;background:#0c0e14bb;backdrop-filter:blur(19px);padding:5px;pointer-events:auto;box-shadow:inset 0 1px #ffffff1a,0 6px 34px #0003}
+#seatNav{top:clamp(14px,3.5vh,40px);left:var(--g)}
+#seatCar{font-size:17px;font-weight:560;letter-spacing:-.03em;margin:0 20px 0 6px;white-space:nowrap}
+.seatTabs{display:flex;gap:3px}
+#cabinView button{height:36px;min-width:36px;line-height:1;border:0;border-radius:25px;background:none;font-size:13px;font-weight:510;color:#c8cbd1}
+#cabinView #seatBack,#seatStep button{font-size:23px}
+#cabinView .seatTabs button,#seatSwatches button:first-child{padding:0 16px}
+#cabinView button[aria-pressed=true],#cabinView button:hover{background:#ffffff1c;color:white;box-shadow:inset 0 1px 1px #fff5}
+#seatStep{right:var(--g);top:clamp(14px,3.5vh,40px)}
+#seatSwatches{left:50%;transform:translateX(-50%);bottom:max(3vh,16px);padding-right:10px}
+#seatSwatches button:not(:first-child){background:linear-gradient(155deg,#ffffff37,transparent 50%,#0003),var(--hide);min-width:28px;height:28px;margin-inline:2px;box-shadow:inset 0 1px 2px #ffffff4a}
+#seatSwatches button:not(:first-child)[aria-pressed=true]{outline:1px solid #f1f4ff;outline-offset:2px}
+[data-studio="2"] #seatSwatches{display:none}
+@media(max-aspect-ratio:6/5){
+ [data-state=menu]:not([data-trim=yes]) #showViews{bottom:auto;top:12.5vh}
+ [data-state=menu][data-trim=yes] #showViews{top:36%;bottom:auto}
+ #showViews button,#showViews #wheelView{padding-inline:10px;height:29px}
+}
+@media(max-width:580px){
+ #seatCar{font-size:14px;margin:0 5px 0 2px}
+ #cabinView .seatTabs button{padding:0 8px}
+ #seatNav{left:12px}
+ #seatStep{right:12px;top:76px}
+}
+@media(max-height:535px) and (min-aspect-ratio:6/5){
+ #showViews{top:16vh;bottom:auto!important}
+}

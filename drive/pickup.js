@@ -15,7 +15,7 @@ export function pickupWheel(b,side,z,style,lite,makeRim){
  }
  if(style!==4&&!lite){
   // Retain the selected wheel and disc dimensions. Replace just the outer tire.
-  makeRim(b,side*face,z,side,style)
+  makeRim(b,side*face,z,side,style,null,48)
   for(let j=start;j<b.p.length/3;j++){
    const y=b.p[3*j+1]-.35,d=b.p[3*j+2]-z,r=Math.hypot(y,d)
    const grow=r>.264?1+.081*(r-.264)/(.086*r):1

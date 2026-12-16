@@ -3,6 +3,10 @@
 [Play YesHesi](https://icodewithvibes.github.io/yeshesi/)
 
 An original WebGL 2 highway game. Choose one of sixteen cars, drag in the showroom to orbit, scroll to zoom and select Customize for per-car paint, wheel, tint, wing, badge and livery settings. The Garage tab offers a 3.456 km loop with six starting districts, a daily seeded 90-second run, three-minute Sprint, ten-minute Endurance, Cruise and free driving. Personal records are local. The daily traffic seed changes at UTC midnight. Settings and personal builds persist where the browser permits local storage.
+## Look inside
+
+Pick any car from Wackhawk through Cyphertruck, then click **Interior** or press **I**. Select **Seats** for six upholstery choices or **Cockpit** for the view from the wheel. Drag to look around and scroll to zoom. Left and right select a car. Press C to switch views and Escape to return to the garage. Each car remembers its seat color in this browser.
+
 ## Cyphertruck and the map
 
 Choose Cyphertruck in My cars. Its default brushed steel, aero covers and creased body are visible in the showroom. Press C while driving to see the steering wheel, mirror and live traffic display. Test Rain or Storm to see the single wiper. The top map shares its vehicle markers with the tablet. Bright blue identifies a friend and a red warning highlights a quickly closing gap in your path.

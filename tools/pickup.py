@@ -66,7 +66,7 @@ def pickup(lite, pts, faces, styles, solid, tube):
     def tip(z,s):return roof(z,height(z),s)
     def lower(z):return .551+.002*z
     box(0,.314,-.112,1.393,.106,4.964,RUBBER)
-    box(0,.572,-.311,1.328,.448,4.495,BLACK)
+    box(0,.433,-.311,1.328,.16,4.495,BLACK)
     # The sealed wells are behind the front and rear tires, never over them.
     for s in (-1,1):
         for center in (FRONT,REAR):
@@ -361,33 +361,40 @@ def pickup(lite, pts, faces, styles, solid, tube):
 
     # Visible through the exterior glass: high-backed front buckets, rear bench,
     # full-width dashboard, centre tablet, upper door trim and steering yoke.
+    from seats import upholstery,side_trim,rear_cabin
+    def quilt(rows,mat,loop=False):
+        start=len(pts);n=len(rows[0])
+        for row in rows:pts.extend(row)
+        for i in range(len(rows)-1):
+            for j in range(n if loop else n-1):
+                a=start+n*i+j;b=start+n*i+(j+1)%n
+                faces.append((a,b,b+n,a+n));styles.append(mat)
     for s in (-1,1):
-        box(.406*s,1.023,.154,.49,.472,.138,RUBBER)
-        box(.399*s,1.053,.74,.523,.57,.14,RUBBER)
-        if lite:
-            box(.403*s,1.349,.208,.306,.187,.126,BLACK)
-            box(.392*s,1.352,.746,.319,.107,.12,BLACK)
-            continue
-        for i,(z,h) in enumerate(((.171,1.33),(.764,1.267))):
-            x=s*.409
-            rows=[]
-            for w,y,t in [(.212,.802,-.147),(.246,1.053,-.063),(.23,h-.124,.001),
-                          (.16,h-.043,.017),(.137,h+.127,.032),(.112,h+.162,.049)]:
-                rows.append([(x+dx*w,y,z+t+k) for dx,k in
-                       [(-.98,.08),(-1,-.013),(-.77,-.079),(0,-.052),(.77,-.079),(1,-.013),(.98,.08),(-.98,.08)]])
-            folded(rows,[BLACK,TRIM,RUBBER,RUBBER,TRIM,BLACK,BLACK])
-            panel(rows[-1][:-1],RUBBER)
-            tube([r[2] for r in rows],.004,BLACK)
+        upholstery(15,lite,quilt,panel,tube,solid,.405*s,.091,.58,1.516)
+        upholstery(15,lite,quilt,panel,tube,solid,.405*s,.704,.62,1.389,True)
+        if lite:continue
+        side_trim(15,quilt,panel,tube,solid,s,.405,.091,.58,1.516,.773)
         box(s*.852,1.012,-.114,.102,.318,2.067,RUBBER)
         box(s*.792,1.134,-.114,.008,.018,2.065,(13,0x9eb8cc))
+    if not lite:
+        solid(0,.624,-.152,.238,.223,.715,RUBBER,.362,12)
+        solid(0,.747,-.014,.225,.062,.339,(87,0x282932),.467,16)
+        for s in (-1,1):
+            tube([(s*.094,.772,.107),(s*.094,.777,-.099),(s*.088,.769,-.161)],.0023,(88,0x898e91),4)
+            solid(.048*s,.744,-.298,.085,.012,.085,TRIM,.859,12)
+            solid(.048*s,.751,-.298,.076,.009,.076,BLACK,.877,12)
+        rear_cabin(15,quilt,panel,tube,solid,.091,.58,1.516,.704)
+    cowl=len(styles)
     box(0,1.061,-1.04,1.786,.172,.641,RUBBER)
     box(0,1.078,-.71,1.637,.089,.031,(13,0xb9bdc6))
     box(0,1.12,-.676,1.622,.007,.021,(13,0xa3cfff))
     box(0,1.143,-.607,.427,.267,.023,BLACK)
     box(0,1.144,-.592,.397,.239,.007,(13,0x27384c))
     if not lite:
-        box(0,.744,-.136,.279,.324,1.087,RUBBER)
+
         steering=[(-.581,1.137,-.523),(-.544,1.234,-.508),(-.263,1.234,-.508),
                  (-.227,1.137,-.523),(-.282,.996,-.54),(-.532,.996,-.54),(-.581,1.137,-.523)]
         tube(steering,.021,BLACK,8)
         box(-.405,1.124,-.529,.284,.087,.054,BLACK)
+    for j in range(cowl,len(styles)):
+        k,col=styles[j];styles[j]=(k|128,col)

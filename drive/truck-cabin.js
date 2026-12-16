@@ -161,7 +161,7 @@ export function truckInstruments(cabin,d,v){
  const top=g.createLinearGradient(0,0,0,354)
  top.addColorStop(0,'#1b2532');top.addColorStop(1,'#111821')
  g.fillStyle=top;g.fillRect(0,0,276,354)
- text('D',23,40,24,'#e9f3ff',640)
+ text(d.parked?'P':'D',23,40,24,'#e9f3ff',640)
  text('AWD',56,40,18,'#9fadc1')
  const speed=String(v)
  text(speed,18,155,122,'#f5f8fc',520,235)

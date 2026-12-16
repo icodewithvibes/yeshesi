@@ -31,7 +31,16 @@
  <div class="paintbar"><div id="colors"></div><button id="edit" aria-label="Customize car">Customize <span>↗</span></button></div>
  <div id="custom"></div>
 </main>
-<button class="yta-btn" id="wheelView">Inspect wheels</button>
+<div id="showViews">
+ <button class="yta-btn" id="wheelView">Inspect wheels</button>
+ <button class="yta-btn" id="lampView" aria-pressed="true">Lights on</button>
+ <button class="yta-btn" id="interiorView" aria-label="Inspect interior"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4a2 2 0 0 1 4-.5L11 7H7ZM7 9l2 7a3 3 0 0 0 3 2h8v-2a2 2 0 0 0-2-2h-5L11 9ZM10 21h9"/></svg>Interior</button>
+</div>
+<section id="cabinView" aria-label="Interior studio">
+ <div id="seatNav"><button id="seatBack" aria-label="Back to garage">←</button><span id="seatCar"></span><div class="seatTabs"><button id="seatLook">Seats</button><button id="dashLook">Cockpit</button></div></div>
+ <div id="seatSwatches" aria-label="Seat inserts"></div>
+ <div id="seatStep"><button id="seatPrev" aria-label="Previous car">‹</button><button id="seatNext" aria-label="Next car">›</button></div>
+</section>
 <div id="rotate"><svg viewBox="0 0 32 24"><path d="M13 15c-9-.3-13-4-9-7 6-4 23-3 25 2 1 4-6 6-11 6m3-4-4 4 4 3"/></svg> Drag to orbit <i></i> Scroll to zoom</div>
 <aside id="preview" hidden></aside>
 <footer id="foot">

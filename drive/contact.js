@@ -1,9 +1,11 @@
+import {fitted} from './fitment.js'
 import {pickup} from './pickup.js'
 // Planar rigid bodies. Lateral x and distance along the road s are in metres.
 // Heading and angular velocity are positive when turning right.
 export const mass=[1560,1490,1320,2190,1145,1670,2433,1761,1530,2080,1565,2110,1755,1995,2162,3130]
 const widths=[.946,.985,.906,.99,.918,.977,.956,.945,.955,.999,.941,.966,.956,1.025,.975,pickup.width]
 const lengths=[2.31,2.29,2.15,2.48,2.04,2.46,2.42,2.434,2.34,2.577,2.302,2.512,2.375,2.286,2.528,pickup.half]
+for(const [i,body] of Object.entries(fitted)){widths[i]=body.W;lengths[i]=body.L}
 const limit=(x,a,b)=>Math.min(b,Math.max(a,x))
 export function chassis(i){
  return {model:i,width:widths[i],half:lengths[i],damage:0,spin:0,spinRate:0,lat:0,contact:0}

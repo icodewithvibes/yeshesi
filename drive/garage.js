@@ -1,29 +1,40 @@
+import {fitted} from './fitment.js'
+import {assemble} from './body-kit.js'
 import {pickup,pickupTrim,pickupWheel} from './pickup.js'
 import * as T from './three.js'
 import {Batch} from './mesh.js'
 export const outlets=[.59,.249,.561,.568,.34,.583,.598,.537,.544,.647,.289,.573,.561,.244,0,0]
 export const profile=[
  [2.29,1.37,.963,.978,.746],[2.255,1.365,1.005,.887,.678],[2.128,1.264,.918,1,.781],[2.45,1.483,1.01,1.13,.917],[2.018,1.198,.933,.874,.644],[2.435,1.444,.992,.935,.718],[2.404,1.458,.972,1.148,.917],[2.416,1.407,.957,.969,.763],[2.316,1.359,.967,.898,.673],[2.55,1.526,1.014,.982,.785],[2.278,1.226,.952,.873,.768],[2.485,1.469,.984,1.066,.859],[2.354,1.394,.969,.973,.797],[2.264,1.355,1.039,.91,.759],[2.502,1.48,.989,.953,.797],[pickup.half,pickup.rear,pickup.width,1.27,1.226]]
+for(const [id,body] of Object.entries(fitted)){
+ profile[id]=[body.L,body.rear,body.W,body.deck,body.tail[1]]
+ outlets[id]=body.tip[0]
+}
 export async function readShell(i,lite=false){
  const response=await fetch('drive/'+(lite?'traffic':'shell')+i+'.bin')
  if(!response.ok)throw new Error('Unavailable car mesh '+i+' ('+response.status+')')
  const buf=await response.arrayBuffer()
- const v=new DataView(buf),count=v.getUint32(0,true),p=[],n=[],c=[],uv=[]
+ const v=new DataView(buf),count=v.getUint32(0,true)
  if(!count||count>65535||buf.byteLength<=4+13*count||(buf.byteLength-4-13*count)%6)throw new Error('Incomplete car mesh '+i)
+ // Decode directly into GPU-sized channels. No growing arrays of boxed numbers
+ // survive in the full-detail or traffic cache.
+ const p=new Float32Array(3*count),n=new Float32Array(3*count)
+ const c=new Float32Array(4*count),uv=new Float32Array(2*count)
  let o=4
  for(let j=0;j<count;j++,o+=13){
   for(let k=0;k<3;k++){
-   p.push(v.getInt16(o+2*k,true)/9000)
-   n.push(v.getInt8(o+6+k)/127)
-   c.push(v.getUint8(o+9+k)/255)
+   p[3*j+k]=v.getInt16(o+2*k,true)/9000
+   n[3*j+k]=v.getInt8(o+6+k)/127
+   c[4*j+k]=v.getUint8(o+9+k)/255
   }
-  c.push(v.getUint8(o+12));uv.push(0,0)
+  const surface=v.getUint8(o+12)
+  c[4*j+3]=surface&127;uv[2*j+1]=surface&128?-4:0
  }
  const idx=new Uint16Array(buf.slice(o))
  return {p,n,c,uv,idx}
 }
-function rim(b,x,z,s,style){
- const tau=Math.PI*2,N=56
+function rim(b,x,z,s,style,pattern,N=56){
+ const tau=Math.PI*2
  const pt=(r,a,d)=>[x+s*d,.35+r*Math.sin(a),z+r*Math.cos(a)]
  function ring(r1,r2,d1,d2,col,k=13){
   for(let j=0;j<N;j++){
@@ -58,13 +69,13 @@ function rim(b,x,z,s,style){
   if(j===2||j===7)b.quad(pt(.16,a,-.053),pt(.216,a,-.053),pt(.216,a+.025,-.053),pt(.16,a+.025,-.053),0x202329,61)
  }
  // Five forged, turbine, forked Y, mesh, six-spoke track and directional split designs.
- const count=[5,10,7,12,6,5][style]
+ const count=pattern?.[0]??[5,10,7,12,6,5][style]
  for(let j=0;j<count;j++){
-  const theta=tau*j/count,split=[2,3,5].includes(style)
-  const width=[.122,.057,.034,.026,.087,.05][style]
+  const theta=tau*j/count,split=pattern?pattern[3]!==0:[2,3,5].includes(style)
+  const width=pattern?.[1]??[.122,.057,.034,.026,.087,.05][style]
   for(const branch of split?[-1,1]:[0]){
-   const sweep=[-.088,.297,.026,-.018,.045,.118][style]
-   const fork=branch*[0,0,.157,.191,0,.188][style]
+   const sweep=pattern?.[2]??[-.088,.297,.026,-.018,.045,.118][style]
+   const fork=branch*(pattern?.[3]??[0,0,.157,.191,0,.188][style])
    let rows=[[.047,0,width*2.53,-.035],[.104,sweep*.18+fork*.11,width*1.42,-.021],[.201,sweep*.76+fork*.73,width,.006],[.25,sweep+fork,width*1.04,-.004]]
    let cross=rows.map(([r,a,w,h])=>{
     const c=theta+a
@@ -91,7 +102,11 @@ function rim(b,x,z,s,style){
 }
 export function buildHero(mat,shell,i,cfg,lite=false){
  let b=new Batch(),[L,axle,W,h,taillight]=profile[i]
- const suv=i===3||i===6||i===11
+ if(fitted[i]){
+  assemble(b,i,cfg,lite,rim)
+  return combine(b,mat,shell)
+ }
+ const suv=i===3
  if(i!==15){
  b.face(0,taillight,L+.085,.54,.203,0x101217,13)
  b.face(0,taillight+.105,L+.091,.715,.012,0x3a414e,25)
@@ -251,6 +266,9 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   b.p[n+2]-=Math.sign(z)*(inset+bend*((z<0?front:rear)*(.63*u*u+.58*u**6)+.057*smooth((.44-y)/.26)))-(k===47||k===48||k===49||k===14?Math.sign(z)*.012:0)
   b.p[n+1]-=.079*smooth((u-.63)/.34)*bend*smooth((y-.39)/.33)
  }
+ return combine(b,mat,shell)
+}
+function combine(b,mat,shell){
  let g=b.mesh(mat),geom=g.geometry,combined=new T.BufferGeometry()
  for(const [key,field] of Object.entries({position:'p',normal:'n',shade:'c',uv:'uv'})){
   let base=shell[field],plus=geom.attributes[key],a=new Float32Array(base.length+plus.array.length)

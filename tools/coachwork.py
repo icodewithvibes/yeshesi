@@ -6,9 +6,15 @@ from mathutils import Vector
 base=Path(__file__).resolve().parent.parent
 bpy.ops.wm.read_factory_settings(use_empty=True)
 pickup=runpy.run_path(str(base/'tools'/'pickup.py'))['pickup']
-pickup_only='--truck-only' in sys.argv
+sys.path.insert(0,str(base/'tools'))
+sys.dont_write_bytecode=True
+import sculpt
+from patterns import cars,export_specs
+export_specs(base)
+selection=next((set(map(int,arg[9:].split(','))) for arg in sys.argv if arg.startswith('--models=')),None)
+if '--truck-only' in sys.argv:selection={15}
 lens=(27,0xc1ddff)
-kinds={27:('Polycarbonate lens',0xbcd9ec),10:('Enamel',0x699dce),11:('Privacy glass',0x162535),12:('LED',0xffffff),13:('Composite',0x202227),16:('Rear lens',0xff2010),25:('Brightwork',0xa5b0bc),26:('Brake',0xff3312)}
+kinds={89:('Horizontal seat pad',0x383942),87:('Grained leather',0x292a2c),88:('Double topstitch',0x939cab),85:('Intake mesh',0x17191d),86:('Perforated hide',0x4b4b51),27:('Polycarbonate lens',0xbcd9ec),10:('Enamel',0x699dce),11:('Privacy glass',0x162535),12:('LED',0xffffff),13:('Composite',0x202227),16:('Rear lens',0xff2010),25:('Brightwork',0xa5b0bc),26:('Brake',0xff3312)}
 slots={}
 for k,(name,v) in kinds.items():
  m=bpy.data.materials.new(name)
@@ -66,11 +72,13 @@ def interp(q,anchors):
    return a[1]+(b[1]-a[1])*t*t*(3-2*t)
  return anchors[-1][1]
 def export_shell():
+ for j,p in enumerate(pts):
+  assert all(-3.4<v<3.4 for v in p),(name,j,tuple(p))
  # Write indexed GPU mesh using Blender's evaluated vertex normals.
  me=bpy.data.meshes.new(name);me.from_pydata([(p[0],-p[2],p[1]) for p in pts],[],faces);me.update()
  obj=bpy.data.objects.new(name,me);bpy.context.collection.objects.link(obj);obj.location.x=(V%4-1.5)*3.75;obj.location.y=(V//4-1.5)*6.45
  for m in slots.values():me.materials.append(m)
- for poly,(k,c) in zip(me.polygons,styles):poly.material_index=list(slots).index(k);poly.use_smooth=True
+ for poly,(k,c) in zip(me.polygons,styles):poly.material_index=list(slots).index(k&127);poly.use_smooth=True
  me.calc_loop_triangles()
  out=bytearray();style=[None]*len(pts)
  for p,mat in zip(me.polygons,styles):
@@ -89,10 +97,14 @@ def export_shell():
 
 for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo S','Falcon 69','Wackhawk','Dinero','Vivet','Hellcat','Alpen R','Avantor 6','Kaizen 35','Chicane 16','Volt S','Cyphertruck']*2):
  V=index%16;lite=index>=16
- if pickup_only and V!=15:continue
+ if selection is not None and V not in selection:continue
  # Chassis family determines trim construction, variant owns the body dimensions.
  M=V if V<10 else [0,2,0,1,2,3][V-10]
  pts=[];faces=[];styles=[]
+ if V in cars:
+  L=sculpt.build(V,lite,pts,faces,styles,solid,tube)
+  export_shell()
+  continue
  if V==15:
   L=2.84145
   pickup(lite,pts,faces,styles,solid,tube)
@@ -817,6 +829,6 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
   return x,y,z
  pts=[finishPanel(v) for v in pts]
  export_shell()
-if not pickup_only:
+if selection is None:
  bpy.context.preferences.filepaths.save_version=0
  bpy.ops.wm.save_as_mainfile(filepath=str(base/'tools'/'Coachwork.blend'),compress=True)

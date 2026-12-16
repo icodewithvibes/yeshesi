@@ -20,19 +20,19 @@ import {finishes} from './mesh.js'
 const $=id=>document.getElementById(id),body=document.body
 const live=new Live(career,$('onlineCount'))
 body.style.setProperty('--chrome','url("'+(window.media?.['drive/chrome.webp']||new URL('drive/chrome.webp',document.baseURI).href)+'")')
-const defaults={launch:0,tipFinish:1,flameColor:0xff813d,flames:1,plume:100,polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:0,mode:0,car:10,paint:-1,finish:0,design:0,rims:3,caliper:0x90969d,wing:0,insignia:1,tint:1,bodyColor:0x181e28,accent:0xc9d1dc,rimColor:0x999fa8,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
+const defaults={upholstery:-1,launch:0,tipFinish:1,flameColor:0xff813d,flames:1,plume:100,polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:0,mode:0,car:10,paint:-1,finish:0,design:0,rims:3,caliper:0x90969d,wing:0,insignia:1,tint:1,bodyColor:0x181e28,accent:0xc9d1dc,rimColor:0x999fa8,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
 if(/CrOS/.test(navigator.userAgent))defaults.quality=1
 const cfg={...defaults},best={}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('yeshesi.settings')));Object.assign(best,JSON.parse(localStorage.getItem('yeshesi.records')))}catch{}
 let duo,restoreRoad,presets={}
 try{presets=JSON.parse(localStorage.getItem('yeshesi.builds'))||{}}catch{}
-const parts=['tipFinish','flameColor','flames','plume','polish','fiber','tips','smoke','cloud','lamps','logo','logoScale','wrapScale','caliper','insignia','bodyColor','accent','rimColor','rims','wing','tint','finish','design','paint']
+const parts=['upholstery','tipFinish','flameColor','flames','plume','polish','fiber','tips','smoke','cloud','lamps','logo','logoScale','wrapScale','caliper','insignia','bodyColor','accent','rimColor','rims','wing','tint','finish','design','paint']
 const save=()=>{try{presets[cfg.car]=Object.fromEntries(parts.map(k=>[k,cfg[k]]));localStorage.setItem('yeshesi.builds',JSON.stringify(presets));localStorage.setItem('yeshesi.settings',JSON.stringify({...cfg,...restoreRoad,...duo?.saved}));localStorage.setItem('yeshesi.records',JSON.stringify(best))}catch{}}
 const settings={
  insignia:['Badges','Off','Factory','Signature','Blackout'],wing:['Spoiler','None','Ducktail','Track wing'],design:['Livery','Solid','Twin stripe','Wave','Offset','Slashes','Pinstripe','Checkered','Asymmetric','Rising belt','Ripples'],
  launch:['Free drive start','Rolling','Standing'],tipFinish:['Pipe finish','Satin','Chrome','Burnt titanium'],flames:['Backfire','Off','Short','Long'],polish:['Rim surface','Brushed','Polished','Mirror'],fiber:['Carbon fiber','Off','Hood','Roof','Wing','Hood + wing','Full kit','Full body'],lamps:['Headlights','Neutral LED','Warm white','Ice blue','Amber'],cloud:['Tire smoke','Off','Light','Dense'],
  finish:['Finish','Clear coat','Satin','Chrome'],tint:['Window tint','Light','Smoke','Deep'],
- rims:['Wheel design','Five spoke','Turbine','Split seven','Mesh','Track six','Split five'],
+ rims:['Wheel design','Five spoke','Turbine','Split seven','Mesh','Track six','Split five','Factory'],
  mode:['Event','Free drive','Daily 90 s','Sprint 3 min','Endurance 10 min','Cruise'],
  start:['District',...districts.map(s=>s.toLowerCase().replace(/\b\w/g,x=>x.toUpperCase()))],
  car:['Car',...specs.map(x=>x.name)],quality:['Graphics','Adaptive','Chromebook','High'],
@@ -47,7 +47,7 @@ let race,road,d,phase='load',section='menu',last=0,timer=0,acc=0,popUntil=0,show
 const storm=new Storm($('rain'))
 const keys=new Set(),audio=new Motor(),panel=$('panel')
 const speed=v=>Math.round(v*(cfg.units?3.6:2.23694))
-const label=k=>k==='rims'&&cfg.car===15&&cfg.rims>=4?['Aero shield','Trail split'][cfg.rims-4]:k==='finish'&&cfg.car===15&&cfg.finish===1?'Brushed steel':k==='insignia'&&(cfg.car===6||cfg.car===9)?['Off','Factory','Quarter vinyl','Blackout'][cfg.insignia]:k==='wing'&&(cfg.car===3||cfg.car===6)?['None','Roof lip','Roof wing'][cfg.wing]:settings[k][cfg[k]+1]
+const label=k=>k==='rims'&&cfg.car===15&&cfg.rims>=4?['Aero shield','Trail split'][cfg.rims-4]:k==='finish'&&cfg.car===15&&cfg.finish===1?'Brushed steel':k==='insignia'&&(cfg.car===6||cfg.car===9)?['Off','Factory','Quarter vinyl','Blackout'][cfg.insignia]:k==='wing'&&(cfg.car===3||cfg.car===6||cfg.car===11)?['None','Roof lip','Roof wing'][cfg.wing]:settings[k][cfg[k]+1]
 const recKey=()=>cfg.mode?(cfg.mode===1?'daily-'+Math.floor(Date.now()/86400000):'event-'+cfg.mode)+'-'+[cfg.car,cfg.grip,cfg.density,cfg.flow,cfg.start,cfg.wet,cfg.manual].join('.'):'free'
 function record(){
  if(duo?.active||duo?.saved||restoreRoad)return
@@ -55,12 +55,15 @@ function record(){
  if(d.points>(best[k]||0)){best[k]=d.points;save()}
 }
 function state(value){
+ if(value!=='menu'&&road?.studioView)studio(0)
  phase=value;body.dataset.state=value;keys.clear();acc=0
  if(phase!=='run')audio.mute()
  if(panel.open)panel.close()
 }
 function row(k){return '<span>'+settings[k][0]+'</span>'+label(k)}
 function updateMenu(){
+ body.dataset.newFleet=cfg.car>=6?'yes':'no'
+ if(road?.studioView&&cfg.car<6)studio(0)
  for(const k of ['mode','start','density','wet'])$(k).innerHTML=row(k)
  $('chassis').textContent=['01    /    Sport coupe','02    /    Supercar','03    /    Sport sedan','04    /    Performance SUV','05    /    Open roadster','06    /    Classic muscle','07    /    Super SUV','08    /    Muscle coupe','09    /    Mid-engine coupe','10    /    Widebody sedan','11    /    Rear-engine coupe','12    /    Performance wagon','13    /    Grand tourer','14    /    Hypercar','15    /    Electric sedan','16    /    Electric pickup'][cfg.car]
  const mark=$('crest').getContext('2d')
@@ -81,7 +84,7 @@ function updateMenu(){
  body.dataset.camera=cfg.camera;$('unit').textContent=label('units');$('dash').toggleAttribute('data-metric',!!cfg.units)
 }
 function cycle(k,delta=1){
- cfg[k]=mod(cfg[k]+delta,settings[k].length-1)
+ cfg[k]=mod(cfg[k]+delta,k==='rims'&&(cfg.car<6||cfg.car===15)?6:settings[k].length-1)
  if(k==='car'){
   applyBuild(false)
   $('specname').animate([{opacity:.1,filter:'blur(4px)',transform:'translateY(5px)'},{opacity:1,filter:'blur(0px)',transform:'none'}],{duration:300,easing:'cubic-bezier(.22,1,.36,1)'})
@@ -115,6 +118,10 @@ function event(type,a,b,c){
 }
 function applyBuild(reset){
  const standard={...defaults,caliper:[0xd7dae1,0xf34927,0xc4422a,0xabb2c3,0xd65831,0x5b6068,0xffed00,0xe91e11,0xe62721,0x9b151a,0xe8bb36,0xcc3729,0xf17a26,0x4786cd,0xca3a33,0x42474b][cfg.car],insignia:1,paint:3,tint:0,bodyColor:0x2c69be,rimColor:0xcdd4de,accent:0xeff4ff,...[{}, {bodyColor:0xc32b34,paint:2,rims:0,wing:2,design:3}, {bodyColor:0xeeeae3,paint:4,rims:1,wing:0,accent:0xd4271a},{bodyColor:0x26303e,paint:1,rims:3,wing:1},{bodyColor:0xefede6,paint:4,rims:0,wing:0,accent:0xca3c21},{bodyColor:0xb43a1d,paint:2,rims:0,wing:0,design:1,accent:0x121212},{bodyColor:0x545962,paint:-1,rims:2,rimColor:0x34363c,wing:1,insignia:2,tint:1,accent:0xffed00},{bodyColor:0xf26019,paint:-1,rims:1,rimColor:0x2e3239,wing:2,accent:0xd21d13},{bodyColor:0xe22114,paint:-1,rims:2,rimColor:0x535967,wing:1,accent:0xd42918},{bodyColor:0xe31018,paint:-1,tint:1,insignia:2,rims:2,rimColor:0x373941,wing:1,accent:0x151618},{paint:-1,bodyColor:0x181e28,wing:0,rims:3,rimColor:0x989a9e},{paint:-1,bodyColor:0x20453f,wing:1,rims:5,rimColor:0xb9c0ca,tint:1},{paint:-1,bodyColor:0xb7b9c1,wing:2,rims:4,rimColor:0x353944,fiber:3},{bodyColor:0x1747aa,accent:0x11182a,paint:-1,rims:3,wing:0,polish:2},{bodyColor:0xa80c1d,paint:-1,wing:0,rims:1,rimColor:0x353538},{bodyColor:0xb7bcc3,paint:-1,insignia:0,wing:0,rims:4,rimColor:0x282c30,finish:1,tint:2}][cfg.car]}
+ if(cfg.car>=6&&cfg.car<=14){
+  standard.rims=6
+  if(cfg.car===7||cfg.car===12)standard.wing=1
+ }
  for(let part of parts)cfg[part]=(!reset&&presets[cfg.car]?presets[cfg.car][part]:null)??standard[part]
  road.rebuild()
  if(road.cabin.last!==cfg.car)road.cabin.build(d)
@@ -124,6 +131,62 @@ function focusWheel(value){
  $('wheelView').textContent=value?'Full car':'Inspect wheels'
 }
 $('wheelView').onclick=()=>focusWheel(!road.wheelView)
+$('lampView').onclick=()=>{
+ road.previewLightsOff=!road.previewLightsOff
+ $('lampView').textContent=road.previewLightsOff?'Lights off':'Lights on'
+ $('lampView').setAttribute('aria-pressed',String(!road.previewLightsOff))
+}
+const leatherColors=[['Factory',-1],['Graphite',0x30323a],['Chalk',0xefece3],['Tobacco',0xbb7041],['Oxblood',0x902b2d],['Baltic blue',0x2d5480]]
+function seatColor(tone){
+ cfg.upholstery=tone;save();showInserts()
+}
+function stepColor(delta){
+ const i=leatherColors.findIndex(([,value])=>value===cfg.upholstery)
+ const next=mod(i+delta,leatherColors.length)
+ seatColor(leatherColors[next][1])
+ $('seatSwatches').children[next].focus({preventScroll:true})
+}
+function showInserts(){
+ for(const b of $('seatSwatches').querySelectorAll('button'))b.setAttribute('aria-pressed',String(+b.dataset.tone===cfg.upholstery))
+}
+for(const [name,tone] of leatherColors){
+ const button=document.createElement('button')
+ button.dataset.tone=tone;button.title=name;button.setAttribute('aria-label',name+' seat inserts')
+ if(tone<0)button.textContent=name
+ else button.style.setProperty('--hide','#'+tone.toString(16).padStart(6,'0'))
+ button.onclick=()=>seatColor(tone);$('seatSwatches').append(button)
+}
+let studioFocus=null,wasWheel=false
+function studio(mode){
+ const on=!!mode
+ if(on&&!road.studioView){
+  studioFocus=document.activeElement;wasWheel=road.wheelView;focusWheel(false)
+ }
+ if(road.studioView&&!on)focusWheel(wasWheel&&body.dataset.trim==='yes')
+ road.studioView=mode
+ road.seatRaise=road.seatPan=0;road.seatZoom=1;road.lastCapture=-10
+ body.dataset.studio=String(mode)
+ $('seatLook').setAttribute('aria-pressed',String(mode===1))
+ $('dashLook').setAttribute('aria-pressed',String(mode===2))
+ $('seatCar').textContent=specs[cfg.car].name
+ if(on){
+  clearTimeout(newsTimer);$('preview').hidden=true;showInserts()
+  if(!$('cabinView').contains(document.activeElement))$('seatBack').focus({preventScroll:true})
+  else if(mode===2&&$('seatSwatches').contains(document.activeElement))$('dashLook').focus({preventScroll:true})
+ }else if(studioFocus?.isConnected){
+  studioFocus.focus({preventScroll:true});studioFocus=null
+ }
+ if(!road.motion.matches)$('game').animate([{opacity:.31,filter:'blur(4px)'},{opacity:1,filter:'blur(0px)'}],{duration:305,easing:'cubic-bezier(.22,1,.36,1)'})
+}
+function studioStep(delta){
+ const n=6+mod(cfg.car-6+delta,10)
+ cycle('car',n-cfg.car);studio(road.studioView)
+}
+$('seatPrev').onclick=()=>studioStep(-1)
+$('seatNext').onclick=()=>studioStep(1)
+$('interiorView').onclick=$('seatLook').onclick=()=>studio(1)
+$('dashLook').onclick=()=>studio(2)
+$('seatBack').onclick=()=>studio(0)
 let group=0
 const hex=v=>'#'+v.toString(16).padStart(6,'0')
 const colors={flameColor:'Flame color',bodyColor:'Paint',accent:'Graphics',logo:'Logo color',rimColor:'Wheel finish',caliper:'Calipers',tips:'Exhaust tips',smoke:'Smoke color'}
@@ -135,6 +198,10 @@ const pages=[
  ['Exhaust',['tips','tipFinish','flames','flameColor','cloud','smoke','plume'],.49,.97,-.43]
 ]
 function trim(show){
+ if(road?.studioView)studio(0)
+ road.previewLightsOff=false
+ $('lampView').textContent='Lights on'
+ $('lampView').setAttribute('aria-pressed','true')
  body.dataset.fleet='no'
  focusWheel(false)
  road.aimView=null;road.previewFire=false;road.previewSmoke=false
@@ -209,9 +276,17 @@ $('find').onclick=()=>rooms()
 let orbit=null
 $('game').style.pointerEvents='auto'
 $('game').onpointerdown=e=>{if(phase==='menu'||phase==='inspect'){focusWheel(false);road.aimView=null;orbit=[e.clientX,e.clientY];$('game').setPointerCapture(e.pointerId)}}
-$('game').onpointermove=e=>{if(orbit!==null){road.angle+=(e.clientX-orbit[0])*.009;road.lift=clamp(road.lift+(e.clientY-orbit[1])*.01,-.85,3.5);orbit=[e.clientX,e.clientY]}}
+$('game').onpointermove=e=>{if(orbit!==null){
+ if(road.studioView){
+  road.seatPan=clamp(road.seatPan+(e.clientX-orbit[0])*.0015,-.36,.36)
+  road.seatRaise=clamp(road.seatRaise+(e.clientY-orbit[1])*.0008,-.09,.149)
+  orbit=[e.clientX,e.clientY];return
+ }
+ road.angle+=(e.clientX-orbit[0])*.009;road.lift=clamp(road.lift+(e.clientY-orbit[1])*.01,-.85,3.5);orbit=[e.clientX,e.clientY]}}
 $('game').onlostpointercapture=()=>orbit=null
-$('game').onwheel=e=>{if(phase==='menu'||phase==='inspect'){road.aimView=null;road.zoom=clamp(road.zoom+e.deltaY*.00068,.73,1.45)}}
+$('game').onwheel=e=>{
+ if(road.studioView){road.seatZoom=clamp(road.seatZoom+e.deltaY*.00058,.61,1.11);return}
+ if(phase==='menu'||phase==='inspect'){road.aimView=null;road.zoom=clamp(road.zoom+e.deltaY*.00068,.73,1.45)}}
 function garage(){
  const inRoom=!!(duo.active||duo.saved||restoreRoad)
  duo.close()
@@ -371,17 +446,21 @@ function registration(){
 }
 let newsTimer
 function preview(manual){
- const key='yeshesi.notes.17'
+ const key='yeshesi.notes.18'
  if(!manual){
   try{if(storage?.getItem(key))return;storage?.setItem(key,'seen')}catch{}
  }
  const box=$('preview')
- const updates=[[15,'Cyphertruck rebuilt','New steel body, aero wheels and a live cockpit.'],[10,'New driving HUD','Watch the traffic icons and near-pass alerts.'],[11,'City lights','See the new skyline and wet streets in Midtown.']]
+ const updates=[
+  ['car6.jpg','Nine new shapes','Look closer at the lights, wheels and bodywork.'],
+  ['seats.jpg','Take a seat','Open Interior to choose your seat color.'],
+  ['cockpit.jpg','Behind the wheel','Switch to Cockpit and take the new gauges for a spin.']
+ ]
  let i=0
  const next=()=>{
   clearTimeout(newsTimer)
   if(i===updates.length){box.hidden=true;return}
-  const [car,title,detail]=updates[i++],url='drive/car'+car+'.jpg'
+  const [image,title,detail]=updates[i++],url='drive/'+image
   box.hidden=false;box.innerHTML='<img alt=""><span><b>'+title+'</b><small>'+detail+'</small></span><button aria-label="Skip updates">×</button>'
   box.firstChild.src=window.media?.[url]||url
   box.lastChild.onclick=()=>{clearTimeout(newsTimer);box.hidden=true}
@@ -498,6 +577,14 @@ function action(code){
  if(code==='KeyM')mute()
  if(code==='KeyF')$('full').click()
  if(phase==='menu'){
+  if(road.studioView){
+   if(code==='Escape'||code==='KeyI')studio(0)
+   if(code==='KeyC')studio(road.studioView===1?2:1)
+   if(road.studioView===1&&(code==='ArrowUp'||code==='ArrowDown'))stepColor(code==='ArrowUp'?-1:1)
+   if(code==='ArrowRight'||code==='ArrowLeft')studioStep(code==='ArrowRight'?1:-1)
+   return
+  }
+  if(code==='KeyI'&&cfg.car>=6)studio(1)
   if(code==='KeyJ')music()
   if(code==='KeyU')preview(true)
   if(code==='KeyL')$('career').click()
@@ -537,11 +624,22 @@ for(let el of $('touch').children){
  el.onlostpointercapture=()=>keys.delete(el.dataset.key)
 }
 let lastBtns=[]
-function controls(){
+function controls(dt){
  const p=Array.from(navigator.getGamepads?.()||[]).find(p=>p&&p.mapping==='standard')
  if(p){
-  const binds={0:'KeyH',2:'KeyC',3:'KeyB',4:'KeyQ',5:'KeyE',9:phase==='run'?'Escape':'Enter'}
-  for(let i in binds)if(p.buttons[i]?.pressed&&!lastBtns[i])action(binds[i])
+  const garage=phase==='menu'&&!panel.open,inside=garage&&road.studioView
+  const binds=inside?{0:'KeyC',1:'Escape',2:'KeyC',3:'KeyI',4:'ArrowLeft',5:'ArrowRight',14:'ArrowLeft',15:'ArrowRight'}
+   :garage?{1:'Escape',3:'KeyI',4:'ArrowLeft',5:'ArrowRight',9:'Enter',14:'ArrowLeft',15:'ArrowRight'}
+   :{0:'KeyH',2:'KeyC',3:'KeyB',4:'KeyQ',5:'KeyE',9:phase==='run'?'Escape':'Enter'}
+  const pressed=i=>p.buttons[i]?.pressed&&!lastBtns[i]
+  if(inside){
+   const axis=i=>Math.sign(p.axes[i]||0)*clamp((Math.abs(p.axes[i]||0)-.16)/.84)
+   road.seatPan=clamp(road.seatPan+axis(0)*dt*.53,-.36,.36)
+   road.seatRaise=clamp(road.seatRaise+axis(1)*dt*.23,-.09,.149)
+   road.seatZoom=clamp(road.seatZoom+((p.buttons[6]?.value||0)-(p.buttons[7]?.value||0))*dt*.5,.61,1.11)
+   if(inside===1&&(pressed(12)||pressed(13)))stepColor(pressed(12)?-1:1)
+  }
+  for(const i in binds)if(pressed(i)){action(binds[i]);break}
   lastBtns=p.buttons.map(b=>b.pressed)
  }else lastBtns=[]
  const axis=p?.axes[0]||0
@@ -575,7 +673,7 @@ function loop(t){
  if((phase==='menu'||phase==='inspect')&&elapsed<(cfg.quality===1?31:15))return
  last=t
  if(phase==='load'||document.hidden)return
- const input=controls()
+ const input=controls(dt)
  if(phase==='inspect'){road.render(inspection,0,true,t*.001,dt);return}
  if(phase==='circuit'){race.tick(dt,input);return}
  if(phase==='pause'||phase==='result'||(panel.open&&(section==='career'||section==='music'||section==='room')))return
@@ -607,6 +705,7 @@ function loop(t){
 }
 async function boot(){
  try{
+  if(!presets[cfg.car]&&cfg.car>=6&&cfg.car<15&&cfg.rims===defaults.rims)cfg.rims=6
   road=new Road($('game'),cfg);d=new Drive(cfg,event);await road.ready
   window.addEventListener('contextmenu',e=>{if(e.target===$('game'))e.preventDefault()})
   addEventListener('resize',()=>{road.resize()})

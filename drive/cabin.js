@@ -1,3 +1,5 @@
+import {roadCabin} from './interiors.js'
+import {refreshCabin} from './interior-instruments.js'
 import {truckCabin,truckInstruments} from './truck-cabin.js'
 import {badge} from './marks.js'
 import {dent} from './contact.js'
@@ -5,12 +7,12 @@ import * as T from './three.js'
 import {specs,clamp,approach,underground,districts,zone} from './sim.js'
 const pi=Math.PI
 // Consolidate stationary fittings by finish. Keep the wheel, pointers and screens independent.
-function batch(group){
+function batch(group,indexed=false){
  const parts=new Map()
  for(const m of group.children.slice()){
   if(!m.isMesh||m.userData.live)continue
   m.updateMatrix()
-  const geo=m.geometry.index?m.geometry.toNonIndexed():m.geometry
+  const geo=!indexed&&m.geometry.index?m.geometry.toNonIndexed():m.geometry
   geo.applyMatrix4(m.matrix)
   // Trim tiles are mapped in metres, independent of the size of each part.
   const repeat=m.material.userData.scale
@@ -31,6 +33,19 @@ function batch(group){
    let data=new Float32Array(list.reduce((n,p)=>n+p.attributes[k].array.length,0)),j=0
    for(const part of list){let a=part.attributes[k].array;data.set(a,j);j+=a.length}
    g.setAttribute(k,new T.BufferAttribute(data,k==='uv'?2:3))
+  }
+  if(indexed){
+   // Swept panels and rims reuse their edge loops. Preserve shared vertices
+   // when batching them together with non-indexed vent and switch mouldings.
+   const ArrayType=g.attributes.position.count>65535?Uint32Array:Uint16Array
+   const faces=new ArrayType(list.reduce((n,p)=>n+(p.index?.count??p.attributes.position.count),0))
+   let start=0,j=0
+   for(const p of list){
+    if(p.index)for(const i of p.index.array)faces[j++]=start+i
+    else for(let k=0;k<p.attributes.position.count;k++)faces[j++]=start+k
+    start+=p.attributes.position.count
+   }
+   g.setIndex(new T.BufferAttribute(faces,1))
   }
   group.add(new T.Mesh(g,mat))
  }
@@ -153,6 +168,7 @@ export class Cabin{
   const mesh=(group,geo,m,x=0,y=0,z=0)=>{
    const o=new T.Mesh(geo,m);o.position.set(x,y,z);group.add(o);return o
   }
+  const coachbuilt=id>=6
   function block(group,m,x,y,z,w,h,l,r=.003){
    if(!r)return mesh(group,new T.BoxGeometry(w,h,l),m,x,y,z)
    const p=new T.Shape(),a=w*.5,b=h*.5
@@ -161,17 +177,19 @@ export class Cabin{
    p.lineTo(a,b-r);p.quadraticCurveTo(a,b,a-r,b);p.lineTo(-a+r,b)
    p.quadraticCurveTo(-a,b,-a,b-r);p.lineTo(-a,-b+r);p.quadraticCurveTo(-a,-b,-a+r,-b)
    const edge=Math.min(.003,l*.25,r*.5)
-   return mesh(group,new T.ExtrudeGeometry(p,{depth:l,bevelSegments:2,curveSegments:4,bevelSize:edge,bevelThickness:edge}),m,x,y,z-l/2)
+   return mesh(group,new T.ExtrudeGeometry(p,{depth:l,bevelSegments:coachbuilt&&r<.012?1:2,curveSegments:coachbuilt&&r<.009?2:4,bevelSize:edge,bevelThickness:edge}),m,x,y,z-l/2)
   }
-  const ring=(gr,m,x,y,z,r,t)=>mesh(gr,new T.TorusGeometry(r,t,10,68),m,x,y,z)
-  const disc=(gr,m,x,y,z,r)=>mesh(gr,new T.CircleGeometry(r,64),m,x,y,z)
+  const ring=(gr,m,x,y,z,r,t)=>mesh(gr,new T.TorusGeometry(r,t,coachbuilt?7:10,coachbuilt?(r<.022?24:52):68),m,x,y,z)
+  const disc=(gr,m,x,y,z,r)=>mesh(gr,new T.CircleGeometry(r,coachbuilt&&r<.022?24:64),m,x,y,z)
   function pipe(gr,m,r,...pts){
    const path=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p)))
-   return mesh(gr,new T.TubeGeometry(path,pts.length*5,r,9),m)
+   return mesh(gr,new T.TubeGeometry(path,coachbuilt?Math.max(6,(pts.length-1)*4):pts.length*5,r,coachbuilt&&r<.008?5:9),m)
   }
-  this.lastScreen=-1
+  this.lastScreen=-1;this.wasParked=null;this.parkedArt=false;this.screen=null;this.hideKey=null;this.seatMaterial=null;this.cluster=null
   if(id===15){
    truckCabin(this,{phong,grain,black,trim,grip,metal,rubber,glow,mesh,block,pipe,display,batch})
+  }else if(id>=6){
+   roadCabin(this,id,cfg,{phong,grain,black,leather,trim,grip,metal,rubber,fascia,accent,glow,red,mesh,block,pipe,display,ring,disc})
   }else{
   // Cowl, side glass frames and headliner surround the driver's eye in metres.
   block(dash,black,.315,-.451,-.937,1.94,.47,.399,.096)
@@ -325,7 +343,7 @@ export class Cabin{
   bonnet.scale.set(.99,.172,.83)
   for(let s of [-1,1])pipe(hood,this.paint,.029,[.32+s*.689,-.362,-1.987],[.32+s*.598,-.321,-1.51],[.32+s*.42,-.326,-1.015])
   }
-  batch(dash);batch(wheel);batch(hood)
+  batch(dash,coachbuilt);batch(wheel,coachbuilt);batch(hood,coachbuilt)
   this.sky=new T.HemisphereLight(0xd2e6ff,0x9299b7,1.25)
   this.key=new T.DirectionalLight(0xffebdc,2);this.key.position.set(-1,2,1)
   scene.add(this.sky,this.key)
@@ -334,6 +352,7 @@ export class Cabin{
  instruments(d){
   const cfg=d.cfg,v=Math.round(d.v*(cfg.units?3.6:2.23694))
   if(cfg.car===15)return truckInstruments(this,d,v)
+  if(this.cluster)return refreshCabin(this,d,v)
   if(d.age-this.lastText<.066&&d.age>=this.lastText&&v===this.lastV)return
   this.lastText=d.age;this.lastV=v
   const a=this.readout.g,b=this.screen.g
@@ -386,22 +405,26 @@ export class Cabin{
 
   this.screen.map.needsUpdate=true
  }
- draw(r,d,view,dt){
+ draw(r,d,view,dt,previewPan=null,previewZoom=1,previewRaise=0){
   const cfg=d.cfg
   if(this.last!==cfg.car||this.units!==cfg.units)this.build(d)
   const cockpit=view===1,eye=this.eye
   this.dash.visible=this.wheel.visible=cockpit
   this.crush.value.set(dent(d.damage,0),dent(d.damage,1))
   this.paint.color.setHex(cfg.bodyColor)
+  if(this.seatMaterial&&this.hideKey!==cfg.upholstery){
+   this.hideKey=cfg.upholstery
+   this.seatMaterial.color.setHex(cfg.upholstery>=0?cfg.upholstery:this.seatMaterial.userData.factory)
+  }
   if(cfg.car===15)this.hood.position.set(cockpit?0:-.38,cockpit?-.204:-.144,cockpit?0:.971)
   else this.hood.position.set(cockpit?0:-.32,cockpit?-.16:-.109,cockpit?0:.53)
   const tube=underground(d.s),day=cfg.light===2
-  const light=tube?1.55:day?2.33:cfg.light===1?.91:1.42
+  const light=d.parked?2.19:tube?1.55:day?2.33:cfg.light===1?.91:1.42
   this.sky.intensity=approach(this.sky.intensity,light,12,dt)
   this.key.color.setHex(tube?0xffae72:0xc7ddff)
-  this.key.intensity=light*(1.17+.64*Math.cos(d.s*pi/(tube?4:12)))
+  this.key.intensity=d.parked?3.14:light*(1.17+.64*Math.cos(d.s*pi/(tube?4:12)))
   this.key.position.z=1.45+Math.sin(d.s*pi/12)*1.35
-  this.key.position.x=1.8*Math.sin(d.s*pi/24)
+  this.key.position.x=d.parked?1.16:1.8*Math.sin(d.s*pi/24)
   this.wheel.rotation.z=-d.steer*1.13-d.yaw*.5-d.spin*.68
   if(this.needles.length){
    this.needles[0].rotation.z=-2.37-4.68*d.rpm/8000
@@ -411,6 +434,14 @@ export class Cabin{
   eye.aspect=aspect;eye.fov=(cockpit?70:60)+Math.max(0,1.42-aspect)*20+d.v*.022;eye.updateProjectionMatrix()
   eye.position.set(d.roll*.6+d.kick*.36+d.look*.07,d.pitch*.39+d.shake*.009*Math.sin(d.age*61),.032*d.load-.042*d.brake+d.pitch*.58)
   eye.rotation.set(-.037+d.pitch*.41,-d.look*.47-d.yaw*.24-d.spin*.26,d.roll*.39+d.kick*.32,'YXZ')
+  if(previewPan!==null){
+   eye.rotation.x=-.219
+   eye.position.z+=.069
+   eye.position.y+=.027
+   eye.rotation.y=-previewPan*1.3
+   eye.position.x=previewPan*.177;eye.position.y+=previewRaise*.35
+   eye.fov*=previewZoom;eye.updateProjectionMatrix()
+  }
   if(cockpit)this.instruments(d)
   r.autoClear=false
   if(this.rain?.visible){
