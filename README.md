@@ -3,6 +3,10 @@
 [Play YesHesi](https://icodewithvibes.github.io/yeshesi/)
 
 An original WebGL 2 highway game. Choose one of sixteen cars, drag in the showroom to orbit, scroll to zoom and select Customize for per-car paint, wheel, tint, wing, badge and livery settings. The Garage tab offers a 3.456 km loop with six starting districts, a daily seeded 90-second run, three-minute Sprint, ten-minute Endurance, Cruise and free driving. Personal records are local. The daily traffic seed changes at UTC midnight. Settings and personal builds persist where the browser permits local storage.
+## Cyphertruck and the map
+
+Choose Cyphertruck in My cars. Its default brushed steel, aero covers and creased body are visible in the showroom. Press C while driving to see the steering wheel, mirror and live traffic display. Test Rain or Storm to see the single wiper. The top map shares its vehicle markers with the tablet. Bright blue identifies a friend and a red warning highlights a quickly closing gap in your path.
+
 ## Circuit racing
 
 Race one to three laps with CPU rivals, host a five-digit friends room or find a public race for up to six drivers. The road follows an approximation of [Monza’s centerline](https://github.com/bacinger/f1-circuits/blob/master/circuits/it-1922.geojson). See drive/CIRCUIT-LICENSE.txt for attribution. The game assists with following bends. Brake before tight corners and steer to choose a line.

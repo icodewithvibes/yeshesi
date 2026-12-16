@@ -1,7 +1,7 @@
 export const vert=`
 attribute vec4 shade;
 uniform vec4 endDents,doorDents;
-uniform float damaged,puff,backfire;
+uniform float pickupBody,damaged,puff,backfire;
 uniform vec3 tail;
 varying float bruise;
 uniform float travel,reflection,inStudio,wheelPhase,wheelTurn;
@@ -23,7 +23,7 @@ void main(){
   nn=vec3(0.,0.,1.);
  }
  if(uv.x>3. && (shade.w==13.||shade.w==25.||shade.w==26.||shade.w==28.||shade.w>=58.)){
-  vec3 hub=vec3(uv.y,abs(uv.x-5.)>1.7?.42245:.35,uv.x-5.);
+  vec3 hub=vec3(uv.y,pickupBody>.5?.431:.35,uv.x-5.);
   at-=hub;
   if(shade.w!=26.&&shade.w!=61.){
    float c=cos(wheelPhase),s=sin(wheelPhase);
@@ -71,7 +71,7 @@ void main(){
 export const frag=`
 varying float bruise;
 uniform sampler2D tyre,forest,chip,panels,grainWall,grainRoad;
-uniform float mist,storm;
+uniform float pickupBody,mist,storm;
 uniform sampler2D road,wall,tiles,city,sky,signs,plate,tree;
 uniform float tipFinish,backfire;
 uniform vec3 tail,projector,flameTone;
@@ -314,6 +314,39 @@ void main(){
   if(k==28||k==25)coat=.38;
   float strip=pow(sat(1.-abs(ref.y-.42-.16*ref.z)),92.)*sat(.26+abs(ref.x));
   col+=gloss*(env*coat*(.74+.26*fres)+key*(line*.05+spot*.18+halo*.092+sheen*.184+strip*(.12+.34*inStudio)));
+  if(k==10&&pickupBody>.5&&(hero<.5||finish==1.)){
+   // Satin rolled steel. Keep the panel boundaries crisp, but spread vertical
+   // light sources across the grain. The view ray moves the broad highlights.
+   float side=abs(N.x);
+   float plane=abs(N.y);
+   float along=mix(local.x,local.z,smoothstep(.21,.87,side));
+   float grainY=mix(local.y,local.z,smoothstep(.53,.85,plane));
+   float brush=texture2D(grainRoad,vec2(.14*along,grainY*2.4)).r-.46;
+   float rough=texture2D(wall,vec2(.17*along+.27,grainY*.52)).r-.39;
+   vec3 r=ref+.0025*brush+.017*rough;
+   float u=along+(side>.64?r.z:r.x)*4.3+.08*r.y;
+   float top=smoothstep(-.28,.41,r.y+.12*rough);
+   float pad=1./(1.+sq((u+1.76+grainY*.083)*2.25));
+   float lamp=1./(1.+sq((u-.83+grainY*.067)*3.57));
+   float gobo=1./(1.+sq((u-3.76-grainY*.11)*1.42));
+   float edge=1./(1.+sq((u+4.72+grainY*.16)*3.4));
+   float cutoff=1.-smoothstep(.035,.326,abs(r.y-.072));
+   float shoulder=1.-smoothstep(.0,.064,abs(local.y-(1.063+.03934*(local.z+2.635))));
+   float shade=.45+.26*top+.096*plane+.082*fres+.1*rough+.068*brush;
+   float spec=pad*.21+lamp*.33+gobo*.24+edge*.16;
+   float rim=.178*sat(N.y*3.9)-.202*sat(-N.y*3.7);
+   float stream=1./(1.+sq(14.*(r.y-.58+.118*r.x)));
+   vec3 reflector=vec3(.835,.92,1.)*spec*(.58+.43*cutoff);
+   reflector+=vec3(1.,.806,.637)*(.032+.064*pad+.053*cutoff)*(1.-top);
+   reflector+=vec3(.9,.973,1.)*(.22*stream+.087*shoulder);
+   vec3 bay=pigment*(shade+rim-.071)+reflector+env*.152;
+   // Roll off showroom strip lights instead of clipping the upper folds white.
+   vec3 peaks=max(vec3(0.),bay-.646);
+   bay=min(bay,vec3(.646))+peaks/(1.+peaks*2.63);
+   vec3 roadSteel=pigment*(.81*grad+.17*top+.24*rim+.047*brush)*key;
+   roadSteel+=env*(.43+.21*fres)+key*(.12*spot+.16*sheen+.12*halo+.044*shoulder);
+   col=mix(roadSteel,bay,inStudio);
+  }
   if(k==10&&hero>.5&&wet>.5&&inStudio<.5){
    vec2 samplePos=local.xz*vec2(74.,61.)+local.y*37.;
    vec2 bead=fract(samplePos)-.5;
@@ -336,6 +369,12 @@ void main(){
    vec3 metal=rimColor*(.25+grad*.47)+env*(.25+.76*mirror)*(.63+.37*rimColor);
    float band=pow(sat(1.-abs(ref.y-.13*ref.x+.26)),16.);
    col=mix(col,metal,.59+.17*mirror)+(.19+.72*mirror)*vec3(flash*.65+shine+line*.32+spot*.39+band*.77+.082);
+   if(pickupBody>.5&&tc.x>3.&&abs(local.x)>1.023){
+    // The turbine covers are powder coated. Only the raised faces flash.
+    float ridge=1.-smoothstep(.03,.39,abs(ref.y-.16*ref.z-.28));
+    vec3 powder=rimColor*(.6+.52*grad+.15*N.y)+env*.081;
+    col=mix(powder+.11*ridge*mirror,col,.08+.35*mirror);
+   }
   }
   if(k==10&&finish>1.5&&hero>.5)col=mix(col,env*.93+.078*base,.55);
   if(hero>.5&&fiber>.5&&(k==10||k==63)){
@@ -359,6 +398,11 @@ void main(){
    float rolloff=smoothstep(.76,1.36,local.y);
    vec3 glassEnv=mix(env,texture2D(sky,uv).rgb,.33*(1.-inStudio));
    col=vec3(.014,.025,.033)+glassEnv*(.31+.33*skyband-.092*g+fres*.41)+vec3(spot*.064+line*.053+strip*(.06+.25*inStudio));
+   if(pickupBody>.5&&inStudio>.5){
+    float glint=1./(1.+sq(38.*(ref.z-.4*ref.x-.38)));
+    float sweep=1./(1.+sq(4.*(ref.x+.64*ref.z+.07)));
+    col=col*.76+vec3(.704,.865,1.)*(.048*sweep+.084*glint+.042*fres);
+   }
    alpha=clamp(.32+.177*g+.28*fres+.125*rolloff,.33,.93);
   }
   if(hero>.5&&special>.5&&insignia>1.5&&local.x*(cameraPosition.x-px)>.18&&abs(local.x)>.635&&abs(N.x)>.31&&(k==10||k==11||k==25)){
@@ -400,12 +444,13 @@ void main(){
   }
   col*=.63+.37*smoothstep(.14,.65,abs(wp.y));
  }else if(k==58||k==59||k==60){
-  vec2 wheel=vec2((local.z-tc.x+5.)*sign(tc.y),local.y-.35);
+  vec2 wheel=vec2((local.z-tc.x+5.)*sign(tc.y),local.y-(pickupBody>.5?.431:.35));
   float angle=atan(wheel.y,wheel.x)/6.283185+.5;
   float radius=length(wheel);
+  if(pickupBody>.5&&radius>.264)radius=.264+.515*(radius-.264);
   if(k==58){
    float height=clamp((radius-.281)*18.18,.004,.995);
-   float raised=texture2D(tyre,vec2(angle,height)).r;
+   float raised=texture2D(tyre,vec2(angle,.5*(height+pickupBody))).r;
    float edge=1.-smoothstep(.00045,.0018,min(abs(radius-.278),abs(radius-.33)));
    float rib=.004*cos(angle*1357.);
    col=vec3(.067+.027*smoothstep(.29,.345,radius)+.117*raised+edge*.039+rib);
@@ -424,6 +469,14 @@ void main(){
  }else if(k==26){col=caliper*(.82+.22*abs(N.x));}else if(k==13){
   col*=tint*(lux+.29*head+.17*max(0.,N.y)+inStudio*.205);
   if(hero>.5)col*=.73+.66*texture2D(wall,vec2(local.x+local.z,local.y)*3.).r;
+  if(pickupBody>.5){
+   vec3 reflected=reflect(dir,N);
+   float under=smoothstep(.18,.64,local.y);
+   float satin=1./(1.+sq(6.3*(reflected.y-.23*reflected.z-.41)));
+   float brow=1./(1.+sq(4.8*(reflected.y-.18*reflected.x-.12)));
+   col+=vec3(.84,.91,1.)*(.071*satin+.047*brow+.051*max(0.,N.y))*(.49+.51*under)*(.21+.51*direct+.67*inStudio+.29*lit);
+   col*=.77+.23*under;
+  }
  }else if(k==14){
   col=texture2D(plate,vec2(.503+tc.x*.494,.379+tc.y*.305)).rgb;
  }else if(k==49){
@@ -450,7 +503,13 @@ void main(){
   vec3 led=hero>.5?lightTone:vec3(.92,.965,1.);
   col=mix(col,led*(.85+.15*abs(N.z)+.087*hero*beam)+vec3(.08*pow(abs(N.z),12.)),step(.55,albedo.b));
  }else if(k==15||k==16){
-  col=col*(.94+.16*night)+vec3(.046,.038,.033)+stopLight*vec3(.68,.24,.16);
+  if(pickupBody>.5&&local.y>1.17){
+   float endpoints=smoothstep(.809,.821,abs(local.x));
+   float brake=max(endpoints,1.-smoothstep(.297,.311,abs(local.x)));
+   float core=1.-smoothstep(.002,.014,abs(local.y-1.228));
+   col=albedo*(.68+.28*core+.066*night)+vec3(.10,.081,.049)*core;
+   col+=stopLight*(brake*vec3(.71,.29,.18)-.49*(1.-brake)*albedo);
+  }else col=col*(.94+.16*night)+vec3(.046,.038,.033)+stopLight*vec3(.68,.24,.16);
  }else if(k==17||k==18){
   if((k==17?turn>-0.5:turn<.5))col*=.085;
  }else if(k==19||k==20){
@@ -460,6 +519,7 @@ void main(){
   float glare=falloff/(1.+sq(17.*p.y));
   if(k==19)col=hero>.5?lightTone:vec3(.8,.91,1.);
   alpha=(falloff*falloff+.26*glare)*(k==19?.47+hero*beam*.22:.46+stopLight*.48)*smoothstep(.18,.74,abs(dir.z))*(1.-direct*.74);
+  if(pickupBody>.5&&k==20)alpha*=.9+stopLight*(abs(local.x)>.82||abs(local.x)<.32?1.03:-.57);
  }else if(k==57){
   if(direct<.02||reflection>.5)discard;
   vec2 uv=abs(tc-.5)*2.;

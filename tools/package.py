@@ -27,9 +27,9 @@ s=(root/'index.html').read_text(encoding='utf8')
 s=s.replace('<script src="drive/peer.min.js"></script>', '<script>'+ (assets/'peer.min.js').read_text(encoding='utf8')+'\n</script>')
 s=s.replace('</body>', '<!-- '+(assets/'PEERJS-LICENSE.txt').read_text(encoding='utf8')+' -->\n</body>')
 s=re.sub(r'<link rel="stylesheet" href="drive/([^"]+)">',lambda m:'<style>'+(assets/m[1]).read_text(encoding='utf8')+'</style>',s)
-for name in ('geist','instrument'):
+for name in ('geist','instrument','michroma'):
  s=s.replace("url('"+name+".woff2')","url('"+data('font/woff2',(assets/(name+'.woff2')).read_bytes())+"')")
-for font in ('geist','instrumentserif'):
+for font in ('geist','instrumentserif','michroma'):
  s=s.replace('</body>', '<!-- '+(assets/(font+'-LICENSE.txt')).read_text(encoding='utf8')+' -->\n</body>')
 s=s.replace('<script type="module" src="./drive/app.js"></script>', '<script>window.media='+json.dumps(files)+'</script><script type="importmap">'+json.dumps({'imports':imports})+'</script><script type="module">import "yh/app.js"</script>')
 s=s.replace('<a href="classic.html">Original game &amp; multiplayer ↗</a>', '<span>YESHESI &nbsp; / &nbsp; PACIFIC LOOP</span>')

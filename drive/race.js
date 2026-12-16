@@ -139,6 +139,7 @@ export class Race{
   this.view.grid(this.rows)
   this.audio.start();this.ui.run()
   $('signal').textContent='';$('checkBody').hidden=true
+  $('points').removeAttribute('data-wide')
   $('where').textContent='MONZA';$('notes').textContent='WASD   Drive   /   Space   Brake   /   C   View   /   Esc   Race menu'
  }
  step(r,k,dt){

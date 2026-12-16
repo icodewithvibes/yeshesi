@@ -51,19 +51,41 @@ export class Storm{
    }
   }
   if(view===1&&!menu){
-   const angle=-.11-1.93*(.5-.5*Math.cos(this.time*4.35))
-   const ax=w*.412,ay=h*.648
+   // A single long blade pivots at the lower driver-side corner on the pickup.
+   // The shorter conventionally mounted wiper keeps its own sweep on other cars.
+   const truck=cfg.car===15
+   const cycle=truck?((this.time*(cfg.wet===4?.89:.61))%1):0
+   const angle=truck?-1.95+1.895*(.5-.5*Math.cos(Math.min(1,cycle*1.16)*2*Math.PI)):-.11-1.93*(.5-.5*Math.cos(this.time*4.35))
+   const ax=w*(truck?.248:.412),ay=h*(truck?.633:.648),span=truck?Math.min(.68*w,1.22*h):.59*h
    for(let j=0;j<110;j++){
     const [a,b,v,f]=this.streaks[j]
     const x=a*w,y=h*((b+this.time*.027*(v+.3))%.75)
     if(y<h*.15&&a>.53&&a<.79)continue
-    if(Math.atan2(y-ay,x-ax)<angle&&Math.hypot(x-ax,y-ay)<h*.59)continue
+    const a0=Math.atan2(y-ay,x-ax)
+    if(Math.hypot(x-ax,y-ay)<span){
+     if(truck){
+      if(a0>=-1.95&&a0<=-.055){
+       const phase=Math.acos(clamp(1-2*(a0+1.95)/1.895,-1,1))/(2*Math.PI)
+       const since=Math.min((cycle-phase/1.16+1)%1,(cycle-(1-phase)/1.16+1)%1)
+       if(since<.16+f*.214)continue
+      }
+     }else if(a0<angle)continue
+    }
     g.globalAlpha=(.21+.26*v)*this.alpha;g.fillStyle='#c9e3ff'
     g.beginPath();g.ellipse(x,y,.52+v*1.23,1+v*2.27,a-.5,0,Math.PI*2);g.fill()
    }
    g.save();g.translate(ax,ay);g.rotate(angle);g.globalAlpha=this.alpha
-   g.fillStyle='#05090e';g.fillRect(0,-2,h*.48,5);g.rotate(.13);g.fillRect(h*.22,-4,h*.37,8)
-   g.fillStyle='#56616b';g.fillRect(h*.22,-5,h*.37,1);g.restore()
+   g.fillStyle='#05090e'
+   if(truck){
+    const r=h*.0032
+    g.fillRect(0,-r,span*.56,2*r)
+    g.fillRect(span*.063,-r*1.35,span*.937,r*2.7)
+    g.fillStyle='#56616b';g.fillRect(span*.066,-r*1.35,span*.92,r*.43)
+   }else{
+    g.fillRect(0,-2,h*.48,5);g.rotate(.13);g.fillRect(h*.22,-4,h*.37,8)
+    g.fillStyle='#56616b';g.fillRect(h*.22,-5,h*.37,1)
+   }
+   g.restore()
   }
   g.restore()
  }

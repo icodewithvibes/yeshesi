@@ -1,3 +1,4 @@
+import {truckCabin,truckInstruments} from './truck-cabin.js'
 import {badge} from './marks.js'
 import {dent} from './contact.js'
 import * as T from './three.js'
@@ -58,6 +59,7 @@ function swatch(type){
    l=r<3?19:r<4?130:76+grain*37
   }
   if(type==='hide')l=76+grain*37+8*Math.sin(x*.32+Math.sin(y*.8)*3.2)
+  if(type==='ceramic')l=202+grain*9
   if(type==='walnut')l=111+16*Math.sin(y*.45+Math.sin(x*.05)*1.4)+grain*28
   const j=4*(y*256+x)
   pixels.data[j]=l;pixels.data[j+1]=l;pixels.data[j+2]=l;pixels.data[j+3]=255
@@ -92,7 +94,7 @@ function dial(mph,rpm,classic,sport){
 export class Cabin{
  constructor(leather,sky){
   this.skyMap=sky
-  this.trimMaps=Object.fromEntries(['weave','brushed','grip','hide','walnut'].map(k=>[k,swatch(k)]))
+  this.trimMaps=Object.fromEntries(['weave','brushed','grip','hide','walnut','ceramic'].map(k=>[k,swatch(k)]))
   this.leather=leather;leather.colorSpace=T.SRGBColorSpace
   this.rear=new T.WebGLRenderTarget(448,112)
   this.eye=new T.PerspectiveCamera(70,1,.025,6)
@@ -167,6 +169,10 @@ export class Cabin{
    const path=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p)))
    return mesh(gr,new T.TubeGeometry(path,pts.length*5,r,9),m)
   }
+  this.lastScreen=-1
+  if(id===15){
+   truckCabin(this,{phong,grain,black,trim,grip,metal,rubber,glow,mesh,block,pipe,display,batch})
+  }else{
   // Cowl, side glass frames and headliner surround the driver's eye in metres.
   block(dash,black,.315,-.451,-.937,1.94,.47,.399,.096)
   block(dash,leather,.315,-.282,-.932,1.94,.135,.339,.059)
@@ -318,6 +324,7 @@ export class Cabin{
   const bonnet=mesh(hood,new T.SphereGeometry(1,44,16),this.paint,.319,-.463,-1.642)
   bonnet.scale.set(.99,.172,.83)
   for(let s of [-1,1])pipe(hood,this.paint,.029,[.32+s*.689,-.362,-1.987],[.32+s*.598,-.321,-1.51],[.32+s*.42,-.326,-1.015])
+  }
   batch(dash);batch(wheel);batch(hood)
   this.sky=new T.HemisphereLight(0xd2e6ff,0x9299b7,1.25)
   this.key=new T.DirectionalLight(0xffebdc,2);this.key.position.set(-1,2,1)
@@ -326,6 +333,7 @@ export class Cabin{
  }
  instruments(d){
   const cfg=d.cfg,v=Math.round(d.v*(cfg.units?3.6:2.23694))
+  if(cfg.car===15)return truckInstruments(this,d,v)
   if(d.age-this.lastText<.066&&d.age>=this.lastText&&v===this.lastV)return
   this.lastText=d.age;this.lastV=v
   const a=this.readout.g,b=this.screen.g
@@ -385,7 +393,8 @@ export class Cabin{
   this.dash.visible=this.wheel.visible=cockpit
   this.crush.value.set(dent(d.damage,0),dent(d.damage,1))
   this.paint.color.setHex(cfg.bodyColor)
-  this.hood.position.set(cockpit?0:-.32,cockpit?-.16:-.109,cockpit?0:.53)
+  if(cfg.car===15)this.hood.position.set(cockpit?0:-.38,cockpit?-.204:-.144,cockpit?0:.971)
+  else this.hood.position.set(cockpit?0:-.32,cockpit?-.16:-.109,cockpit?0:.53)
   const tube=underground(d.s),day=cfg.light===2
   const light=tube?1.55:day?2.33:cfg.light===1?.91:1.42
   this.sky.intensity=approach(this.sky.intensity,light,12,dt)
@@ -394,8 +403,10 @@ export class Cabin{
   this.key.position.z=1.45+Math.sin(d.s*pi/12)*1.35
   this.key.position.x=1.8*Math.sin(d.s*pi/24)
   this.wheel.rotation.z=-d.steer*1.13-d.yaw*.5-d.spin*.68
-  this.needles[0].rotation.z=-2.37-4.68*d.rpm/8000
-  this.needles[1].rotation.z=-2.37-4.68*d.v/89
+  if(this.needles.length){
+   this.needles[0].rotation.z=-2.37-4.68*d.rpm/8000
+   this.needles[1].rotation.z=-2.37-4.68*d.v/89
+  }
   const aspect=innerWidth/innerHeight
   eye.aspect=aspect;eye.fov=(cockpit?70:60)+Math.max(0,1.42-aspect)*20+d.v*.022;eye.updateProjectionMatrix()
   eye.position.set(d.roll*.6+d.kick*.36+d.look*.07,d.pitch*.39+d.shake*.009*Math.sin(d.age*61),.032*d.load-.042*d.brake+d.pitch*.58)
@@ -403,7 +414,15 @@ export class Cabin{
   if(cockpit)this.instruments(d)
   r.autoClear=false
   if(this.rain?.visible){
-   if(this.stamp!==this.rain.time){this.drops.needsUpdate=true;this.stamp=this.rain.time}
+   if(this.stamp!==this.rain.time){
+    // Canvas dimensions can change on rotation or when quality is changed.
+    // WebGL2 immutable texture storage cannot take a larger sub-image.
+    const {width,height}=this.drops.image
+    if(width!==this.rainWidth||height!==this.rainHeight){
+     this.drops.dispose();this.rainWidth=width;this.rainHeight=height
+    }
+    this.drops.needsUpdate=true;this.stamp=this.rain.time
+   }
    r.render(this.glass,eye)
   }
   r.clearDepth();r.render(this.scene,eye);r.autoClear=true

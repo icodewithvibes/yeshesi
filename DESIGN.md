@@ -2,7 +2,7 @@
 
 ## Production brief
 
-Build an original highway driving game that opens in a browser and still plays with the network disabled. The first screen is a working showroom. Give the player a clear view of their car, fast switching across ten distinct silhouettes, and a single Drive action. Remember each car’s paint, finish, livery, accents, badges, wheels, glass tint and spoiler. Keep the Wackhawk, Dinero, Hellcat and Vivet recognizable through proportions and detail even with all marks switched off.
+Build an original highway driving game that opens in a browser and still plays with the network disabled. The first screen is a working showroom. Give the player a clear view of their car, fast switching across sixteen distinct silhouettes, and a single Drive action. Remember each car’s paint, finish, livery, accents, badges, wheels, glass tint and spoiler. Keep the Wackhawk, Dinero, Hellcat and Vivet recognizable through proportions and detail even with all marks switched off.
 
 Make a clean pass at speed feel earned. Signal traffic intentions, test space before a lane change, track side clearance through a pass and reward a narrow gap only once the cars clear each other. Provide free driving, a repeatable 90-second daily challenge, automatic and manual shifts, two handling presets and local records. Let players control density and traffic speed. Communicate changes through body motion, the sound of engine load, reflected brake lights and a short HUD response.
 
@@ -89,3 +89,14 @@ Volt S — https://www.caranddriver.com/reviews/a38423992/2021-tesla-model-s-pla
 Cyphertruck — https://www.caranddriver.com/reviews/a60115630/2024-tesla-cybertruck-beast-test/
 
 Motion and timbre study on YouTube used hAEovJf_2mo, bC7k-V1EENg, SzPoPTNfDbs, Rl074svYSEw, i9Mq9GMi0QA and 6ndDlN6X-lM. The game synthesizes its own engine, motor and road sound. Video sources are not bundled.
+
+
+## Stainless pickup and instruments
+
+The Cyphertruck is an original hard-surface mesh built in Blender from folded panels. The [manufacturer's dimensions](https://www.tesla.com/ownersmanual/cybertruck/en_us/GUID-12A976DD-EB60-431B-AFF1-5A37E95006DB.html) guided body length, height, track, wheelbase, mirror width and unequal overhangs. The wheel centres, tread contact, steering, skid tracks and impact bounds share metre-based sizes. The digital model approximates a fixed ride height. It does not simulate the production vehicle's adjustable suspension.
+
+The [side view](https://www.youtube.com/watch?v=IUDZ-H6IP3A&t=119s) informed the arch cuts and spoke covers. The [front](https://www.youtube.com/watch?v=x6obSoVNKYc&t=2s) and [rear](https://www.youtube.com/watch?v=x6obSoVNKYc&t=19s) guided lamp and bumper placement. The [cabin walkaround](https://www.youtube.com/watch?v=9MJ_awZe-RQ&t=168s) and [night lighting demonstration](https://www.youtube.com/watch?v=TwjmE0CHj08&t=1s) guided the angular steering rim, light reveal, cabin tablet and light bar. These videos were used for reference only.
+
+The driving HUD uses Michroma for live numbers and Geist for secondary information. The Michroma Open Font License is in `drive/michroma-LICENSE.txt`. The map and cockpit use one original frosted glass sprite, tinted and cached in four states. Markers follow physical X and distance. Width is deliberately reduced for close passes. The pickup display shows live speed, simulated power, points and nearby cars.
+
+Run `node tools/pickup-test.mjs` to verify the exported bounds and all six wheel options. For a fast pickup-only asset export, pass `-- --truck-only` after Blender's script argument. Run the full export before releasing the Blender scene.

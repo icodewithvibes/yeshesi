@@ -1,10 +1,12 @@
 """YesHesi vehicle workshop. Run with Blender --background --factory-startup --python tools/coachwork.py"""
-import bpy, math, struct
+import bpy, math, struct, runpy, sys
 from pathlib import Path
 from math import sin,cos,pi,sqrt,exp
 from mathutils import Vector
 base=Path(__file__).resolve().parent.parent
 bpy.ops.wm.read_factory_settings(use_empty=True)
+pickup=runpy.run_path(str(base/'tools'/'pickup.py'))['pickup']
+pickup_only='--truck-only' in sys.argv
 lens=(27,0xc1ddff)
 kinds={27:('Polycarbonate lens',0xbcd9ec),10:('Enamel',0x699dce),11:('Privacy glass',0x162535),12:('LED',0xffffff),13:('Composite',0x202227),16:('Rear lens',0xff2010),25:('Brightwork',0xa5b0bc),26:('Brake',0xff3312)}
 slots={}
@@ -63,11 +65,39 @@ def interp(q,anchors):
    t=max(0,(q-a[0])/(b[0]-a[0]))
    return a[1]+(b[1]-a[1])*t*t*(3-2*t)
  return anchors[-1][1]
+def export_shell():
+ # Write indexed GPU mesh using Blender's evaluated vertex normals.
+ me=bpy.data.meshes.new(name);me.from_pydata([(p[0],-p[2],p[1]) for p in pts],[],faces);me.update()
+ obj=bpy.data.objects.new(name,me);bpy.context.collection.objects.link(obj);obj.location.x=(V%4-1.5)*3.75;obj.location.y=(V//4-1.5)*6.45
+ for m in slots.values():me.materials.append(m)
+ for poly,(k,c) in zip(me.polygons,styles):poly.material_index=list(slots).index(k);poly.use_smooth=True
+ me.calc_loop_triangles()
+ out=bytearray();style=[None]*len(pts)
+ for p,mat in zip(me.polygons,styles):
+  for i in p.vertices:style[i]=mat
+ for v,(k,c) in zip(me.vertices,style):
+  p=v.co;n=v.normal
+  out.extend(struct.pack('<3h3b4B',*[round(x*9000) for x in (p.x,p.z,-p.y)],*[round(x*127) for x in (n.x,n.z,-n.y)],c>>16,c>>8&255,c&255,k))
+ for tri in sorted(me.loop_triangles,key=lambda t:list(slots)[t.material_index] in (11,27)):out.extend(struct.pack('<3H',*tri.vertices))
+ if lite:
+  assert all(abs(v.co.x)<1.25 and -.1<v.co.z<2 and abs(v.co.y)<L+.26 for v in me.vertices)
+ (base/'drive'/(('traffic%d.bin' if lite else 'shell%d.bin')%V)).write_bytes(struct.pack('<I',len(pts))+out)
+ print(name,len(pts),len(me.loop_triangles))
+ if lite:
+  bpy.data.objects.remove(obj,do_unlink=True)
+  bpy.data.meshes.remove(me)
+
 for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo S','Falcon 69','Wackhawk','Dinero','Vivet','Hellcat','Alpen R','Avantor 6','Kaizen 35','Chicane 16','Volt S','Cyphertruck']*2):
  V=index%16;lite=index>=16
+ if pickup_only and V!=15:continue
  # Chassis family determines trim construction, variant owns the body dimensions.
  M=V if V<10 else [0,2,0,1,2,3][V-10]
  pts=[];faces=[];styles=[]
+ if V==15:
+  L=2.84145
+  pickup(lite,pts,faces,styles,solid,tube)
+  export_shell()
+  continue
  L=[2.29,2.255,2.128,2.45,2.018,2.435,2.404,2.416,2.316,2.55][M];H=[1.345,1.16,1.422,1.746,1.24,1.31,1.683,1.334,1.235,1.479][M];W=[.963,1.005,.918,1.01,.933,.992,.972,.957,.967,1.014][M];axle=[1.37,1.365,1.264,1.483,1.198,1.444,1.458,1.407,1.359,1.526][M]
  zs=[[-1.132,-.198,.395,1.748],[-1.438,-.344,.224,1.426],[-1.096,-.29,.589,1.736],[-1.234,-.31,1.608,2.322],[-1.005,-.248,.427,.817],[-.868,-.124,.699,1.755],[-1.278,-.36,1.624,2.252],[-1.04,-.206,.59,1.777],[-1.425,-.208,.26,1.576],[-1.256,-.299,.689,1.946]][M]
  if V==10:L,H,W,axle,zs=2.278,1.291,.952,1.226,[-1.143,-.229,.182,1.878]
@@ -75,7 +105,6 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
  if V==12:L,H,W,axle,zs=2.354,1.367,.969,1.394,[-.976,-.23,.499,1.795]
  if V==13:L,H,W,axle,zs=2.264,1.212,1.039,1.355,[-1.425,-.378,.227,1.562]
  if V==14:L,H,W,axle,zs=2.502,1.426,.989,1.48,[-1.292,-.263,.58,2.19]
- if V==15:L,H,W,axle,zs=2.842,1.786,1.808/1.78,1.815,[-1.967,-.217,1.15,2.418]
  def shape(z):
   t=z/L
   arch=exp(-((abs(z)-axle)/.55)**2)
@@ -787,104 +816,7 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
   if V==12:y-=.029*smooth((-z-1.86)/.39)*smooth((y-.46)/.32)
   return x,y,z
  pts=[finishPanel(v) for v in pts]
- if V==15:
-  # The pickup uses planar stampings, a peaked greenhouse and an enclosed bed.
-  pts=[];faces=[];styles=[]
-  L=2.842
-  # Closed wheel arch returns and black composite cladding over brushed steel.
-  for sign in [-1,1]:
-   def panel(path,mat):
-    for j in range(1,len(path)-1):
-     faces.append((len(pts),len(pts)+1,len(pts)+2))
-     pts.extend([(x*sign,y,z) for x,y,z in [path[0],path[j],path[j+1]]]);styles.append(mat)
-   stations=[(-L,.328,.94),(-2.385,.325,.99),(-2.282,.629,1.011),(-2.077,.882,1.025),(-1.572,.882,1.042),(-1.365,.627,1.05),(-1.255,.313,1.061),(1.255,.31,1.143),(1.365,.627,1.145),(1.572,.882,1.147),(2.077,.882,1.149),(2.282,.629,1.15),(2.385,.325,1.15),(L,.374,1.15)]
-   for a,b in zip(stations,stations[1:]):
-    grid([[(sign*x,y,z) for x,y in [(.947,lo),(1.008,lo+.032),(1.036,hi-.044),(.985,hi)]] for z,lo,hi in (a,b)],body)
-   for start in [1,7]:
-    arch=stations[start:start+6]
-    for j in range(5):
-     rows=[]
-     for z,y,h in arch[j:j+2]:
-      side=1 if z>0 else -1
-      d=z-side*1.815
-      rows.append([(sign*x,y+dy,z+u*d) for x,dy,u in [(.762,-.03,-.076),(1.054,-.03,-.076),(1.092,-.024,-.034),(1.099,.026,.04),(1.062,.086,.136),(1.021,.094,.158)]])
-     grid(rows,black)
-    for z,y,h in arch[1:-1]:
-     solid(sign*1.091,y+.022,z,.012,.024,.026,carbon,.64,8)
-   solid(sign*1.021,.276,0,.141,.172,2.554,black,.12)
-   solid(sign*1.094,.283,0,.013,.039,2.41,carbon,.18)
-   for z in [-.011,1.173]:
-    solid(sign*1.037,.966,z,.022,.033,.174,black,.28)
-   for z in [-1.118,.207,1.233]:
-    tube([(sign*1.021,.37,z),(sign*1.04,.991,z),(sign*.988,1.097+.03*z,z-.027)],.006,black)
-   for z in [-2.635,2.626]:
-    solid(sign*.998,.326,z,.132,.236,.531,black,.19)
-    solid(sign*1.064,.396,z,.008,.042,.139,(16,0xa4281c) if z>0 else (12,0xfdad4f))
-   solid(sign*1.034,.876,2.44,.019,.173,.194,carbon,.2)
-   solid(sign*1.045,.876,2.44,.019,.157,.176,body,.2)
-   panel([(.986,1.13,1.407),(.832,1.465,1.34),(.832,1.159,L),(.981,1.152,L)],body)
-   tube([(sign*.822,1.474,1.323),(sign*.841,1.173,L)],.018,black)
-   tube([(sign*.982,1.145,L),(sign*.991,1.14,1.374),(sign*.983,1.06,-1.322)],.013,black)
-   panel([(.979,1.06,-1.322),(.819,1.777,-.154),(.959,1.146,1.409),(.987,1.114,.225)],glass)
-   panel([(.819,1.777,-.154),(.829,1.459,1.358),(.981,1.149,L),(.963,1.146,1.409)],body)
-   panel([(.819,1.777,-.154),(.829,1.459,1.358),(.963,1.146,1.409)],glass)
-   panel([(.983,1.06,-1.322),(.97,1.049,-1.852),(.819,1.777,-.154)],body)
-   tube([(sign*.991,1.06,-1.32),(sign*.807,1.783,-.154),(sign*.844,1.476,1.363),(sign*.982,1.153,L)],.028,black)
-   tube([(sign*.982,1.114,.188),(sign*.822,1.687,.138)],.038,black)
-   for z in [.024,1.165]:solid(sign*1.045,.975,z,.023,.021,.207,carbon)
-   solid(sign*1.045,1.135,-1.14,.203,.103,.192,black)
-   solid(sign*1.011,.236,0,.123,.144,2.69,black)
-   solid(sign*.407,.681,.28,.516,.779,.224,carbon,.49)
-   solid(sign*.407,1.148,.307,.317,.254,.161,black,.63)
-   solid(sign*.416,.885,-.799,.536,.16,.416,carbon)
-  for segment,mat in [([(-L,.94,.985),(-1.85,1.049,.969)],body),([(-1.85,1.049,.969),(-.154,1.783,.813)],glass),([(-.154,1.783,.813),(1.326,1.464,.846)],glass),([(1.326,1.464,.846),(L,1.149,.975)],carbon)]:
-   grid([[(-w,y,z),(w,y,z)] for z,y,w in segment],mat)
-  for j in range(14):
-   z=1.362+j*.105
-   solid(0,1.459-.202*(z-1.362),z,1.694,.013,.046,black)
-  solid(0,.288,0,1.677,.102,5.55,black)
-  for side in [-1,1]:
-   solid(0,.566,L*side,1.971,.694,.118,body,.14)
-   solid(0,.28,L*side,2.004,.213,.216,black,.14)
-  solid(0,.912,-L-.02,1.996,.113,.128,black,.18)
-  solid(0,.931,-L-.082,1.932,.042,.015,lamp,.18)
-  grid([[(x,y,-L-.096-.005*sin((y-.894)*pi/.073)) for y in [.894,.912,.931,.954,.967]] for x in [-.971,-.62,0,.62,.971]],lens)
-  solid(0,.292,-L-.063,1.924,.211,.149,carbon,.15)
-  solid(0,.383,-L-.137,1.05,.112,.048,black,.21)
-  for j in range(-3,4):solid(0,.387+j*.013,-L-.165,1.007,.005,.012,carbon,.12)
-  solid(0,.559,-L-.064,1.967,.09,.041,black,.16)
-  solid(0,.462,L+.062,1.997,.25,.133,black,.14)
-  solid(0,.359,L+.145,1.57,.092,.068,carbon,.19)
-  solid(0,1.09,L+.057,1.992,.107,.072,black,.25)
-  solid(0,.992,L+.078,1.97,.013,.025,carbon,.27)
-  for side in [-1,1]:
-   solid(side*.926,.849,L+.084,.076,.291,.028,black,.23)
-   solid(side*.926,.863,L+.102,.044,.232,.019,red,.18)
-   solid(side*.769,.382,L+.14,.222,.034,.039,red,.15)
-   solid(side*.998,.546,-L-.04,.11,.122,.165,black,.24)
-  solid(0,1.013,L,1.977,.265,.115,body,.11)
-  solid(0,1.109,L+.096,1.936,.041,.027,red,.2)
-  solid(0,.451,L+.146,.535,.179,.035,black)
-  for side in [-1,1]:solid(side*.787,.551,-L-.105,.324,.045,.068,lamp)
- # Write indexed GPU mesh using Blender's evaluated vertex normals.
- me=bpy.data.meshes.new(name);me.from_pydata([(p[0],-p[2],p[1]) for p in pts],[],faces);me.update()
- obj=bpy.data.objects.new(name,me);bpy.context.collection.objects.link(obj);obj.location.x=(M%3-1)*3.7;obj.location.y=(M//3)*6.2
- for m in slots.values():me.materials.append(m)
- for poly,(k,c) in zip(me.polygons,styles):poly.material_index=list(slots).index(k);poly.use_smooth=True
- me.calc_loop_triangles()
- out=bytearray();style=[None]*len(pts)
- for p,mat in zip(me.polygons,styles):
-  for i in p.vertices:style[i]=mat
- for v,(k,c) in zip(me.vertices,style):
-  p=v.co;n=v.normal
-  out.extend(struct.pack('<3h3b4B',*[round(x*9000) for x in (p.x,p.z,-p.y)],*[round(x*127) for x in (n.x,n.z,-n.y)],c>>16,c>>8&255,c&255,k))
- for tri in sorted(me.loop_triangles,key=lambda t:list(slots)[t.material_index] in (11,27)):out.extend(struct.pack('<3H',*tri.vertices))
- if lite:
-  assert all(abs(v.co.x)<1.25 and -.1<v.co.z<2 and abs(v.co.y)<L+.26 for v in me.vertices)
- (base/'drive'/(('traffic%d.bin' if lite else 'shell%d.bin')%V)).write_bytes(struct.pack('<I',len(pts))+out)
- print(name,len(pts),len(me.loop_triangles))
- if lite:
-  bpy.data.objects.remove(obj,do_unlink=True)
-  bpy.data.meshes.remove(me)
-bpy.context.preferences.filepaths.save_version=0
-bpy.ops.wm.save_as_mainfile(filepath=str(base/'tools'/'Coachwork.blend'),compress=True)
+ export_shell()
+if not pickup_only:
+ bpy.context.preferences.filepaths.save_version=0
+ bpy.ops.wm.save_as_mainfile(filepath=str(base/'tools'/'Coachwork.blend'),compress=True)

@@ -1,3 +1,4 @@
+import {pickup,distantPickup} from './pickup.js'
 import {Trails} from './trails.js'
 import {dent} from './contact.js'
 import {Impact} from './impact.js'
@@ -133,7 +134,8 @@ function highway(mat,idx){
 }
 function farCar(mat,model){
  const b=new Batch(),[L,axle,W,belt,h]=profile[model]
- const tall=model===3||model===6||model===11||model===15,open=model===4,roof=[1.35,1.16,1.44,1.78,1.24,1.31,1.73,1.33,1.24,1.48,1.29,1.47,1.37,1.212,1.426,1.786][model]
+ if(model===15){distantPickup(b);return b.mesh(mat)}
+ const tall=model===3||model===6||model===11,open=model===4,roof=[1.35,1.16,1.44,1.78,1.24,1.31,1.73,1.33,1.24,1.48,1.29,1.47,1.37,1.212,1.426,1.786][model]
  // Tapered sills, glasshouse, roof and lamp signatures remain distinct in the distance.
  const row=(z,w,y)=>[[-w*.87,.15,z],[-w,.36,z],[-w,y-.067,z],[-.87*w,y,z],[.87*w,y,z],[w,y-.067,z],[w,.36,z],[w*.87,.15,z]]
  const rows=[row(-L,W*.82,belt*.78),row(-axle,W,belt*.95),row(.23,W*.99,belt),row(axle,W,belt),row(L,W*.9,belt*.91)]
@@ -178,15 +180,18 @@ export class Road {
   }))
   this.cabin=new Cabin(U.leather.value,U.sky);delete U.leather
   this.skies=[U.sky.value,U.day.value];delete U.day
-  U.tyre={value:drawing(2048,96,g=>{
+  U.tyre={value:drawing(2048,192,g=>{
+   for(let row=0;row<2;row++){
    g.fillStyle='black';g.fillRect(0,0,2048,96)
    g.textAlign='center';g.fillStyle='white';g.font='italic 900 49px Arial'
    for(let j=0;j<2;j++){
     const a=1024*j
-    g.fillText('PACIFIC   //   SPORT',a+291,66)
-    g.font='bold 31px Arial';g.fillText('295/35  ZR20    105 Y',a+794,58)
+    g.fillText(row?'PACIFIC   //   SPORT':'PACIFIC   //   TRAIL',a+291,66)
+    g.font='bold 31px Arial';g.fillText(row?'295/35  ZR20    105 Y':'285/65   R20     A/T',a+794,58)
     for(let i=0;i<5;i++)g.fillRect(a+538+7*i,21,4,49)
     g.font='italic 900 49px Arial'
+   }
+    g.translate(0,96)
    }
   })}
   U.tyre.value.anisotropy=4
@@ -219,7 +224,7 @@ export class Road {
     c.translate(0,256)
    }
   })}
-  for(let k of ['spray','wheelPhase','wheelTurn','travel','px','beam','stopLight','turn','wet','night','hero'])U[k]={value:0}
+  for(let k of ['pickupBody','spray','wheelPhase','wheelTurn','travel','px','beam','stopLight','turn','wet','night','hero'])U[k]={value:0}
   U.damaged={value:0};U.endDents={value:new T.Vector4()};U.doorDents={value:new T.Vector4()}
   U.paint={value:new T.Color()}
   const mat=this.mat=new T.ShaderMaterial({uniforms:U,vertexShader:vert,fragmentShader:frag,side:T.DoubleSide,transparent:true,forceSinglePass:true})
@@ -313,11 +318,11 @@ export class Road {
    obj={car,ground}
    for(const mesh of [ground,car]){
     this.scene.add(mesh);mesh.frustumCulled=false
-    mesh.onAfterRender=()=>{this.U.damaged.value=0;this.mat.uniformsNeedUpdate=true}
+    mesh.onAfterRender=()=>{this.U.pickupBody.value=0;this.U.damaged.value=0;this.mat.uniformsNeedUpdate=true}
     mesh.onBeforeRender=()=>{
      const u=this.U
      const bits=mesh===car?obj.damage:0
-     u.damaged.value=+!!bits
+     u.pickupBody.value=+obj.pickup;u.damaged.value=+!!bits
      if(bits){
       u.endDents.value.set(dent(bits,0),dent(bits,1),dent(bits,2),dent(bits,3))
       u.doorDents.value.set(dent(bits,4),dent(bits,5),dent(bits,6),dent(bits,7))
@@ -329,9 +334,9 @@ export class Road {
    }
    this.pool.push(obj)
   }
-  obj.damage=damage
+  obj.damage=damage;obj.pickup=model===15
   obj.spray=clamp(speed/50)
-  obj.spin=this.room.visible?0:mod((this.U.travel.value-z)/.347,Math.PI*2);obj.turnAngle=hero?this.turnAngle:yaw*.49
+  obj.spin=this.room.visible?0:mod((this.U.travel.value-z)/(obj.pickup?pickup.radius:.347),Math.PI*2);obj.turnAngle=hero?this.turnAngle:yaw*.49
   obj.color=color;obj.brake=brake;obj.turn=turn;obj.hero=+hero
   const m=obj.car,g=obj.ground
   m.geometry=hero?(this.cfg.quality===1&&!this.room.visible?this.chaseGeo:this.heroGeo):(Math.abs(z)<(this.cfg.quality===1?74:104)?this.models:this.simple)[model].geometry
@@ -364,7 +369,7 @@ export class Road {
   U.mist.value=+(!menu&&cfg.wet===3);U.storm.value=+(!menu&&cfg.wet===4)
   const bright=!menu&&(this.highBeams||d.flash>0&&(d.flash>.32||d.flash<.19))
   U.beam.value=approach(U.beam.value,+bright,36,dt)
-  const h=[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621,.634,.68,.548,.521,.564,.931][cfg.car]
+  const h=[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621,.634,.68,.548,.521,.564,.537][cfg.car]
   U.projector.value.set(h,menu?0:d.pitch,menu?0:d.roll)
   U.puff.value=cfg.plume/100
   U.tipFinish.value=cfg.tipFinish
@@ -392,9 +397,9 @@ export class Road {
    const a=this.angle+.095*Math.sin(time*.25),r=(cam.aspect<1.2?Math.max(8.75,7.05/cam.aspect):Math.max(7.32,12.8/cam.aspect))*this.zoom
    cam.position.set(d.x+Math.sin(a)*r,1.52+.13*Math.cos(time*.26)+this.lift,Math.cos(a)*r)
    this.closeUp=approach(this.closeUp,+this.wheelView,8,dt)
-   const f=this.closeUp,axle=profile[cfg.car][1]
+   const f=this.closeUp,axle=cfg.car===15?-pickup.front:profile[cfg.car][1]
    if(f>.001)cam.position.lerp(new T.Vector3(d.x+2.55,.561,-axle-.42-.09*Math.sin(time*.5)),f)
-   cam.lookAt(d.x+.93*f,.86-.51*f,-axle*f)
+   cam.lookAt(d.x+.93*f,.86-(cfg.car===15?.429:.51)*f,-axle*f)
    cam.setViewOffset(innerWidth,innerHeight,cam.aspect>1.2?innerWidth*(document.body.dataset.trim==='yes'?.139:-.095):0,cam.aspect>1.2?innerHeight*(document.body.dataset.trim==='yes'?-.045:.032):innerHeight*.188,innerWidth,innerHeight)
    if(d.inspect)cam.setViewOffset(innerWidth,innerHeight,0,innerHeight*.09,innerWidth,innerHeight)
    tilt=.013
@@ -407,7 +412,7 @@ export class Road {
    const shift=cockpit?-.16:hood?-.25:-.89
    cam.position.set(d.x+(cockpit?-.32:hood?0:-this.follow)+shift*(sway+.47*twist)+j*d.impactX,
     y+j+scale*d.bounce*(cockpit?.52:1.62)+Math.abs(surge)*.12,
-    (cockpit?-.084:hood?-1.31:6.08+this.pace*.42+(high?.48:0))+surge*(cockpit?.19:hood?.31:1.24))
+    (cockpit?-.084:hood?-1.31:6.08+this.pace*.42+(cfg.car===15?1.04:high?.48:0))+surge*(cockpit?.19:hood?.31:1.24))
    cam.position.y-=.046*d.brake
    tilt=cockpit?.024:hood?.045:.05
    cam.rotation.order='YXZ'
@@ -508,12 +513,12 @@ export class Road {
    this.lens.target.dispose();this.lens.target.samples=msaa
   }
   this.lens.target.setSize(U.buf.value.x,U.buf.value.y)
-  if(cheap&&!menu&&view){
+  if(cheap&&!menu&&view&&!(view===2&&cfg.car===15)){
    // The lower windscreen is occluded by the cabin/bonnet. Keep extra room for head motion.
    const cut=Math.floor(U.buf.value.y*(cockpit?.226:.19))
    this.lens.target.scissor.set(0,cut,U.buf.value.x,U.buf.value.y-cut);this.lens.target.scissorTest=true
   }
-  this.trails.draw(d,menu,this.previewSmoke,cfg,dt,time,U.buf.value.y,U.smokeTone.value,profile[cfg.car][1],profile[cfg.car][2]-.102,cheap)
+  this.trails.draw(d,menu,this.previewSmoke,cfg,dt,time,U.buf.value.y,U.smokeTone.value,profile[cfg.car][1],cfg.car===15?pickup.track:profile[cfg.car][2]-.102,cheap)
   if((menu||view===0)&&U.backfire.value>.02){
    this.plumes.position.set(d.x,0,0);this.plumes.rotation.y=-d.yaw-d.spin
    this.plumes.visible=true

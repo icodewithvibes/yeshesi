@@ -42,11 +42,12 @@ const settings={
  units:['Speed','MPH','KM/H'],volume:['Volume','Off','25%','50%','75%','100%'],fps:['Frame counter','Hidden','Show']
 }
 for(let [k,s] of Object.entries(settings))if(!s[1+cfg[k]])cfg[k]=defaults[k]
+let shownKeys=false
 let race,road,d,phase='load',section='menu',last=0,timer=0,acc=0,popUntil=0,showHint=0,lastStamp=0,frames=0,fps=0,slow=0,previous=0,frameTimes=[]
 const storm=new Storm($('rain'))
 const keys=new Set(),audio=new Motor(),panel=$('panel')
 const speed=v=>Math.round(v*(cfg.units?3.6:2.23694))
-const label=k=>k==='insignia'&&(cfg.car===6||cfg.car===9)?['Off','Factory','Quarter vinyl','Blackout'][cfg.insignia]:k==='wing'&&(cfg.car===3||cfg.car===6)?['None','Roof lip','Roof wing'][cfg.wing]:settings[k][cfg[k]+1]
+const label=k=>k==='rims'&&cfg.car===15&&cfg.rims>=4?['Aero shield','Trail split'][cfg.rims-4]:k==='finish'&&cfg.car===15&&cfg.finish===1?'Brushed steel':k==='insignia'&&(cfg.car===6||cfg.car===9)?['Off','Factory','Quarter vinyl','Blackout'][cfg.insignia]:k==='wing'&&(cfg.car===3||cfg.car===6)?['None','Roof lip','Roof wing'][cfg.wing]:settings[k][cfg[k]+1]
 const recKey=()=>cfg.mode?(cfg.mode===1?'daily-'+Math.floor(Date.now()/86400000):'event-'+cfg.mode)+'-'+[cfg.car,cfg.grip,cfg.density,cfg.flow,cfg.start,cfg.wet,cfg.manual].join('.'):'free'
 function record(){
  if(duo?.active||duo?.saved||restoreRoad)return
@@ -77,7 +78,7 @@ function updateMenu(){
  $('sound').textContent=cfg.volume?'Sound on':'Sound off'
  $('colors').innerHTML=finishes.map((c,i)=>'<button style="--p:#'+c.toString(16).padStart(6,'0')+'" aria-label="'+['Silver','Graphite','Red','Blue','White'][i]+'" class="'+(cfg.paint===i?'active':'')+'"></button>').join('')
  Array.from($('colors').children).forEach((el,i)=>el.onclick=()=>{cfg.paint=i;cfg.bodyColor=finishes[i];save();updateMenu()})
- body.dataset.camera=cfg.camera;$('unit').textContent=label('units')
+ body.dataset.camera=cfg.camera;$('unit').textContent=label('units');$('dash').toggleAttribute('data-metric',!!cfg.units)
 }
 function cycle(k,delta=1){
  cfg[k]=mod(cfg[k]+delta,settings[k].length-1)
@@ -103,7 +104,10 @@ function event(type,a,b,c){
  if(type==='repair')popup('BODY REPAIRED',1)
  if(type==='score'){
   const tier=career.rank,pay=career.score(a,d.points,cfg.car);live.sync()
-  popup((tier!==career.rank?ranks[career.rank].toUpperCase()+' ↑  ·  ':'')+(a==='PASS'?'NEAR PASS':a)+'   +'+b+(a!=='PASS'?'   ·   '+Math.max(0,c).toFixed(2)+' m':'')+'   ·   +'+pay+' CR');record()
+  const title=(a==='PASS'?'NEAR PASS':a)+'   +'+b.toLocaleString('en-US')
+  const payout='+'+pay.toLocaleString('en-US')+' CR'
+  const detail=tier!==career.rank?ranks[career.rank].toUpperCase()+' ↑':a==='PASS'?'':Math.max(0,c).toFixed(2)+' m'
+  popup([title,detail,payout].filter(Boolean).join('   ·   '));record()
  }
  if(type==='yield')popup(a>0?'SIGNAL   →':'←   SIGNAL',.88)
  if(type==='flash')popup('HIGH BEAMS',.66)
@@ -251,7 +255,7 @@ function drive(restart=true,remote=false){
  if(phase==='load')return
  if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
  road.previewSmoke=false;road.aimView=null
- if(restart){record();career.start(cfg.mode,duo.active||!!duo.saved||!!restoreRoad);d.reset();if(cfg.launch&&!duo.active&&cfg.mode===0)Object.assign(d,{v:0,peak:0,gear:1,rpm:d.car.ev?0:940});popUntil=0;road.follow=0;showHint=3}
+ if(restart){record();career.start(cfg.mode,duo.active||!!duo.saved||!!restoreRoad);d.reset();if(cfg.launch&&!duo.active&&cfg.mode===0)Object.assign(d,{v:0,peak:0,gear:1,rpm:d.car.ev?0:940});popUntil=0;road.follow=0;showHint=shownKeys?0:2.4;shownKeys=true}
  audio.start();state('run');updateMenu();last=performance.now();timer=last;frames=0;frameTimes=[];slow=0
  $('notes').textContent='WASD    Drive     /     C    Camera     /     L    Lights     /     H    Flash     /     Esc    Pause'
 }
@@ -367,12 +371,12 @@ function registration(){
 }
 let newsTimer
 function preview(manual){
- const key='yeshesi.notes.16b'
+ const key='yeshesi.notes.17'
  if(!manual){
   try{if(storage?.getItem(key))return;storage?.setItem(key,'seen')}catch{}
  }
  const box=$('preview')
- const updates=[[13,'Six new cars','Try the W16 or a tri-motor EV.'],[10,'Monza','Race friends or choose CPU rivals.'],[15,'Quick match','Search online without a code.'],[9,'Night driving','L switches beams. J controls music.']]
+ const updates=[[15,'Cyphertruck rebuilt','New steel body, aero wheels and a live cockpit.'],[10,'New driving HUD','Watch the traffic icons and near-pass alerts.'],[15,'Rain or shine','Try the long wiper in cockpit view.']]
  let i=0
  const next=()=>{
   clearTimeout(newsTimer)
@@ -554,10 +558,10 @@ function hud(){
  }else $('signal').textContent=''
  $('where').textContent=districts[zone(d.s)]
  const miles=!cfg.units
- $('dist').textContent=((d.s-d.start)/(miles?1609.344:1000)).toFixed(1)+(miles?' MI':' KM')+'  /  '+String(Math.floor(d.age/60)).padStart(2,'0')+':'+(d.age%60).toFixed(2).padStart(5,'0')
+ $('dist').textContent=((d.s-d.start)/(miles?1609.344:1000)).toFixed(1)+(miles?' MI':' KM')+'  /  '+String(Math.floor(d.age/60)).padStart(2,'0')+':'+(d.age%60).toFixed(3).padStart(6,'0')
  const left=Math.max(0,Math.ceil(d.duration-d.age))
  $('challenge').textContent=d.duration?['','DAILY','SPRINT','ENDURANCE'][cfg.mode]+'   '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):''
- $('score').textContent=d.points.toLocaleString()
+ $('score').textContent=d.points.toLocaleString('en-US');$('points').toggleAttribute('data-wide',d.points>=1000000)
  $('chain').textContent='×'+d.combo.toFixed(1)
  $('ttl').style.setProperty('--ttl',100-clamp(d.ttl/6.5)*100+'%')
  $('speed').textContent=speed(d.v);$('gear').textContent=d.car.ev?'D':d.gear

@@ -10,39 +10,63 @@ for(const [id,key] of [['pop','streak'],['ttl','segments']]){
 }
 const $=id=>document.getElementById(id)
 const reduce=matchMedia('(prefers-reduced-motion:reduce)')
+// Reuse the static face and glass segments. Only the clipped sweep changes with rpm.
+const faces=new Map()
 let arc,previous=-1
-export function dial(rpm,electric=false){
- if(!arc)arc=$('dial').getContext('2d')
- const c=arc,mark=Math.round(Math.min(1,rpm/(electric?16000:8000))*64)
- if(previous===mark+100*electric)return
- previous=mark+100*electric
- c.clearRect(0,0,560,390);c.save();c.translate(288,315)
- const base=c.createRadialGradient(0,-82,30,0,-82,207)
- base.addColorStop(0,'#050913ba');base.addColorStop(.62,'#070c169c');base.addColorStop(1,'#080c1300')
- c.fillStyle=base;c.save();c.scale(1,.72);c.fillRect(-300,-410,580,740);c.restore()
- c.strokeStyle='#c9d4e68a';c.lineWidth=1.8
- c.beginPath();c.arc(0,0,263,2.96,5.76);c.stroke()
+const resetDial=()=>{faces.clear();previous=-1}
+cell.addEventListener('load',resetDial)
+document.fonts.load('18px Michroma').then(resetDial,()=>{})
+function face(electric){
+ const make=()=>{
+  const layer=document.createElement('canvas');layer.width=560;layer.height=390
+  const c=layer.getContext('2d')
+  c.translate(300,308)
+  return c
+ }
+ const plate=make(),glow=make()
+ plate.save();plate.scale(1,.69)
+ const base=plate.createRadialGradient(0,-151,6,0,-151,284)
+ base.addColorStop(0,'#040711ba');base.addColorStop(.7,'#04091698');base.addColorStop(1,'#080c1300')
+ plate.fillStyle=base;plate.fillRect(-300,-450,560,590);plate.restore()
+ plate.strokeStyle='#b1c5df69';plate.lineWidth=1.5
+ plate.beginPath();plate.arc(0,0,263,2.96,5.76);plate.stroke()
+ const cap=glow.createLinearGradient(243,0,259,0)
+ cap.addColorStop(0,'#dcefff');cap.addColorStop(.62,'#ffffff');cap.addColorStop(1,'#c1d8f7')
  for(let n=0;n<=64;n++){
   const ang=2.96+n*2.8/64,x=Math.cos(ang),y=Math.sin(ang)
   if(n%8===0){
-   c.font='italic 450 24px Geist, sans-serif';c.textAlign='center'
-   c.fillStyle='#edf3ff';c.fillText(String(n/(electric?4:8)),x*221,y*221+8)
+   plate.save();plate.translate(x*221,y*221+8);plate.transform(.94,0,-.34,1,0,0)
+   plate.font='23px Michroma, sans-serif';plate.textAlign='center'
+   plate.fillStyle='#f7fbff';plate.fillText(String(n/(electric?4:8)),0,0);plate.restore()
   }
-  c.save();c.rotate(ang)
-  if(n<mark){
-   c.fillStyle=n>54?'#bdd6f5':'#f5fbff';c.shadowColor='#9fc6ff';c.shadowBlur=10
-   if(cell.naturalWidth){
-    c.save();c.translate(251,0);c.rotate(Math.PI/2);c.drawImage(cell,-16,-13,32,26);c.restore()
-   }else c.fillRect(243,-4.55,16,9.1)
-  }else{
-   c.strokeStyle='#dae4f38a';c.lineWidth=1.2;c.strokeRect(243,-4,15,8)
+  plate.save();glow.save();plate.rotate(ang);glow.rotate(ang)
+  plate.strokeStyle='#dfedff72';plate.lineWidth=1.08
+  plate.beginPath();plate.moveTo(250,-4.65);plate.lineTo(263,-4.65);plate.stroke()
+  if(n%8===0){plate.fillStyle='#eff8ff';plate.fillRect(238,-.78,27,1.56)}
+  glow.shadowColor='#a0d6ff';glow.shadowBlur=6;glow.fillStyle=cap;glow.fillRect(244,-4.41,16,8.82)
+  if(cell.naturalWidth){
+   glow.shadowBlur=0;glow.translate(252,0);glow.rotate(Math.PI/2)
+   glow.beginPath();glow.rect(-4.43,-9,8.86,18);glow.clip();glow.drawImage(cell,-16,-14,32,28)
   }
-  if(n%8===0)c.fillRect(236,-1,28,2)
-  c.restore()
+  plate.restore();glow.restore()
  }
- c.font='italic 450 16px Geist, sans-serif';c.textAlign='center';c.fillStyle='#ccd6e3'
- c.fillText(electric?'MOTOR  /  1000':'RPM  /  1000',-4,-153)
- c.restore()
+ plate.save();plate.translate(4,-146);plate.transform(.9,0,-.32,1,0,0)
+ plate.font='17px Michroma, sans-serif';plate.textAlign='center';plate.fillStyle='#e4edf7'
+ plate.fillText(electric?'MOTOR ×1000':'RPM ×1000',0,0);plate.restore()
+ return [plate.canvas,glow.canvas]
+}
+export function dial(rpm,electric=false){
+ arc??=$('dial').getContext('2d')
+ const mark=Math.round(Math.min(1,rpm/(electric?16000:8000))*64)
+ if(previous===mark+100*electric)return
+ previous=mark+100*electric
+ if(!faces.has(electric))faces.set(electric,face(electric))
+ const [base,lit]=faces.get(electric)
+ arc.clearRect(0,0,560,390);arc.drawImage(base,0,0)
+ if(!mark)return
+ arc.save()
+ arc.beginPath();arc.moveTo(300,308);arc.arc(300,308,335,2.81,2.96+(mark-.5)*2.8/64)
+ arc.closePath();arc.clip();arc.drawImage(lit,0,0);arc.restore()
 }
 export function award(el,msg){
  const parts=msg.split('   ·   '),title=parts.shift()

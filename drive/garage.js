@@ -1,8 +1,9 @@
+import {pickup,pickupTrim,pickupWheel} from './pickup.js'
 import * as T from './three.js'
 import {Batch} from './mesh.js'
 export const outlets=[.59,.249,.561,.568,.34,.583,.598,.537,.544,.647,.289,.573,.561,.244,0,0]
 export const profile=[
- [2.29,1.37,.963,.978,.746],[2.255,1.365,1.005,.887,.678],[2.128,1.264,.918,1,.781],[2.45,1.483,1.01,1.13,.917],[2.018,1.198,.933,.874,.644],[2.435,1.444,.992,.935,.718],[2.404,1.458,.972,1.148,.917],[2.416,1.407,.957,.969,.763],[2.316,1.359,.967,.898,.673],[2.55,1.526,1.014,.982,.785],[2.278,1.226,.952,.873,.768],[2.485,1.469,.984,1.066,.859],[2.354,1.394,.969,.973,.797],[2.264,1.355,1.039,.91,.759],[2.502,1.48,.989,.953,.797],[2.842,1.815,1.046,1.145,1.109]]
+ [2.29,1.37,.963,.978,.746],[2.255,1.365,1.005,.887,.678],[2.128,1.264,.918,1,.781],[2.45,1.483,1.01,1.13,.917],[2.018,1.198,.933,.874,.644],[2.435,1.444,.992,.935,.718],[2.404,1.458,.972,1.148,.917],[2.416,1.407,.957,.969,.763],[2.316,1.359,.967,.898,.673],[2.55,1.526,1.014,.982,.785],[2.278,1.226,.952,.873,.768],[2.485,1.469,.984,1.066,.859],[2.354,1.394,.969,.973,.797],[2.264,1.355,1.039,.91,.759],[2.502,1.48,.989,.953,.797],[pickup.half,pickup.rear,pickup.width,1.27,1.226]]
 export async function readShell(i,lite=false){
  const buf=await (await fetch('drive/'+(lite?'traffic':'shell')+i+'.bin')).arrayBuffer()
  const v=new DataView(buf),count=v.getUint32(0,true),p=[],n=[],c=[],uv=[]
@@ -102,7 +103,8 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   else b.face(0,.314,-L-(i===3?.188:i===5?.142:.143),-.137,.107,0xffffff,47)
  }
  }
- b.face(0,.45,L+(i===15?.177:.133),.465,.136,0xffffff,14)
+ if(i===15)pickupTrim(b,lite,cfg)
+ else b.face(0,.45,L+.133,.465,.136,0xffffff,14)
  if(cfg.rolling&&i<14){
   for(let sign of [-1,1]){
    const rr=i===9?.087:.063
@@ -114,16 +116,12 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   }
  }
  for(let s of [-1,1]){
+  if(i===15){
+   for(const z of [pickup.front,pickup.rear])pickupWheel(b,s,z,cfg.rims??4,lite||cfg.rolling,rim)
+   continue
+  }
   for(let z of [-axle,axle]){
     const first=b.p.length/3
-    if(i===15){
-     for(let n=0;n<36;n++){
-      const a=n*Math.PI/18
-      const pad=(r,t,y)=>[s*(W+y),.35+r*Math.cos(t),z+r*Math.sin(t)]
-      b.quad(pad(.232,a,-.006),pad(.345,a,-.006),pad(.345,a+.12,-.006),pad(.256,a+.12,-.006),0x212428,13)
-      b.quad(pad(.349,a,-.014),pad(.354,a+.025,-.143),pad(.354,a+.132,-.143),pad(.349,a+.111,-.014),0x202329,13)
-     }
-    }
     if(!lite&&!cfg.rolling)rim(b,W*s,z,s,cfg.rims)
     else {
      let pt=(a,r,y)=>[s*(W+y),.35+Math.cos(a)*r,z+Math.sin(a)*r]
@@ -137,13 +135,10 @@ export function buildHero(mat,shell,i,cfg,lite=false){
      }
     }
     for(let j=first;j<b.p.length/3;j++){
-     if(i===15){
-      b.p[j*3]+=.036*s;b.p[j*3+1]*=1.207;b.p[j*3+2]=z+(b.p[j*3+2]-z)*1.207
-     }
      b.uv[j*2]=5+z;b.uv[j*2+1]=s*(W-.116)
     }
    }
-   if(!lite&&i!==15){
+   if(!lite){
     const y=[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621,.634,.68,.548,.521,.564,.931][i]
     if(i===3){
      b.box(0,.499,-L-.123,.879,.565,.087,0x12151b,13)
@@ -162,7 +157,7 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   b.face(s*.537,taillight,L+.114,1.02,.52,0xff2714,20)
   b.face(s*.54,taillight,L+.115,.94,.167,0xff4522,20)
   b.face(s*(i===6?.667:.516),[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621,.634,.68,.548,.521,.564,.931][i],-L-.09,-1.06,.57,0xa7ccff,19)
-  if(cfg.wing===2&&!suv&&i!==15){
+  if(cfg.wing===2&&!suv){
    const root=s*.524
    b.box(root,h-.008,L-.28,.121,.069,.292,0x171a21,13)
    b.bar([root,h-.025,L-.365],[s*.597,h+.327,L-.135],.032,0x333946,13)
@@ -191,11 +186,16 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   }
  }
  if(i===15){
-  if(cfg.wing)b.box(0,1.182,L-.039,1.968,.044,.161,0x161b21,13)
-  if(cfg.wing===2)foil(1.226,L-.07,.959,.177,.026)
-  for(const side of [-1,1]){
-   b.box(.773*side,.444,-L-.111,.269,.038,.077,0xffffff,12)
-   b.box(.891*side,.942,L+.059,.095,.034,.033,0xff3224,16)
+  if(cfg.wing){
+   b.box(0,1.298,2.65,1.939,.031,.103,0x161b21,13)
+   b.box(0,1.32,2.675,1.934,.026,.108,0xffffff,63)
+  }
+  if(cfg.wing===2){
+   for(const s of [-1,1]){
+    b.box(s*.824,1.348,2.627,.061,.103,.143,0x232933,13)
+    b.box(s*.824,1.386,2.616,.079,.023,.165,0x454952,13)
+   }
+   foil(1.389,2.574,.929,.182,.026)
   }
  }else if(suv&&cfg.wing){
   // Anchor the extension at the trailing edge of the roof, above the hatch glass.
