@@ -33,23 +33,46 @@ export function shoulder(b,s,z,number,zone){
  if(zone===3||zone===0){
   const t=z-12
   b.floor(s*14.324,-.82,t,11.3,24,0x95949d,2)
-  for(let k=0;k<(zone===0?0:3);k++){
-   const y=1.39+k*.48
-   b.box(s*9.7,y,t,.069,.239,24,0xa7b3c5,42)
-  }
-  for(let k=0;k<(zone===0?0:4);k++){
-   b.box(s*9.76,.683,z-k*6,.154,3.58,.247,0x92999e,13)
-   if(k===2)b.box(s*9.648,2.571,z-k*6,.089,.083,1.24,number%3?0x93b2cb:0xff9573,12)
+  if(zone===3){
+   // A rolled steel beam with two crests. Slender mullions and tinted
+   // acoustic panels leave the lower part of the street visible between them.
+   const folds=[[9.732,1.64],[9.618,1.6],[9.606,1.532],[9.694,1.478],
+                [9.691,1.411],[9.601,1.366],[9.606,1.28],[9.736,1.257]]
+   for(let k=1;k<folds.length;k++){
+    const [[x0,y0],[x1,y1]]=[folds[k-1],folds[k]]
+    b.quad([s*x0,y0,z],[s*x1,y1,z],[s*x1,y1,z-24],[s*x0,y0,z-24],0x77818d,42)
+   }
+   for(let k=0;k<4;k++){
+    const at=z-k*6
+    b.box(s*9.773,.559,at,.144,2.286,.183,0x5d636d,13)
+    b.box(s*9.635,1.452,at,.236,.162,.108,0x787b83,42)
+    if(k===2)b.box(s*9.62,1.624,at,.082,.056,.258,number%3?0x93b2cb:0xff9573,12)
+    if((number+Number(s>0)*5)%9<4){
+     b.box(s*9.787,2.465,at,.095,1.94,.116,0x414951,13)
+     b.box(s*9.787,3.448,at-3,.075,.06,6.06,0x748093,42)
+     b.quad([s*9.81,1.62,at],[s*9.81,1.62,at-6],[s*9.81,3.431,at-6],[s*9.81,3.431,at],0x243444,84)
+    }
+   }
   }
   // A secondary level beyond the retaining wall breaks up the skyline.
-  if(zone===0?s>0:number%8<5){
+  if(s>0){
    b.box(s*15.7,3.212,t,6.29,.57,24,0xb6bfc4,2)
+   b.box(s*12.699,2.912,t,.376,.393,24,0x6f7279,2)
+   b.box(s*12.476,3.407,t,.201,.185,24,0x4d5054,42)
+   b.box(s*12.413,3.049,t,.08,.086,24,0x605c56,13)
+   if(number%3===1){
+    b.box(s*13.821,6.453,z,.113,6.03,.134,0x4c5560,13)
+    b.bar([s*13.821,9.44,z],[s*14.973,9.869,z],.053,0x5c666f)
+    b.box(s*15.091,9.858,z,.778,.105,.19,0x585f65)
+    b.box(s*15.091,9.799,z,.646,.026,.153,0xffcd94,12)
+    b.face(s*15.091,9.801,z+.17,2.62,1.56,0xffb175,7)
+   }
    b.box(s*12.5,3.722,t,.213,.882,24,0x9ba7b5,41)
    b.box(s*12.39,4.17,t,.19,.104,24,0xd4dbea,42)
    for(let j=0;j<2;j++){
     b.box(s*14.7,.758,z-12*j,1.04,4.932,1.233,0xb1b3bb,2)
     b.box(s*13.84,2.831,z-12*j,2.83,.31,1.61,0x898f98,2)
-    b.box(s*12.684,2.821,z-12*j,.063,.068,2.353,0xffca91,12)
+    b.box(s*12.471,2.79,z-12*j,.063,.068,2.166,0xffca91,12)
    }
   }
  }

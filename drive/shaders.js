@@ -202,8 +202,12 @@ void main(){
   float panel=texture2D(panels,uv*vec2(.17,.33)).r;
   float dirt=texture2D(road,uv*vec2(.58,.09)).r;
   if(k==42){
-   col=(col*.67+vec3(.12*rough+.13*norm.y))*(.48+.57*lit+.44*head)*tint;
-   col+=.29*pow(sat(1.-abs(dir.y)),8.)*lit;
+   float roll=sat(.31+.74*N.y);
+   float spark=1./(1.+sq(9.*(reflect(dir,N).y-.34+.07*norm.y)));
+   float seam=abs(mod(z,6.)-3.);
+   col=(col*(.47+.36*roll)+vec3(.082*rough+.126*norm.y))*(.31+.53*lit+.237*head+.366*direct)*tint;
+   col+=vec3(.87,.91,1.)*(.038+.17*spark+.093*roll)*lit;
+   col*=.72+.28*smoothstep(.008,.048+fwidth(z),3.-seam);
   }else{
    float occlusion=.42+.58*smoothstep(.01,.91,abs(wp.y));
    float seam=abs(mod(z,6.)-3.);
@@ -232,24 +236,42 @@ void main(){
   col*=grain*tint*(lux+.27*head)*(.76+.24*max(0.,N.y));
   if(k==3)col*=.65+.45*lit;
   if(k==2&&abs(N.x)>.5&&wp.y<1.3)col*=.57+.51*wp.y;
- }else if(k==4||k>=30&&k<=33){
-  float id=max(0.,type-30.);
-  vec2 tile=vec2(mod(floor(id+.1),2.),floor((id+.01)*.5));
-  vec2 coord=tc*.984+.008;
-  vec2 uv=(tile+coord)*.5;
-  col*=texture2D(city,uv).rgb*vec3(.97,1.08,1.28);
-  vec2 grid=vec2(12.,12.);
-  if(k==30)grid=vec2(8.,6.);
-  if(k==31)grid=vec2(7.,7.);
-  if(k==33)grid=vec2(6.,8.);
-  vec2 pane=floor(tc*grid);
-  float hash=fract(sin(dot(pane+floor(z*.007),vec2(13.39,43.74)))*24176.23);
-  vec2 cell=fract(tc*grid);
-  float paneMask=smoothstep(.05,.13,min(cell.x,1.-cell.x))*smoothstep(.1,.21,min(cell.y,1.-cell.y));
-  col+=paneMask*step(.81,hash)*vec3(.42,.318,.19)*(.42+hash*.53);
-  col*=.74+.26*smoothstep(0.,17.,wp.y);
-  if(k==32)col+=texture2D(sky,vec2(.5+.44*reflect(dir,N).x,.28+.28*dir.y)).rgb*.19;
-  if(abs(N.y)>.6)col*=.12;
+ }else if(k==84){
+  vec3 ray=reflect(dir,N);
+  vec3 env=texture2D(sky,vec2(.5+ray.x*.455,.336+ray.y*.42)).rgb;
+  float graze=1.-sat(dot(-dir,N));
+  float rim=smoothstep(.90,.99,abs(tc.y*2.-1.));
+  col=env*(.53+.26*graze)+albedo*(.5+.42*lit);
+  alpha=.159+.181*graze+.137*rim;
+ }else if(k>=66&&k<=83){
+  // Single atlas, full image per elevation. Each window is emissive according
+  // to its own photographed lights. No procedural squares over brick or trim.
+  float id=floor(type+.1)-66.;
+  vec2 cell=vec2(mod(id,3.),5.-floor(id/3.));
+  vec2 uv=(cell+.012+tc*.976)/vec2(3.,6.);
+  vec3 facade=texture2D(city,uv).rgb;
+  float brightness=max(facade.r,max(facade.g,facade.b*.83));
+  float hot=smoothstep(.36,.895,brightness);
+  float warm=smoothstep(.035,.315,facade.r-facade.b);
+  float glow=hot*(.67+.33*warm);
+  float face=sat(dot(N,normalize(vec3(-.56,.64,.53))));
+  float indirect=mix(.63,.218+night*.43,sat(1.-direct));
+  float exposure=.47+.31*night+.34*face+.41*direct;
+  exposure*=.73+.27*smoothstep(-.4,11.,wp.y);
+  col=facade*albedo*mix(exposure,1.27+.45*warm,glow*(1.-.59*direct));
+  // Reflections follow the view and sky. Restrict them to cold, dark glass so
+  // stone, air ducts and illuminated rooms retain their texture.
+  if(k==66||k==68||k==70||k==74||k==78){
+   vec3 ray=reflect(dir,N);
+   float glazing=smoothstep(.022,.113,facade.b-facade.r)*(1.-hot);
+   float angle=1.-sat(dot(-dir,N));
+   vec2 skyUV=vec2(.5+ray.x*.41,clamp(.18+ray.y*.6,.02,.98));
+   col+=texture2D(sky,skyUV).rgb*glazing*(.066+.104*angle+.105*direct)*night;
+  }
+  float floorEdge=min(tc.y,1.-tc.y);
+  col*=.77+.23*smoothstep(.005,.061,floorEdge+dist*.000076);
+  col*=.86+.14*smoothstep(.0,.066,min(tc.x,1.-tc.x)+.00028*dist);
+  col+=vec3(.96,.727,.432)*warm*glow*(.17+.06*indirect);
  }else if(k>=34&&k<=37){
   col=texture2D(tree,vec2((tc.x+float(k-34))*.25,tc.y)).rgb*1.36;
  }else if(k>=50&&k<56){
@@ -345,6 +367,16 @@ void main(){
    bay=min(bay,vec3(.646))+peaks/(1.+peaks*2.63);
    vec3 roadSteel=pigment*(.81*grad+.17*top+.24*rim+.047*brush)*key;
    roadSteel+=env*(.43+.21*fres)+key*(.12*spot+.16*sheen+.12*halo+.044*shoulder);
+   if(local.z>2.5&&N.z>.54&&inStudio<.5){
+    float across=ref.x*2.8+local.x;
+    float moving=sin(z*.2618+across*.34);
+    float bend=1./(1.+sq(4.6*(across+.73*moving-.55)));
+    float flank=1./(1.+sq(5.9*(across-.77*moving+.87)));
+    float roadLight=smoothstep(.552,1.137,local.y);
+    roadSteel*=.76+.31*roadLight;
+    roadSteel+=(.37+.62*lit)*(.31+.69*roadLight)*(bend*vec3(.125,.109,.093)+flank*vec3(.081,.13,.183));
+    roadSteel+=vec3(.114,.012,.007)*exp(-25.*abs(local.y-1.155))*(.63+stopLight);
+   }
    col=mix(roadSteel,bay,inStudio);
   }
   if(k==10&&hero>.5&&wet>.5&&inStudio<.5){
@@ -557,7 +589,8 @@ void main(){
   vec2 p=vec2((tc.x-.5)*2.,tc.y);
   float jitter=texture2D(road,vec2(wp.x*.7,z*.79)).r;
   if(hero>.5)col+=flameTone*backfire*1.8;
-  alpha=sat(1.-abs(abs(p.x)-.46)*2.3)*p.y*p.y*(1.-smoothstep(.79,1.,p.y))*(.17+wet*.63+stopLight*.27)*(.28+jitter);
+  float bloom=sat(1.-abs(abs(p.x)-.46)*2.3);
+  alpha=bloom*p.y*p.y*(1.-smoothstep(.79,1.,p.y))*(.17+wet*.63+stopLight*.27)*(.28+jitter);
  }else if(k==0){
   col*=tint*(lux+.12*N.y+.2*head)*(.76+.44*texture2D(wall,vec2(local.x+local.z,local.y)*.26).r);
  }
@@ -595,7 +628,6 @@ void main(){
    col*=1.-.39*direct*shadow;
   }
   if(k>=44&&k<=46)col*=vec3(1.62,1.94,1.45);
-  if(k>=30&&k<=33)col*=1.47;
  }
  vec3 fog=mix(vec3(.32,.39,.515)*night,vec3(.27,.205,.172),inside);
  fog=mix(fog,vec3(.68,.788,.896),direct);

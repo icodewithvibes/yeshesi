@@ -5,7 +5,7 @@ import {Impact} from './impact.js'
 import {paintMarks,ready} from './marks.js'
 import {shoulder} from './roadside.js'
 import {studio} from './studio.js'
-import {block,towerAds} from './city.js'
+import {background,block,towerAds} from './city.js'
 import {readShell,buildHero,profile,outlets} from './garage.js'
 import * as T from './three.js'
 import {Batch,palette} from './mesh.js'
@@ -37,7 +37,7 @@ function highway(mat,idx){
     for(let a=0;a<7;a++){
      const u=a*Math.PI/14,v=(a+1)*Math.PI/14
      b.quad(arc(u,z),arc(v,z),arc(v,z-24),arc(u,z-24),0xe9e1d4,2)
-     for(const dz of [0,12])b.bar(arc(u,z-dz),arc(v,z-dz),.072,0x555658,4)
+     for(const dz of [0,12])b.bar(arc(u,z-dz),arc(v,z-dz),.072,0x555658,2)
     }
     for(let y of [2.84,3.06,3.22])b.bar([s*8.33,y,z],[s*8.33,y,z-24],.046,steel,5)
     for(let j=0;j<6;j++){
@@ -86,8 +86,8 @@ function highway(mat,idx){
       }
      }
     }else if(area===3||area===0&&r()<.82||r()<.69){
-     block(b,r,s,t,area===3,Math.floor(r()*32))
-    }
+     block(b,r,s,t,area===3,number)
+    }else background(b,r,s,t,number)
    }
   }
   if(tube){
@@ -125,6 +125,16 @@ function highway(mat,idx){
    b.face(0,6.96,t+.172,10.59,2.10,0xffffff,50+area)
    for(let j=-3;j<=3;j++)b.box(j*1.53,5.83,t+.38,.59,.054,.35,white,12)
   }
+ }
+ // Draw the acrylic sound fence after its buildings and overpass. Within one
+ // batch it otherwise writes depth first, punching holes in the background.
+ if(area===3){
+  const solid=[],glass=[]
+  for(let k=0;k<b.idx.length;k+=3){
+   const a=b.idx[k],target=b.c[a*4+3]===84?glass:solid
+   target.push(a,b.idx[k+1],b.idx[k+2])
+  }
+  b.idx=solid.concat(glass)
  }
  const mesh=b.mesh(mat)
  if(light.p.length){
@@ -171,11 +181,18 @@ export class Road {
  }
  async init(){
   const loader=new T.TextureLoader(),U={}
-  const names={leather:'fabric_leather_01.webp',day:'day.png',forest:'forest.webp',grainRoad:'asphalt_02-map.webp',grainWall:'concrete_wall_004-map.webp',chip:'chipped_concrete-map.webp',panels:'concrete_panels-map.webp',sky:'drive/sky.webp',road:'asphalt_02.webp',city:'facades.webp',wall:'concrete_wall_004.webp',tiles:'square_tiled_wall.webp'}
+  // Download just the selected showroom mesh and the compact traffic fleet
+  // while the sky, lighting and surfaces decode. A failed high-detail request
+  // must never hold the whole garage on its loading screen.
+  this.shells=[];this.pendingShells=new Map();this.recentShells=[]
+  const selected=this.cfg.car
+  this.loadShell(selected)
+  const traffic=Promise.all(profile.map((_,i)=>readShell(i,true).catch(()=>readShell(i)))).then(low=>({low}),error=>({error}))
+  const names={leather:'fabric_leather_01.webp',day:'day.webp',forest:'forest.webp',grainRoad:'asphalt_02-map.webp',grainWall:'concrete_wall_004-map.webp',chip:'chipped_concrete-map.webp',panels:'concrete_panels-map.webp',sky:'drive/sky.webp',road:'asphalt_02.webp',city:'facades.webp',wall:'concrete_wall_004.webp',tiles:'square_tiled_wall.webp'}
   await Promise.all(Object.entries(names).map(async([name,path])=>{
    const t=await loader.loadAsync(path.includes('/')?path:'drive/'+path)
    if(!['tree','sky','day'].includes(name))t.wrapS=t.wrapT=T.RepeatWrapping
-   if(name==='road')t.anisotropy=2
+   if(name==='road'||name==='city')t.anisotropy=2
    U[name]={value:t}
   }))
   this.cabin=new Cabin(U.leather.value,U.sky);delete U.leather
@@ -257,9 +274,8 @@ export class Road {
   this.room=studio(mat);this.room.renderOrder=-50;scene.add(this.room)
   this.track=Array.from({length:36},(_,i)=>highway(mat,i))
   this.track.forEach(m=>scene.add(m))
-  const ids=profile.map((_,i)=>i)
-  const [full,low]=await Promise.all([false,true].map(lite=>Promise.all(ids.map(i=>readShell(i,lite)))))
-  this.shells=full
+  const {low,error}=await traffic
+  if(error)throw error
   this.models=low.map((v,i)=>new T.Mesh(buildHero(mat,v,i,{wing:0},true),mat))
 
   this.lowShells=low
@@ -288,6 +304,28 @@ export class Road {
   scene.add(this.plumes)
   this.pool=[];this.loaded=true;this.resize()
  }
+ loadShell(id){
+  if(this.shells[id])return Promise.resolve(this.shells[id])
+  if(this.pendingShells.has(id))return this.pendingShells.get(id)
+  const request=readShell(id).then(shell=>{
+   this.shells[id]=shell
+   this.recentShells.push(id)
+   // Four full cars cover quick menu revisits. Release the decoded CPU arrays
+   // of older cars. Never evict the active model on a late network response.
+   while(this.recentShells.length>4){
+    const idx=this.recentShells.findIndex(i=>i!==this.cfg.car)
+    const [old]=this.recentShells.splice(idx,1)
+    delete this.shells[old]
+   }
+   if(this.loaded&&this.cfg.car===id)this.rebuild()
+   return shell
+  },()=>{
+   // A compact version remains playable. Revisiting the car retries the file.
+   return null
+  }).finally(()=>this.pendingShells.delete(id))
+  this.pendingShells.set(id,request)
+  return request
+ }
  rebuild(){
   const c=this.cfg
   if(this.markIndex!==c.car){
@@ -297,7 +335,13 @@ export class Road {
   }
   this.chaseGeo?.dispose()
   this.heroGeo?.dispose()
-  this.heroGeo=buildHero(this.mat,this.shells[c.car],c.car,c)
+  const full=this.shells[c.car]
+  this.heroGeo=buildHero(this.mat,full||this.lowShells[c.car],c.car,c)
+  if(!full&&this.loaded)this.loadShell(c.car)
+  if(full){
+   this.recentShells=this.recentShells.filter(id=>id!==c.car)
+   this.recentShells.push(c.car)
+  }
   // In the chase view the body covers the wheel faces and the front fascia.
   this.chaseGeo=buildHero(this.mat,this.lowShells[c.car],c.car,{...c,rolling:true})
   this.lastCapture=-10

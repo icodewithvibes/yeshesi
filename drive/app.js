@@ -376,7 +376,7 @@ function preview(manual){
   try{if(storage?.getItem(key))return;storage?.setItem(key,'seen')}catch{}
  }
  const box=$('preview')
- const updates=[[15,'Cyphertruck rebuilt','New steel body, aero wheels and a live cockpit.'],[10,'New driving HUD','Watch the traffic icons and near-pass alerts.'],[15,'Rain or shine','Try the long wiper in cockpit view.']]
+ const updates=[[15,'Cyphertruck rebuilt','New steel body, aero wheels and a live cockpit.'],[10,'New driving HUD','Watch the traffic icons and near-pass alerts.'],[11,'City lights','See the new skyline and wet streets in Midtown.']]
  let i=0
  const next=()=>{
   clearTimeout(newsTimer)

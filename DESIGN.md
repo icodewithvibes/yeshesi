@@ -100,3 +100,9 @@ The [side view](https://www.youtube.com/watch?v=IUDZ-H6IP3A&t=119s) informed the
 The driving HUD uses Michroma for live numbers and Geist for secondary information. The Michroma Open Font License is in `drive/michroma-LICENSE.txt`. The map and cockpit use one original frosted glass sprite, tinted and cached in four states. Markers follow physical X and distance. Width is deliberately reduced for close passes. The pickup display shows live speed, simulated power, points and nearby cars.
 
 Run `node tools/pickup-test.mjs` to verify the exported bounds and all six wheel options. For a fast pickup-only asset export, pass `-- --truck-only` after Blender's script argument. Run the full export before releasing the Blender scene.
+
+## City and streaming
+
+The street and tower materials use an original 3 × 6 atlas of eighteen generated elevations. Upper and lower walls are separate, with hotel entrances, balconies, fire escapes, office glass, warehouses, vehicle decks and mechanical rooms. White and warm highlights follow real interior details in the texture. Transparent acoustic screens draw after the solid buildings in their chunk. This keeps material changes inside the existing batch.
+
+The garage starts with the selected detailed mesh, then loads another on selection. It can use the driving mesh while waiting. A four-car cache limits the number of decoded showroom meshes. No network code is needed to do this in the single-file copy, which embeds every model.

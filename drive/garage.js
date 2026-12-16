@@ -5,8 +5,11 @@ export const outlets=[.59,.249,.561,.568,.34,.583,.598,.537,.544,.647,.289,.573,
 export const profile=[
  [2.29,1.37,.963,.978,.746],[2.255,1.365,1.005,.887,.678],[2.128,1.264,.918,1,.781],[2.45,1.483,1.01,1.13,.917],[2.018,1.198,.933,.874,.644],[2.435,1.444,.992,.935,.718],[2.404,1.458,.972,1.148,.917],[2.416,1.407,.957,.969,.763],[2.316,1.359,.967,.898,.673],[2.55,1.526,1.014,.982,.785],[2.278,1.226,.952,.873,.768],[2.485,1.469,.984,1.066,.859],[2.354,1.394,.969,.973,.797],[2.264,1.355,1.039,.91,.759],[2.502,1.48,.989,.953,.797],[pickup.half,pickup.rear,pickup.width,1.27,1.226]]
 export async function readShell(i,lite=false){
- const buf=await (await fetch('drive/'+(lite?'traffic':'shell')+i+'.bin')).arrayBuffer()
+ const response=await fetch('drive/'+(lite?'traffic':'shell')+i+'.bin')
+ if(!response.ok)throw new Error('Unavailable car mesh '+i+' ('+response.status+')')
+ const buf=await response.arrayBuffer()
  const v=new DataView(buf),count=v.getUint32(0,true),p=[],n=[],c=[],uv=[]
+ if(!count||count>65535||buf.byteLength<=4+13*count||(buf.byteLength-4-13*count)%6)throw new Error('Incomplete car mesh '+i)
  let o=4
  for(let j=0;j<count;j++,o+=13){
   for(let k=0;k<3;k++){
