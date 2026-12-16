@@ -3,11 +3,9 @@
 body{margin:0;overflow:hidden;user-select:none;touch-action:none}
 #game,#wash,#hud{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #hud,#garage,#foot,header{display:none}
-[data-state=menu] :is(header,#garage,#foot),[data-state=load] header{display:flex}
+[data-state=menu] :is(header,#garage,#foot){display:flex}
 [data-state=run] #hud{display:block}
-#loading{display:none;position:absolute;top:46%;left:10%;width:80%;text-align:center;color:#c5d1df;line-height:1.7}
-#loading a{color:white}
-[data-state=load] #loading{display:block}
+#loading{display:none}
 #hud{z-index:2;text-shadow:0 2px 8px #0008;font-variant-numeric:tabular-nums}
 #hud button{pointer-events:auto}
 #map{width:102px;height:112px;display:block}

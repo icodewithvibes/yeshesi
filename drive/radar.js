@@ -13,7 +13,7 @@ let roadPlate,markerAtlas,player
 function layer(w,h){
  const el=document.createElement('canvas')
  el.width=w;el.height=h
- return el.getContext('2d')
+ return el.getContext('2d',{willReadFrequently:true})
 }
 function guide(c,x,a,b,color,width){
  const p=project(x,a),q=project(x,b)

@@ -81,6 +81,7 @@ export function roadCabin(c,id,cfg,tools){
  panels()
  consoleAndVents()
  footwell()
+ selector()
  makeWheel()
  surround()
  exterior()
@@ -145,8 +146,8 @@ export function roadCabin(c,id,cfg,tools){
  }
 
  function rimCluster(){
-  const cx=-.047,cy=ev?-.234:-.233,cz=-.686
-  const w=ev?.366:id===8?.395:id===10?.425:.388,h=.151
+  const cx=-.047,cy=ev?-.234:classic||id===7?-.239:-.233,cz=-.686
+  const w=ev?.366:id===8?.395:id===10||id===13?.364:classic||id===7?.353:.388,h=classic||id===7?.135:.151
   const single=id===13||id===10
   const brow=range(54,t=>{
    const u=Math.cos(t*Math.PI)
@@ -270,7 +271,8 @@ export function roadCabin(c,id,cfg,tools){
      const curve=new T.CatmullRomCurve3(path.map(p=>new T.Vector3(...p)))
      for(let k=0;k<17;k++){
       const q=curve.getPoint(k/17)
-      block(dash,k===9?red:k%4===0?metal:trim,q.x-.02,q.y+.042,q.z+.012,.022,.007,.015,.001).rotation.x=.719
+      block(dash,k%4===0?trim:satin,q.x-.025,q.y+.044,q.z+.024,.023,.009,.016,.001).rotation.x=.713
+      block(dash,k===9?red:ice,q.x-.025,q.y+.05,q.z+.029,k===9?.008:.006,.0017,k===9?.008:.002,0).rotation.x=.713
      }
     }else{
      acVent(group,0,-.141,.007,sw,.061)
@@ -289,11 +291,11 @@ export function roadCabin(c,id,cfg,tools){
     if(![11,7,8].includes(id)){
      const h=punch?-.121:-.096
      for(let s of [-1,1]){
-      knob(group,s*(sw*.5-.019),h,.034,.022)
+      knob(group,s*(sw*.5-.019),h,.048,.022)
       for(let j=0;j<3;j++){
        const x=s*(.019+.023*j)
-       block(group,black,x,h,.026,.022,.027,.023,.003)
-       block(group,ice,x,h+.001,.039,.008,.0014,.002,0)
+       block(group,black,x,h,.036,.022,.024,.018,.003)
+       block(group,ice,x,h+.001,.047,.008,.0014,.002,0)
       }
      }
      block(group,red,0,h,.039,.009,.009,.003,.001).rotation.z=.777
@@ -349,8 +351,15 @@ export function roadCabin(c,id,cfg,tools){
     block(dash,piano,sx,y,z,.262,.052,.044,.009)
     for(let j=-3;j<=3;j++){
      const x=sx+.034*j
-     block(dash,trim,x,y,z+.029,.03,.031,.018,.004)
-     block(dash,j===0?red:ice,x,y+.005,z+.04,.011,.0017,.003,0)
+     block(dash,j===0?ink:trim,x,y,z+.029,.03,.031,.018,.004)
+     if(j===0){
+      for(const sign of [-1,1])block(dash,red,x+sign*.003,y+.004,z+.04,.0017,.01,.002,0).rotation.z=sign*.54
+      block(dash,red,x,y,z+.04,.012,.0015,.002,0)
+     }else{
+      block(dash,ice,x,y+.005,z+.04,.009,.00145,.002,0)
+      if(j===1||j===-2)block(dash,ice,x,y+.005,z+.04,.0016,.009,.002,0)
+      if(j===-1||j===3)block(dash,metal,x,y-.009,z+.04,.012,.0018,.002,0)
+     }
     }
    }
   }
@@ -365,6 +374,86 @@ export function roadCabin(c,id,cfg,tools){
    rimTube(dash,ink,hole,.032,21,false)
   }
  }
+
+ // The controls follow the rake of the transmission tunnel, inside the
+ // trim rails. One small texture carries both the drive-mode legend and
+ // the switch labels. The mechanical controls have their own depth.
+ function selector(){
+  if(ev)return
+  const panel=new T.Group()
+  const lever=classic||id===7,short=id===10||id===11
+  panel.position.set(lux?.383:sx,lux?-.496:-.482,lux?-.425:-.489)
+  panel.rotation.x=-(lux?.78:1.066)
+  panel.rotation.y=id===8?-.135:-.045
+  dash.add(panel)
+  const w=lux?.124:id===8?.232:.248
+  block(panel,satin,0,-.039,-.018,w+.018,.222,.036,.014)
+  block(panel,piano,0,-.039,.002,w,.215,.016,.014)
+  const labels=display(512,384)
+  labels.map.generateMipmaps=true;labels.map.minFilter=T.LinearMipmapLinearFilter
+  const g=labels.g
+  g.fillStyle='#0b1016';g.fillRect(0,0,512,384)
+  g.strokeStyle='#434b54';g.lineWidth=2
+  g.beginPath();g.roundRect(2,2,508,380,26);g.stroke()
+  g.textAlign='center';g.textBaseline='middle'
+  g.fillStyle='#aeb5be';g.font='600 22px Arial'
+  const x=lux?414:id===8?102:257
+  for(let j=0;j<4;j++){
+   const y=57+j*47
+   g.fillStyle='#becbd9'
+   g.fillText('PRND'[j],x,y)
+  }
+  for(let j=0;j<3;j++){
+   const y=50+j*68
+   g.fillStyle='#8998a7'
+   if(!lux)g.fillText(['MODE','ESC','AUTO'][j],411,y)
+  }
+  if(!lux){g.beginPath();g.moveTo(292,30);g.lineTo(292,312);g.stroke()}
+  mesh(panel,new T.PlaneGeometry(w-.009,.203),labels.material,0,-.039,.014)
+  if(!lux){
+   for(let j=0;j<3;j++){
+    const y=.035-j*.036
+    block(panel,trim,.038,y,.014,.024,.027,.011,.002)
+    block(panel,ice,.039,y+.006,.021,.011,.0015,.001,0)
+   }
+   const dialX=id===8?.073:.067
+   knob(panel,dialX,-.082,.02,.033)
+   ring(panel,ink,dialX,-.082,.033,.026,.0024)
+  }
+  if(id===8){
+   // Independent push/pull keys beside the drive mode dial.
+   for(let j=0;j<4;j++){
+    const y=.031-j*.026
+    block(panel,rubber,-.032,y,.015,.042,.02,.013,.004)
+    block(panel,j===0||j===2?trim:metal,-.032,y+.004,.024,.041,.008,.008,.002)
+   }
+  }else{
+   const x=lux?-.014:-.056
+   const h=lever?.087:short?.042:.055
+   const gaiter=range(10,t=>{
+    const width=(short?.031:.043)-.018*t
+    return range(24,u=>{
+     const a=tau*u,wrinkle=.002*Math.sin(6*a+.54*t)*Math.sin(t*Math.PI)
+     return [x+(width+wrinkle)*power(Math.cos(a),.767),
+      -.038+(.068-.041*t)*power(Math.sin(a),.717)+.041*t,.011+h*t]
+    })
+   })
+   skin(panel,leather,gaiter)
+   rimTube(panel,trim,gaiter[0].slice(0,-1),.0026,33)
+   for(const idx of [5,19])stitch(panel,thread,gaiter.map(r=>r[idx]),.001)
+   const grip=range(12,t=>range(24,u=>{
+    const e=u*tau,r=.027+.01*Math.sin(t*Math.PI)-.021*t**6
+    return [x+r*power(Math.cos(e),.72),.002+r*power(Math.sin(e),.72)*(lever?1.37:1.06)+t*.009,h+.006+.041*t]
+   }))
+   skin(panel,trim,grip.slice(0,4))
+   skin(panel,id===12?tone:rubber,grip.slice(3,11))
+   skin(panel,satin,grip.slice(10))
+   block(panel,black,x,.01,h+.047,.041,.042,.004,.01)
+   block(panel,metal,x,.003,h+.051,.025,.002,.002,0)
+  }
+  fold(panel)
+ }
+
  function makeWheel(){
   const dx=-.042,rad=ev?.171:id===8?.191:.183
   wheel.position.set(dx,ev?-.289:-.292,ev?-.541:-.524)
@@ -374,7 +463,7 @@ export function roadCabin(c,id,cfg,tools){
   // recess. The yoke is open at the top. The Vivet has a squared top rail.
   function rim(t){
    const a=ev?(2.73+3.965*t):t*tau
-   const f=id===8?.598:ev?.57:.951
+   const f=id===8?.582:ev?.57:id===6||id===9?.883:.958
    const x=rad*power(Math.cos(a),f)
    let y=(ev?.126:id===8?.168:.181)*power(Math.sin(a),f)
    if(race||id===9)y=Math.max(y,-.139-.009*(x/rad)**2)
@@ -423,8 +512,16 @@ export function roadCabin(c,id,cfg,tools){
     for(let q=0;q<3;q++){
      const x=sign*(.092+.021*q),y=.004+.003*q
      block(wheel,rubber,x,y,.035,.019,.028,.009,.003)
-     block(wheel,ice,x,y,.041,.007,.0016,.001,0)
-     if(q===1)block(wheel,ice,x,y,.041,.0015,.007,.001,0)
+     if(q===0){
+      ring(wheel,ice,x,y,.041,.004,.0009)
+      block(wheel,ice,x,y+.004,.042,.0016,.005,.001,0)
+     }else if(q===1){
+      block(wheel,ice,x,y,.041,.008,.0015,.001,0)
+      block(wheel,ice,x,y,.041,.0015,.008,.001,0)
+      block(wheel,trim,x,y-.011,.04,.011,.002,.002,0)
+     }else{
+      for(const s of [-1,1])block(wheel,ice,x+s*.0025,y,.041,.007,.0016,.001,0).rotation.z=sign*s*.58
+     }
     }
    }
    if(!ev){
@@ -448,12 +545,24 @@ export function roadCabin(c,id,cfg,tools){
    ring(wheel,trim,0,0,.034,.071,.004)
    ring(wheel,metal,0,0,.037,.069,.0016)
   }else{
-   block(wheel,metal,0,-.002,.029,.157,.125,.044,.045)
-   block(wheel,grip,0,-.002,.036,.154,.121,.049,.044)
+   // A tapered airbag cover, stitched on both shoulders. The bottom
+   // radius narrows into the lower spoke on the mid-engine car.
+   const yoke=id===8
+   const cap=range(10,t=>range(52,u=>{
+    const a=tau*u,sy=power(Math.sin(a),yoke?.67:.539)
+    const width=.079*(yoke?.9+sy*.176:1.+.039*sy)
+    const f=1.-.147*t**4
+    return [f*width*power(Math.cos(a),yoke?.7:.551),-.002+sy*f*(yoke?.067:.062),.017+.043*t+.004*(1.-sy*sy)*t]
+   }))
+   skin(wheel,leather,cap)
+   rimTube(wheel,metal,cap[6].slice(0,-1),.0027,56)
+   const top=range(9,t=>cap.at(-1).map(([x,y,z])=>[x*(1-t),y*(1-t),z+.005*(1-(1-t)**2)]))
+   skin(wheel,grip,top)
+   stitch(wheel,thread,cap[8],.00082)
   }
   const mark=display(160,160);badge(mark.g,id,160)
   mark.material.transparent=true;mark.material.depthWrite=false
-  mesh(wheel,new T.PlaneGeometry(.047,.047),mark.material,0,.002,rounded?.054:.065)
+  mesh(wheel,new T.PlaneGeometry(.047,.047),mark.material,0,.002,rounded?.054:.0698)
  }
 
  function surround(){
@@ -480,6 +589,14 @@ export function roadCabin(c,id,cfg,tools){
    section(dash,trim,door,5,6)
    section(dash,leather,door,6,8)
    section(dash,id===6||ev?tone:rubber,door,8,10)
+   const rail=door.map(([a,b,c,d,e,f,g,h,i])=>{
+    const [x,y,z]=i
+    const peak=.034*bell(z,-.33,.196)
+    return [[x,y+peak,z],[x-.068*s,y+peak+.011,z],[x-.091*s,y+peak+.004,z],[x-.097*s,y+peak-.026,z],[x-.096*s,y+peak-.039,z],[x-.042*s,y+peak-.084,z]]
+   })
+   section(dash,leather,rail,0,3)
+   section(dash,ink,rail,3,5)
+   stitch(dash,thread,rail.map(r=>r[2]))
    rimTube(dash,metal,door.map(r=>r[5]),.0032,39,false)
    const grab=door.slice(11,19).map((r,j)=>[r[5][0]-s*.04,r[5][1]-.058+.047*Math.sin(j*.31),r[5][2]])
    rimTube(dash,metal,grab,.011,23,false)

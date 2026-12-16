@@ -129,7 +129,7 @@ def export_specs(base):
         fh=[.884,.66,.471,.684,.453,.691,.484,.562,.641][key-6]
         bh=[.961,.758,.777,.758,.711,.824,.814,.786,.86][key-6]
         info['mark']=[fh,o.front(0,fh,.038)[2],bh,o.rear(0,bh,.035)[2]]
-        info['outletZ']=o.rear(d.tip[0],.237,.028)[2]
+
         info['lampZ']=[o.front(d.headX,d.head,.055)[2],o.rear(d.tailX,d.tail,.053)[2]]
         if key in (8,10,12,14):
             x,z={8:(.606,-2.015),10:(.579,-1.903),12:(.671,-2.022),14:(.642,-2.308)}[key]
@@ -152,7 +152,25 @@ def export_specs(base):
         for k,v in info.items():
             if isinstance(v,float):info[k]=round(v,5)
             if isinstance(v,(list,tuple)):info[k]=[round(x,6) for x in v]
+        # Project a small set of actual design stations for cars at a distance.
+        # Compact millimetre integers cost a few kB and need no extra downloads.
+        z0,a,peak,c,z1=d.roof
+        roof=o.roof_profile()
+        knots={-d.L,d.L,z0,a,peak,c,z1,d.glass[1],(z0+a)*.5,(c+z1)*.5}
+        for axle,radius in [(d.f,d.rf),(d.r,d.rr)]:
+            for f in (-1.25,-.87,0,.87,1.25):knots.add(axle+radius*f)
+        def station(z):
+            h=o.belt(z)
+            w,_,sideZ=o.side(1,z,h*.68)
+            r,_,topZ=o.side(1,z,h)
+            glass=z0<z<z1
+            X,Y,Z=roof(z,1) if glass else o.top(z,1)
+            _,H,A=roof(z,0) if glass else o.top(z,0)
+            values=(w,sideZ,r,h,topZ,X,Y,Z,H,A,max(d.ground,o.opening(z)))
+            return [round(v*1000) for v in values]+[int(glass),int(z0<=z<a or c<=z<z1)]
+        info['outline']=[station(z) for z in sorted(knots)]
+        info['cap']=[round(t*1000) for pair in d.rear for t in pair]
     path=Path(base)/'drive'/'fitment.js'
-    path.write_text('// Generated from tools/patterns.py. Dimensions in metres.\nexport const fitted='+json.dumps(data,indent=1)+'\n',encoding='utf8')
+    path.write_text('// Generated from tools/patterns.py. Dimensions in metres.\nexport const fitted='+'{\n'+',\n'.join(' '+json.dumps(str(i))+': '+json.dumps(values,separators=(',',':')) for i,values in data.items())+'\n}'+'\n',encoding='utf8')
 
 if __name__=='__main__':export_specs(Path(__file__).resolve().parents[1])

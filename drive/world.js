@@ -1,4 +1,5 @@
 import {fitted} from './fitment.js'
+import {roadSilhouette} from './road-cars.js'
 import {pickup,distantPickup} from './pickup.js'
 import {Trails} from './trails.js'
 import {dent} from './contact.js'
@@ -144,6 +145,7 @@ function highway(mat,idx){
  return mesh
 }
 function farCar(mat,model){
+ if(fitted[model])return roadSilhouette(mat,model)
  const b=new Batch(),[L,axle,W,belt,h]=profile[model]
  if(model===15){distantPickup(b);return b.mesh(mat)}
  const tall=model===3||model===6||model===11,open=model===4,roof=[1.35,1.16,1.44,1.78,1.24,1.31,1.73,1.33,1.24,1.48,1.29,1.47,1.37,1.212,1.426,1.786][model]
@@ -171,16 +173,13 @@ function farCar(mat,model){
 }
 function rgb(col,out){out.setRGB((col>>16)/255,((col>>8)&255)/255,(col&255)/255)}
 export class Road {
- constructor(canvas,cfg){
+ constructor(canvas,cfg,progress=()=>{}){
   this.cfg=cfg;this.scene=new T.Scene()
-  this.r=new T.WebGLRenderer({canvas,alpha:false,antialias:false,powerPreference:'high-performance'})
   this.cam=new T.PerspectiveCamera(63,1,.071,720)
-  this.r.info.autoReset=false
-  this.r.setClearColor(0x304261)
   this.follow=0;this.scale=1;this.loaded=false
-  this.lens=new Lens();this.mirror=new T.PerspectiveCamera(22,4.05,.22,287);this.ready=this.init()
+  this.lens=new Lens();this.mirror=new T.PerspectiveCamera(22,4.05,.22,287);this.ready=this.init(canvas,progress)
  }
- async init(){
+ async init(canvas,progress){
   const loader=new T.TextureLoader(),U={}
   // Download just the selected showroom mesh and the compact traffic fleet
   // while the sky, lighting and surfaces decode. A failed high-detail request
@@ -190,12 +189,21 @@ export class Road {
   this.loadShell(selected)
   const traffic=Promise.all(profile.map((_,i)=>readShell(i,true).catch(()=>readShell(i)))).then(low=>({low}),error=>({error}))
   const names={leather:'fabric_leather_01.webp',day:'day.webp',forest:'forest.webp',grainRoad:'asphalt_02-map.webp',grainWall:'concrete_wall_004-map.webp',chip:'chipped_concrete-map.webp',panels:'concrete_panels-map.webp',sky:'drive/sky.webp',road:'asphalt_02.webp',city:'facades.webp',wall:'concrete_wall_004.webp',tiles:'square_tiled_wall.webp'}
-  await Promise.all(Object.entries(names).map(async([name,path])=>{
+  const surfaces=Promise.all(Object.entries(names).map(async([name,path])=>{
    const t=await loader.loadAsync(path.includes('/')?path:'drive/'+path)
    if(!['tree','sky','day'].includes(name))t.wrapS=t.wrapT=T.RepeatWrapping
    if(name==='road'||name==='city')t.anisotropy=2
    U[name]={value:t}
-  }))
+  })).then(()=>null,error=>error)
+  // Fetch while the browser opens the WebGL context. Give the first
+  // paint and any connection errors a chance to reach the screen.
+  await new Promise(done=>setTimeout(done,0))
+  this.r=new T.WebGLRenderer({canvas,alpha:false,antialias:false,powerPreference:'high-performance'})
+  this.r.info.autoReset=false
+  this.r.setClearColor(0x304261)
+  progress('Loading the city')
+  const surfaceError=await surfaces
+  if(surfaceError)throw surfaceError
   this.cabin=new Cabin(U.leather.value,U.sky);delete U.leather
   this.skies=[U.sky.value,U.day.value];delete U.day
   U.tyre={value:drawing(2048,192,g=>{
@@ -259,11 +267,13 @@ export class Road {
   const scene=this.scene
   // Keep the skyline at infinity while letting its bearing follow the camera.
   const backdrop=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-   uniforms:{clouds:U.grainWall,clock:U.rainTime,sky:U.sky,bearing:{value:0},tilt:{value:0},night:U.night,mist:U.mist,storm:U.storm,aspect:{value:1}},
+   uniforms:{inStudio:U.inStudio,clouds:U.grainWall,clock:U.rainTime,sky:U.sky,bearing:{value:0},tilt:{value:0},night:U.night,mist:U.mist,storm:U.storm,aspect:{value:1}},
    depthWrite:false,depthTest:false,
    vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,.999,1.);}',
-   fragmentShader:`uniform sampler2D sky,clouds;uniform float clock,bearing,tilt,night,aspect,mist,storm;varying vec2 coord;
-   void main(){vec2 uv=vec2(.5+(coord.x-.5)*min(.94,aspect*.483)+bearing,(coord.y-.5)*1.46+.112+tilt);
+   fragmentShader:`uniform sampler2D sky,clouds;uniform float inStudio,clock,bearing,tilt,night,aspect,mist,storm;varying vec2 coord;
+   void main(){
+   if(inStudio>.5){gl_FragColor=vec4(vec3(.018,.02,.026)*(.74+.52*coord.y),1.);return;}
+   vec2 uv=vec2(.5+(coord.x-.5)*min(.94,aspect*.483)+bearing,(coord.y-.5)*1.46+.112+tilt);
    float h=smoothstep(.07,.37,uv.y);
    vec2 drift=vec2(clock*(.006+.012*storm),clock*.001);
    vec2 ray=vec2(uv.x-.5,.41)/max(.26,uv.y+.17);
@@ -275,15 +285,23 @@ export class Road {
   }))
   this.bg=backdrop.material.uniforms;backdrop.renderOrder=-300;backdrop.frustumCulled=false;scene.add(backdrop)
   this.room=studio(mat);this.room.renderOrder=-50;scene.add(this.room)
-  this.track=Array.from({length:36},(_,i)=>highway(mat,i))
-  this.track.forEach(m=>scene.add(m))
+  // Start the main program on the offscreen target used by the game,
+  // in parallel with batching the roads. Check link status before drawing.
+  progress('Building the expressway')
+  this.r.setRenderTarget(this.poolRT)
+  const program=this.r.compileAsync(this.room,this.cam,this.scene)
+  this.r.setRenderTarget(null)
+  this.track=[]
+  for(let i=0;i<36;i++){
+   const m=highway(mat,i);this.track.push(m);scene.add(m)
+   if(i%6===5)await new Promise(done=>setTimeout(done,0))
+  }
   const {low,error}=await traffic
   if(error)throw error
   this.models=low.map((v,i)=>new T.Mesh(buildHero(mat,v,i,{wing:0},true),mat))
 
   this.lowShells=low
   this.simple=this.models.map((_,i)=>farCar(mat,i))
-  this.rebuild()
   let b=new Batch()
   b.floor(.424,.038,.77,2.88,6.48,0x121517,57)
   b.floor(0,.048,0,2.7,5.82,0x040614,21)
@@ -307,6 +325,11 @@ export class Road {
   vapor.uniforms=U;vapor.depthWrite=false;vapor.forceSinglePass=true
   this.plumes=b.mesh(vapor);this.plumes.visible=false;this.plumes.renderOrder=1099
   scene.add(this.plumes)
+  progress('Lighting the garage')
+  await program
+  // A slow mesh can finish during program linking. Resolve the actual
+  // selection after the last await so that full detail always replaces it.
+  this.rebuild()
   this.pool=[];this.loaded=true;this.resize()
  }
  loadShell(id){
@@ -350,6 +373,29 @@ export class Road {
   // In the chase view the body covers the wheel faces and the front fascia.
   this.chaseGeo=buildHero(this.mat,this.lowShells[c.car],c.car,{...c,rolling:true})
   this.lastCapture=-10
+  this.primeCockpit()
+ }
+ primeCockpit(){
+  // Let the driver compile the interior materials while the garage is
+  // visible. Debounce left/right selection and never hold up Drive.
+  clearTimeout(this.cabinTimer)
+  this.cabinTimer=setTimeout(()=>{
+   if(!this.room.visible||!this.cabin.scene||this.cabin.warmed===this.cabin.scene)return
+   const {scene,eye}=this.cabin
+   this.cabin.warmed=scene
+   // compile submits the programs now. Do not poll disposed materials
+   // if a different car is selected while the driver is linking them.
+   this.r.compile(scene,eye)
+   if(this.trimPrimed)return
+   const maps=[this.cabin.leather,...Object.values(this.cabin.trimMaps)]
+   const next=()=>{
+    if(!this.room.visible){this.trimPrimed=false;return}
+    this.r.initTexture(maps.pop())
+    if(maps.length)requestAnimationFrame(next)
+   }
+   this.trimPrimed=true
+   requestAnimationFrame(next)
+  },260)
  }
  resize(){
   let q=this.cfg.quality,lim=q===1?1366:q===2?1920:1440
@@ -394,7 +440,10 @@ export class Road {
   obj.spin=this.room.visible?0:mod((this.U.travel.value-z)/(obj.fit?.radius[1]??(obj.pickup?pickup.radius:.347)),Math.PI*2);obj.turnAngle=hero?this.turnAngle:yaw*.49
   obj.color=color;obj.brake=brake;obj.turn=turn;obj.hero=+hero
   const m=obj.car,g=obj.ground
-  m.geometry=hero?(this.cfg.quality===1&&!this.room.visible?this.chaseGeo:this.heroGeo):(Math.abs(z)<(this.cfg.quality===1?74:104)?this.models:this.simple)[model].geometry
+  const cheap=this.cfg.quality===1||this.scale<.77
+  // Preserve the full body throughout passing and side-by-side driving.
+  const limit=obj.fit?(cheap?49:78):(this.cfg.quality===1?74:104)
+  m.geometry=hero?(this.cfg.quality===1&&!this.room.visible?this.chaseGeo:this.heroGeo):(Math.abs(z)<limit?this.models:this.simple)[model].geometry
 
   g.visible=hero||Math.abs(z)<(this.cfg.quality===1?60:125);m.visible=true
   m.position.set(x,0,z);m.rotation.set(0,-yaw,-roll,'YXZ')
@@ -457,8 +506,12 @@ export class Road {
     this.angle+=Math.atan2(Math.sin(aim.angle-this.angle),Math.cos(aim.angle-this.angle))*(1-Math.exp(-dt*10))
     this.zoom=approach(this.zoom,aim.zoom,11,dt);this.lift=approach(this.lift,aim.lift,11,dt)
    }
-   const a=this.angle+.095*Math.sin(time*.25),r=(cam.aspect<1.2?Math.max(8.75,7.05/cam.aspect):Math.max(7.32,12.8/cam.aspect))*this.zoom
-   cam.position.set(d.x+Math.sin(a)*r,1.52+.13*Math.cos(time*.26)+this.lift,Math.cos(a)*r)
+   // Fit the long pickup as well as the shorter coupes on a tall screen.
+   const a=this.angle+(this.motion.matches?0:.095*Math.sin(time*.25))
+   const narrow=cam.aspect<=1.2
+   const radius=narrow?Math.max(8.72,(cfg.car===15?6.33:5.38)/cam.aspect):Math.max(7.32,12.8/cam.aspect)
+   const r=radius*this.zoom
+   cam.position.set(d.x+Math.sin(a)*r,1.52+(this.motion.matches?0:.13*Math.cos(time*.26))+this.lift,Math.cos(a)*r)
    this.closeUp=approach(this.closeUp,+this.wheelView,8,dt)
    const f=this.closeUp,axle=fit?-fit.front:cfg.car===15?-pickup.front:profile[cfg.car][1]
    if(f>.001)cam.position.lerp(new T.Vector3(d.x+2.55,.561,-axle-.42-.09*Math.sin(time*.5)),f)
@@ -480,7 +533,7 @@ export class Road {
    }else if(drivingSeat){
     cam.clearViewOffset()
     cam.position.set(d.x-seats[0],seats[3]-.142,seats[1]-.071)
-    cam.fov=66*this.seatZoom;cam.rotation.set(-.034,-(this.seatPan||0)*1.3,0,'YXZ')
+    cam.fov=(70+Math.max(0,1.42-cam.aspect)*20)*this.seatZoom;cam.rotation.set(-.219,-(this.seatPan||0)*1.3,0,'YXZ')
     cam.updateProjectionMatrix()
    }
    tilt=.013
@@ -579,10 +632,23 @@ export class Road {
    for(const o of culled)o.car.visible=o.ground.visible=false
    const own=this.pool[this.count-1]
    const silhouette=cfg.quality===1&&!menu&&view===0
+   // Only reflections use this shorter range. A distant car is a few
+   // texels wide in the wet-road buffer. Restore the view for the main pass.
+   if(cheap&&!menu)for(let i=0;i<this.count;i++){
+    const o=this.pool[i]
+    if(o.fit&&!o.hero&&o.car.visible&&Math.abs(o.car.position.z)>24){
+     o.mainGeometry=o.car.geometry
+     o.car.geometry=this.simple[o.id].geometry
+    }
+   }
    if(silhouette)own.car.geometry=this.models[cfg.car].geometry
    r.setRenderTarget(this.poolRT)
    r.render(this.scene,cam)
    if(silhouette)own.car.geometry=this.chaseGeo
+   if(cheap&&!menu)for(let i=0;i<this.count;i++){
+    const o=this.pool[i]
+    if(o.mainGeometry){o.car.geometry=o.mainGeometry;o.mainGeometry=null}
+   }
    r.setRenderTarget(null)
    for(const m of trim)m.visible=true
    for(const o of culled){o.car.visible=true;o.ground.visible=Math.abs(o.car.position.z)<(cfg.quality===1?60:125)}

@@ -19,7 +19,9 @@ document.fonts.load('18px Michroma').then(resetDial,()=>{})
 function face(electric){
  const make=()=>{
   const layer=document.createElement('canvas');layer.width=560;layer.height=390
-  const c=layer.getContext('2d')
+  // The two static layers are small. Rasterize their blurred ticks once
+  // without flushing dozens of shadow passes through the road renderer.
+  const c=layer.getContext('2d',{willReadFrequently:true})
   c.translate(300,308)
   return c
  }

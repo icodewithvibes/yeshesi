@@ -290,7 +290,7 @@ class Skin:
         if not self.lite:self.coachlines()
         self.mirrors()
         self.cabin()
-    def glazing(self):
+    def roof_profile(self):
         d=self.d;model=self.i
         z0,a,peak,c,z1=d.roof
         first,post,post2,last,inset,drift=d.glass
@@ -315,7 +315,13 @@ class Skin:
             h=mix(self.crownY(z,u),h,edge)
             x=u*w
             return x,h,self.bend(z,x,h)
-        self.roof_point=arch
+        return arch
+    def glazing(self):
+        d=self.d;model=self.i
+        z0,a,peak,c,z1=d.roof
+        first,post,post2,last,inset,drift=d.glass
+        low=self.big
+        arch=self.roof_point=self.roof_profile()
         def section(z,v,s,push=0):
             p=self.side(s,z,self.belt(z))
             q=arch(z,s)

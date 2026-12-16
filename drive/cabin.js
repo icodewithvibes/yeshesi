@@ -7,7 +7,7 @@ import * as T from './three.js'
 import {specs,clamp,approach,underground,districts,zone} from './sim.js'
 const pi=Math.PI
 // Consolidate stationary fittings by finish. Keep the wheel, pointers and screens independent.
-function batch(group,indexed=false){
+function batch(group,indexed=false,shadeFootwell=false){
  const parts=new Map()
  for(const m of group.children.slice()){
   if(!m.isMesh||m.userData.live)continue
@@ -46,6 +46,22 @@ function batch(group,indexed=false){
     start+=p.attributes.position.count
    }
    g.setIndex(new T.BufferAttribute(faces,1))
+  }
+  if(shadeFootwell&&mat.isMeshPhongMaterial){
+   // Bake indirect shadow below the cowl and under the steering column.
+   // It costs one interpolated attribute and no extra lights or texture reads.
+   const p=g.attributes.position,colors=new Uint8Array(p.count*3)
+   mat.vertexColors=true
+   for(let j=0;j<p.count;j++){
+    const x=p.getX(j),y=p.getY(j),z=p.getZ(j)
+    const fall=clamp((-y-.277)*4.2)
+    const side=clamp((Math.abs(x-.363)-.17)*4.1)
+    const depth=clamp((.59+z)*3)
+    const seat=clamp((.283-Math.abs(x+.041))*4)*clamp((-y-.29)*6)
+    const shade=255*(1.-.74*fall*(.69+.31*side)*(1.-.29*depth))*(1.-.36*seat)
+    colors.fill(Math.round(shade),j*3,j*3+3)
+   }
+   g.setAttribute('color',new T.BufferAttribute(colors,3,true))
   }
   group.add(new T.Mesh(g,mat))
  }
@@ -105,6 +121,36 @@ function dial(mph,rpm,classic,sport){
  }
  g.fillStyle='#bac6d3';g.font='bold 19px Arial';g.fillText(rpm?'×1000':mph?'MPH':'KM/H',0,111)
  return material
+}
+// A collimated speed readout sits just above the lower driver-side glass.
+// In automatic mode it appears before a steering spoke crosses the gauges
+// and stays through a direction change. No texture upload while it is hidden.
+function speedGlass(pane,d,dt){
+ const option=d.cfg.projection
+ if(d.age<pane.clock||d.parked){pane.until=-1;pane.opacity=0}
+ pane.clock=d.age
+ if(Math.abs(d.steer)>.27&&d.v>3)pane.until=d.age+.8
+ const wanted=!d.parked&&(option===1||(!option&&d.age<pane.until))
+ const amount=option===2?0:approach(pane.opacity,+wanted,wanted?24:7,dt)
+ const on=pane.mesh.visible=amount>.018
+ pane.opacity=amount
+ if(!on)return
+ pane.material.opacity=amount*.93
+ const metric=d.cfg.units,speed=Math.round(d.v*(metric?3.6:2.23694))
+ if(speed===pane.speed&&metric===pane.metric)return
+ pane.speed=speed;pane.metric=metric
+ const g=pane.g
+ g.clearRect(0,0,360,126)
+ g.save();g.translate(198,89);g.transform(1,0,-.12,1,0,0)
+ g.shadowBlur=8;g.shadowColor='rgba(4,15,22,.96)'
+ g.textAlign='right';g.font='550 87px Geist, Arial'
+ g.fillStyle='#f0faff';g.fillText(speed,0,0,181)
+ g.textAlign='left';g.font='620 30px Geist, Arial'
+ g.fillStyle='#dff3ff';g.fillText(metric?'KM/H':'MPH',12,-1,118)
+ const cast=g.createLinearGradient(-178,0,126,0)
+ cast.addColorStop(0,'#d8e9ff00');cast.addColorStop(.52,'#d8efffeb');cast.addColorStop(1,'#ccedff00')
+ g.fillStyle=cast;g.fillRect(-178,12,304,3)
+ g.restore();pane.map.needsUpdate=true
 }
 export class Cabin{
  constructor(leather,sky){
@@ -343,7 +389,25 @@ export class Cabin{
   bonnet.scale.set(.99,.172,.83)
   for(let s of [-1,1])pipe(hood,this.paint,.029,[.32+s*.689,-.362,-1.987],[.32+s*.598,-.321,-1.51],[.32+s*.42,-.326,-1.015])
   }
-  batch(dash,coachbuilt);batch(wheel,coachbuilt);batch(hood,coachbuilt)
+  batch(dash,coachbuilt,coachbuilt&&id!==15);batch(wheel,coachbuilt);batch(hood,coachbuilt)
+  // Material instances are shared between the wheel and stationary pieces.
+  // Supply a white vertex tint to fittings outside the footwell.
+  if(coachbuilt&&id!==15){
+   for(const child of [...wheel.children,...hood.children]){
+    if(child.isMesh&&child.material.vertexColors&&!child.geometry.attributes.color){
+     const white=new Uint8Array(child.geometry.attributes.position.count*3).fill(255)
+     child.geometry.setAttribute('color',new T.BufferAttribute(white,3,true))
+    }
+   }
+  }
+  this.projection=null
+  if(coachbuilt){
+   const pane=this.projection=display(360,126)
+   pane.material.transparent=true;pane.material.depthWrite=false
+   pane.mesh=mesh(scene,new T.PlaneGeometry(.249,.087),pane.material,-.373,-.136,-1.37)
+   pane.mesh.visible=false
+   Object.assign(pane,{until:-1,opacity:0,clock:-1})
+  }
   this.sky=new T.HemisphereLight(0xd2e6ff,0x9299b7,1.25)
   this.key=new T.DirectionalLight(0xffebdc,2);this.key.position.set(-1,2,1)
   scene.add(this.sky,this.key)
@@ -443,6 +507,10 @@ export class Cabin{
    eye.fov*=previewZoom;eye.updateProjectionMatrix()
   }
   if(cockpit)this.instruments(d)
+  if(this.projection){
+   if(cockpit)speedGlass(this.projection,d,dt)
+   else this.projection.mesh.visible=false
+  }
   r.autoClear=false
   if(this.rain?.visible){
    if(this.stamp!==this.rain.time){

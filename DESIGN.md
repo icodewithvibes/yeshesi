@@ -126,3 +126,13 @@ These nine bodies use the published test car's length, width, height and wheelba
 Use Interior or I in the garage, then C to switch views. Left and right change car. Up and down change upholstery while inspecting seats. Drag to look around, scroll to zoom and press Escape to go back. On a standard gamepad use the top face button, bottom face button, directional pad and right face button respectively. The left stick and triggers control the view. Each car keeps its own choice.
 
 The shape stations in `tools/patterns.py` feed both the Blender mesh and the generated attachment data in `drive/fitment.js`. Run the full Blender export to regenerate the source scene and both detail levels. For fast iteration add `-- --models=6,8` after the script argument to export individual car meshes. Run `node tools/fleet-test.mjs` to check the nine cars, including factory and custom running gear, body size, badge positions and lamp anchors. The six launch cars still use their original meshes.
+
+## Cockpit and performance
+
+On turns, a steering spoke can cover the speedometer. The optional windshield display follows steering input, with a brief hold on direction changes. The settings are On turns, Always and Off. The display shares the units of the cluster. The Vivet, Chicane 16 and Volt S use the secondary screen for lateral acceleration from the handling simulation. Other dashboards show live engine speed.
+
+The start screen and updated film use captures of the game. The loading messages follow the actual renderer, asset and scene stages. The game prepares the first map and gauge art during garage idle time. Engine sound synthesis computes the common harmonic envelope once per buffer and retains the timing, level and seeded noise of each ignition.
+
+The nine bodies have an additional traffic silhouette in `drive/road-cars.js`. Each silhouette follows the original section curves in `drive/fitment.js`. The detailed traffic model stays on screen to 49 m on the Chromebook preset and 78 m at higher quality. In the lower resolution wet-road reflection the switch is at 24 m. The render pass restores the visible geometry. The six launch cars keep their original body, preview and traffic assets.
+
+For a repeatable geometry comparison place four vehicles at 49.2 m and four at 66.2 m, one per lane in each row, in a fixed 1366 × 768 wet chase scene. Cycle through three groups of eight bodies starting at car IDs 6, 9 and 12, wrapping at 14. In the three matched main renders the triangle count fell from 459,275 to 154,112 when compared with forcing the older detail range. The comparison measures geometry in a controlled stress case. Frame rates depend on the device. Physical ChromeOS performance depends on graphics hardware, browser and thermal limits.

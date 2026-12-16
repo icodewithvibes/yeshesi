@@ -10,17 +10,32 @@ export class Motor{
   const rate=a.sampleRate,buffer=a.createBuffer(1,rate*2,rate),data=buffer.getChannelData(0)
   const count=80*order
   let seed=514+car*239
-  const noise=()=>((seed=seed*16807%2147483647)/1073741823.5-1)
+  const noise=()=>{
+   // Fold the product at bit 31 for the Park–Miller modulus (2^31 - 1).
+   const product=seed*16807
+   seed=(product&0x7fffffff)+Math.floor(product/2147483648)
+   if(seed>=2147483647)seed-=2147483647
+   return seed/1073741823.5-1
+  }
+  // The waveform is identical at every ignition. Compute its harmonics
+  // once, preserving the per-event timing, level and seeded air noise.
+  const samples=Math.ceil(rate*.049),body=new Float64Array(samples),air=new Float64Array(samples)
+  const pitch=[87,91,109,72,106,65,70,83,97,68,113,79,102,64,78,67][car]
+  for(let i=0;i<samples;i++){
+   const t=i/rate
+   const pulse=Math.sin(6.283*t*(pitch+166*Math.exp(-t*290)))*Math.exp(-t*86)
+   const bark=.47*Math.sin(6.283*t*354)*Math.exp(-t*285)+.31*Math.sin(6.283*t*609)*Math.exp(-t*338)
+   body[i]=pulse+bark;air[i]=Math.exp(-t*241)
+  }
   for(let event=0;event<count;event++){
    const pair=event%(order*2)
    const jitter=order===4?[0,.17,0,-.08,.09,0,-.13,-.11][pair]:.044*Math.cos(pair*2.47)
    const pos=Math.floor((event+.25+jitter+.036*noise())*data.length/count)
    let level=.81+.18*Math.cos(pair*2.53)+noise()*.119
-   for(let i=0;i<rate*.049;i++){
-    const t=i/rate
-    const pulse=Math.sin(6.283*t*([87,91,109,72,106,65,70,83,97,68,113,79,102,64,78,67][car]+166*Math.exp(-t*290)))*Math.exp(-t*86)
-    const bark=.47*Math.sin(6.283*t*354)*Math.exp(-t*285)+.31*Math.sin(6.283*t*609)*Math.exp(-t*338)
-    data[(i+pos)%data.length]+=level*(pulse+bark+noise()*.128*Math.exp(-t*241))
+   let target=pos
+   for(let i=0;i<samples;i++){
+    data[target]+=level*(body[i]+noise()*.128*air[i])
+    if(++target===data.length)target=0
    }
   }
   for(let i=0;i<data.length;i++)data[i]=Math.tanh(data[i]*1.6)
@@ -106,8 +121,10 @@ export class Motor{
    const hz=d.v*(d.cfg.car===14?1:.82)
    tones.splice(0,5,53+hz*3.2,91+hz*8,148+hz*13,32+hz*2.2,335+hz*16)
   }
-  this.cylinders(electric?3:order,d.cfg.car)
-  change(this.fire.playbackRate,Math.min(3.3,r/40),t,.023)
+  if(!electric){
+   this.cylinders(order,d.cfg.car)
+   change(this.fire.playbackRate,Math.min(3.3,r/40),t,.023)
+  }
   change(this.exhaust.gain,electric?0:(.109+.163*l)*(d.cut>0?.29:1),t,.019)
   change(this.tone.frequency,(cockpit?.66:1)*(700+1750*l+r*3),t)
   const gains=[.016+.025*l,.011+.017*l,.021+.014*l,v*.016,d.cfg.car===9?.052*l*(.3+v):d.cfg.car===6?.052*l*v:d.cfg.car===7?.035*l*v:order===4?0:.014*l*v]

@@ -20,7 +20,7 @@ import {finishes} from './mesh.js'
 const $=id=>document.getElementById(id),body=document.body
 const live=new Live(career,$('onlineCount'))
 body.style.setProperty('--chrome','url("'+(window.media?.['drive/chrome.webp']||new URL('drive/chrome.webp',document.baseURI).href)+'")')
-const defaults={upholstery:-1,launch:0,tipFinish:1,flameColor:0xff813d,flames:1,plume:100,polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:0,mode:0,car:10,paint:-1,finish:0,design:0,rims:3,caliper:0x90969d,wing:0,insignia:1,tint:1,bodyColor:0x181e28,accent:0xc9d1dc,rimColor:0x999fa8,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
+const defaults={projection:0,upholstery:-1,launch:0,tipFinish:1,flameColor:0xff813d,flames:1,plume:100,polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:0,mode:0,car:10,paint:-1,finish:0,design:0,rims:3,caliper:0x90969d,wing:0,insignia:1,tint:1,bodyColor:0x181e28,accent:0xc9d1dc,rimColor:0x999fa8,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
 if(/CrOS/.test(navigator.userAgent))defaults.quality=1
 const cfg={...defaults},best={}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('yeshesi.settings')));Object.assign(best,JSON.parse(localStorage.getItem('yeshesi.records')))}catch{}
@@ -39,7 +39,7 @@ const settings={
  grip:['Handling','Sport','Street'],flow:['Traffic speed','Relaxed','Normal','Fast'],
  density:['Traffic','Light','Regular','Rush hour','Empty'],camera:['Camera','Chase','Cockpit','Hood'],
  manual:['Transmission','Automatic','Manual'],wet:['Weather','Dry','Wet','Rain','Coastal fog','Storm'],light:['Sky','Blue hour','Midnight','Daylight'],
- units:['Speed','MPH','KM/H'],volume:['Volume','Off','25%','50%','75%','100%'],fps:['Frame counter','Hidden','Show']
+ projection:['Windshield speed','On turns','Always','Off'],units:['Speed','MPH','KM/H'],volume:['Volume','Off','25%','50%','75%','100%'],fps:['Frame counter','Hidden','Show']
 }
 for(let [k,s] of Object.entries(settings))if(!s[1+cfg[k]])cfg[k]=defaults[k]
 let shownKeys=false
@@ -61,6 +61,12 @@ function state(value){
  if(panel.open)panel.close()
 }
 function row(k){return '<span>'+settings[k][0]+'</span>'+label(k)}
+function centerCar(){
+ const strip=$('cars'),el=strip.querySelector('.active')
+ if(!el||!el.offsetWidth)return
+ const dx=el.getBoundingClientRect().left-strip.getBoundingClientRect().left
+ strip.scrollLeft+=dx+(el.offsetWidth-strip.clientWidth)*.5
+}
 function updateMenu(){
  body.dataset.newFleet=cfg.car>=6?'yes':'no'
  if(road?.studioView&&cfg.car<6)studio(0)
@@ -72,8 +78,7 @@ function updateMenu(){
  $('numbers').innerHTML='<div><b>'+[586,714,408,685,484,511,707,650,495,717,646,623,592,1479,1020,845][cfg.car]+'</b><small>HP</small></div><div><b>'+mass[cfg.car]+'</b><small>KG</small></div><div><b>'+[6,8,4,8,6,8,8,8,8,8,6,8,6,16,3,3][cfg.car]+'</b><small>'+(cfg.car>=14?'Motors':'Cylinders')+'</small></div>'
  $('cars').innerHTML=specs.map((car,i)=>'<button class="'+(cfg.car===i?'active':'')+'"><img src="drive/car'+i+'.jpg" alt=""><b>'+car.name.split(' ')[0]+'</b></button>').join('')
  Array.from($('cars').children).forEach((el,i)=>el.onclick=()=>cycle('car',i-cfg.car))
- const el=$('cars').querySelector('.active')
- if(el&&el.offsetWidth)$('cars').scrollLeft=el.offsetLeft-$('cars').offsetLeft-$('cars').clientWidth*.5+el.offsetWidth*.5
+ centerCar()
  $('specinfo').textContent=specs[cfg.car].label+'  ·  '+speed(specs[cfg.car].limit)+' '+label('units')
  body.dataset.cruise=cfg.mode===4?'yes':'no'
  $('record').textContent=cfg.mode===4?'UNSCORED':'Personal best    /    '+(best[recKey()]||0).toLocaleString()
@@ -359,7 +364,7 @@ function paused(){
 }
 function setup(){
  section='setup'
- const options=[...(phase==='menu'?['density','flow','grip','launch']:[]),...(phase==='menu'||cfg.mode===0?(duo.active?['manual']:['manual','wet']):[]),'camera','quality',...(duo.active?[]:['light']),'units','volume','fps']
+ const options=[...(phase==='menu'?['density','flow','grip','launch']:[]),...(phase==='menu'||cfg.mode===0?(duo.active?['manual']:['manual','wet']):[]),'camera','quality',...(duo.active?[]:['light']),'units',...(cfg.car>=6?['projection']:[]),'volume','fps']
  dialog('<h2>Settings</h2><div id="opts">'+options.map(k=>'<div class="setting"><span>'+settings[k][0]+'</span><button aria-label="Previous '+settings[k][0]+'" id="prev-'+k+'">‹</button><button id="o-'+k+'">'+label(k)+'</button><button aria-label="Next '+settings[k][0]+'" id="next-'+k+'">›</button></div>').join('')+'</div>'+
  '<p>Sport responds faster. Street takes longer to change direction and loses steering grip under braking. Flash high beams to request space. A driver needs a clear lane to move.</p>'+
  '<p>WASD or arrows drive · C camera · Z/X look left/right in cockpit · L beams · H flash · J music · N skip · Q/E down/up · B repair · V inspect damage · M mute · R restart · F fullscreen · Esc pause<br>Controller uses the left stick, triggers, face buttons and bumpers.</p><button id="back" class="primary wide">Done</button>')
@@ -446,20 +451,20 @@ function registration(){
 }
 let newsTimer
 function preview(manual){
- const key='yeshesi.notes.18'
+ const key='yeshesi.notes.19'
  if(!manual){
   try{if(storage?.getItem(key))return;storage?.setItem(key,'seen')}catch{}
  }
  const box=$('preview')
  const updates=[
-  ['car6.jpg','Nine new shapes','Look closer at the lights, wheels and bodywork.'],
-  ['seats.jpg','Take a seat','Open Interior to choose your seat color.'],
-  ['cockpit.jpg','Behind the wheel','Switch to Cockpit and take the new gauges for a spin.']
+  ['car6.jpg','Nine new shapes','Drag to see the new rear lights and trim.'],
+  ['seats.jpg','New interiors','Choose a seat color for each car.'],
+  ['cockpit.jpg','Windshield speed','See your speed through turns in cockpit view.']
  ]
  let i=0
  const next=()=>{
   clearTimeout(newsTimer)
-  if(i===updates.length){box.hidden=true;return}
+  if(i===updates.length||phase!=='menu'){box.hidden=true;return}
   const [image,title,detail]=updates[i++],url='drive/'+image
   box.hidden=false;box.innerHTML='<img alt=""><span><b>'+title+'</b><small>'+detail+'</small></span><button aria-label="Skip updates">×</button>'
   box.firstChild.src=window.media?.[url]||url
@@ -476,6 +481,7 @@ function movie(){
  video.src=window.media?.['drive/rebuilt.mp4']||'drive/rebuilt.mp4'
  video.muted=true
  video.onended=()=>{if(section==='movie')back()}
+ video.onerror=()=>{if(section==='movie'&&video.isConnected)back()}
  $('skipFilm').onclick=back
  try{storage?.setItem('yeshesi.film.v1','seen')}catch{}
 }
@@ -648,6 +654,15 @@ function controls(dt){
  steer:clamp((keys.has('KeyD')||keys.has('ArrowRight'))-(keys.has('KeyA')||keys.has('ArrowLeft'))+Math.sign(axis)*clamp((Math.abs(axis)-.105)/.895)**1.4,-1,1)}
 }
 const radar=$('map').getContext('2d')
+// Paint the reusable gauge and map layers once, out of the first turn.
+function primeInstruments(){
+ const prepare=()=>{
+  if(phase!=='menu'||document.hidden)return
+  highwayMap(radar,d,arrow);dial(d.rpm,d.car.ev)
+ }
+ if(window.requestIdleCallback)requestIdleCallback(prepare,{timeout:720})
+ else setTimeout(prepare,70)
+}
 function hud(){
  $('checkBody').hidden=!d.damage
  if(d.remote){
@@ -706,11 +721,13 @@ function loop(t){
 async function boot(){
  try{
   if(!presets[cfg.car]&&cfg.car>=6&&cfg.car<15&&cfg.rims===defaults.rims)cfg.rims=6
-  road=new Road($('game'),cfg);d=new Drive(cfg,event);await road.ready
+  road=new Road($('game'),cfg,text=>$('loadStatus').textContent=text)
+  d=new Drive(cfg,event);await road.ready
   window.addEventListener('contextmenu',e=>{if(e.target===$('game'))e.preventDefault()})
-  addEventListener('resize',()=>{road.resize()})
+  addEventListener('resize',()=>{road.resize();if(phase==='menu')centerCar()})
   road.cabin.rain=storm
   road.cabin.build(d)
+  road.primeCockpit()
   duo=new Duo(d,{
    paused:()=>phase==='pause'||phase==='inspect',
    code(s){recentCode=s;if($('code')&&panel.open){$('code').value=s;$('copy').disabled=$('invite').disabled=!(duo.peer?.open||duo.relayReady)}},
@@ -725,11 +742,17 @@ async function boot(){
   addEventListener('pagehide',()=>{stopSearch();duo.close()})
   if(location.search.includes('bench'))window.bench={get race(){return race},live,career,duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio}
   road.render(d,cfg.camera,true,0,0);state('menu');updateMenu();requestAnimationFrame(loop)
+  document.fonts.ready.then(primeInstruments)
   if(!live.name)registration()
   else{live.enter(live.name);welcome()}
  }catch(e){
   console.error(e)
-  $('loading').innerHTML='The 3D renderer could not start. Check WebGL 2 and reload.'
+  body.dataset.state='load'
+  const status=$('loadStatus')
+  status.textContent=$('game').getContext('webgl2')?'Some game assets could not load.':'This browser needs WebGL 2.'
+  status.classList.add('failed')
+  const retry=document.createElement('button');retry.textContent='Retry';retry.onclick=()=>location.reload()
+  status.append(retry)
  }
 }
 boot()

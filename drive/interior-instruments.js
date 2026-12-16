@@ -188,13 +188,19 @@ function consoleScreen(cabin,d){
   label(g,region,15,34,24,white,590,425,'left')
   label(g,distance,562,34,22,muted,540,158,'right')
   label(g,title||car.name,294,101,29,white,560,267,'left')
-  label(g,artist||(car.ev?'Electric drive':'Engine speed'),294,136,20,muted,530,267,'left')
-  label(g,car.ev?Math.round((d.load-.17*d.brake)*761)+' kW':Math.round(d.rpm/10)*10+' RPM',294,199,42,white,610,259,'left')
-  const n=clamp(car.ev?d.load:d.rpm/8000)
+  // These clusters already show numeric RPM or power. Use the slower
+  // centre screen for lateral acceleration, sampled from the tire model.
+  const meter=id===8||id===13||id===14
+  const lateral=d.lateralG/9.81
+  label(g,artist||(meter?'Cornering force':'Engine speed'),294,136,20,muted,530,267,'left')
+  label(g,meter?Math.abs(lateral).toFixed(2)+' g':Math.round(d.rpm/10)*10+' RPM',294,199,42,white,610,259,'left')
+  const n=meter?clamp(lateral/2,-1,1):clamp(d.rpm/8000)
   for(let k=0;k<26;k++){
-   g.fillStyle=k/26<n?(k>=22&&!car.ev?'#f4534b':ice):'#273443'
+   const lit=meter?(n>0?k>=13&&k<13+n*13:k<13&&k>=13+n*13):k/26<n
+   g.fillStyle=lit?(k>=22&&!meter?'#f4534b':ice):'#273443'
    g.fillRect(294+k*10,215,7,13)
   }
+  if(meter)stroke(g,422,211,422,231,white,2)
   label(g,d.points.toLocaleString('en-US')+' pts',294,268,24,muted,580,247,'left')
  }
  const glass=g.createLinearGradient(70,60,537,269)
@@ -211,8 +217,8 @@ export function refreshCabin(cabin,d,v){
   consoleScreen(cabin,d);cabin.lastScreen=d.age;return
  }
  cabin.wasParked=park
- if(changes||d.age-cabin.lastText>(cheap?.079:.044)||cabin.lastText<0){
-  instruments(cabin,d,v);cabin.lastText=d.age
+ if(changes||d.age-cabin.lastText>(cheap?.079:.044)||cabin.lastText<0||v!==cabin.lastV||d.gear!==cabin.lastGear){
+  instruments(cabin,d,v);cabin.lastText=d.age;cabin.lastV=v;cabin.lastGear=d.gear
  }
  if(cabin.screen&&(changes||d.age-cabin.lastScreen>(cheap?.157:.087)||cabin.lastScreen<0)){
   consoleScreen(cabin,d);cabin.lastScreen=d.age

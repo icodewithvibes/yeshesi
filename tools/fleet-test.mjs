@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {readShell,buildHero,profile,outlets} from '../drive/garage.js'
 import {fitted} from '../drive/fitment.js'
+import {roadSilhouette} from '../drive/road-cars.js'
 import {chassis} from '../drive/contact.js'
 
 // Independent check against the four package measurements in DESIGN.md.
@@ -25,6 +26,14 @@ try{
   near(outlets[id],d.tip[0])
   assert(d.plateZ>d.plateBase)
   assert(d.lampZ[0]<d.front&&d.lampZ[1]>d.rear)
+  const distant=roadSilhouette(null,id).geometry
+  distant.computeBoundingBox()
+  assert(distant.index.count/3<1180)
+  for(const buf of Object.values(distant.attributes))assert(buf.array.every(Number.isFinite))
+  near(distant.boundingBox.max.y,d.H,.002)
+  near(distant.boundingBox.min.y,0,.002)
+  assert(distant.boundingBox.max.z<=half+.106&&distant.boundingBox.min.z>=-half-.06)
+  distant.dispose()
   for(const lite of [true,false]){
    const shell=await readShell(id,lite),kinds=new Set()
    const lo=[Infinity,Infinity,Infinity],hi=lo.map(v=>-v)

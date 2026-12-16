@@ -113,6 +113,20 @@ vec4 badgeSample(vec2 uv,bool word){
 }
 void main(){
  int k=int(type+.5);
+ if(k>=100){
+  k-=100;
+  // Cut away only the foreground shell, keeping the far room and the
+  // complete light rig in the paint probe and mirrored floor.
+  if(reflection<.5){
+   vec2 cam=cameraPosition.xz-vec2(px,0.);
+   vec2 panel=wp.xz-vec2(px,0.);
+   bvec2 edgeOfRoom=greaterThan(abs(panel),vec2(10.05));
+   if((edgeOfRoom.x&&abs(cam.x)>10.12&&cam.x*panel.x>0.)||
+      (edgeOfRoom.y&&abs(cam.y)>10.12&&cam.y*panel.y>0.))discard;
+   if(cameraPosition.y>3.17&&wp.y>3.04&&dot(panel,cam)>length(cam)*1.87)discard;
+   if(cameraPosition.y>4.08&&wp.y>4.07)discard;
+  }
+ }
  if(reflection>.5&&(k==1||k==21||k==22||k==40)) discard;
  vec3 eye=wp-cameraPosition;
  float dist=length(eye);
@@ -577,13 +591,16 @@ void main(){
   if(modelId==11.||modelId==13.){
    vec2 diamond=leather*vec2(11.8,8.6);
    if(modelId==11.){
-    vec2 cell=leather*vec2(13.6,22.);
-    cell.x+=.5*mod(floor(cell.y),2.);
-    float corner=abs(fract(cell.x)-.5);
-    float quilt=max(corner,abs(fract(cell.y)-.5)+max(0.,corner-.22)*.62);
-    piping=smoothstep(.394,.478,quilt);
-    col*=1.05-.235*smoothstep(.207,.506,quilt);
-    col+=vec3(.167,.026,.015)*piping;
+    // Distance to the nearest centre in a staggered hexagonal lattice.
+    vec2 q=leather*vec2(13.2,16.);
+    vec2 period=vec2(1.73205,1.);
+    vec2 a=mod(q,period)-period*.5;
+    vec2 b=mod(q+period*.5,period)-period*.5;
+    vec2 center=abs(dot(a,a)<dot(b,b)?a:b);
+    float quilt=max(center.y,dot(center,vec2(.866025,.5)));
+    piping=smoothstep(.429,.492,quilt);
+    col*=1.044-.201*smoothstep(.269,.49,quilt);
+    col+=vec3(.219,.026,.015)*piping;
    }else{
     vec2 thread=abs(fract(vec2(diamond.x+diamond.y,diamond.x-diamond.y))-.5);
     float edge=min(thread.x,thread.y);
@@ -602,6 +619,7 @@ void main(){
    vec2 uv=point/.075+.5;uv.x=1.-uv.x;
    if(all(lessThan(abs(uv-.5),vec2(.487)))){
     vec4 mark=badgeSample(uv,false);
+    mark.a*=1.-smoothstep(.4,.48,max(abs(uv.x-.5),abs(uv.y-.5)));
     col=mix(col,col*.51+vec3(.292,.31,.34),.69*mark.a*heading);
    }
   }

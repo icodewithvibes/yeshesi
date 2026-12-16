@@ -162,7 +162,9 @@ def side_trim(v,grid,panel,trace,solid,s,x,z,low,high,outer):
     points=[]
     for j in range(14):
         t=j/13
-        points.append(door(-.315+.164*t,.209+.15*t,.062+.023*sin(pi*t)-.019*t))
+        points.append(door(-.315+.164*t,.209+.179*t,.078+.022*sin(pi*t)-.044*t))
+    solid(*points[-1],.066,.054,.077,black,.532,10)
+    solid(*points[0],.058,.055,.062,leather,.497,10)
     trace(points,.025,leather,9)
     trace([(a-s*.022,b+.006,c-.009) for a,b,c in points],.0026,bead,4)
     solid(*door(-.258,.143,.079),.058,.016,.176,black,.41,10)
@@ -204,8 +206,8 @@ def rear_cabin(v,grid,panel,trace,solid,z,base,high,back):
             lines=[]
             for j in range(29):
                 t=j/28
-                y=base+.143+(high-base-.126)*t
-                q0=q-.095-.18*(1.-t)**6-.099*t**6
+                y=base+.102+(high-base-.029)*t
+                q0=q-.095-.288*(1.-t)**6-.122*t**6
                 w=.059+.076*(1.-t)**5+.037*t**6
                 lines.append([(-w*1.28,y,q+.013),(-w*1.06,y,q0+.038),(-w,y,q0),(-w*.77,y,q0-.011),
                               (0,y,q0-.024),(w*.77,y,q0-.011),(w,y,q0),(w*1.06,y,q0+.038),(w*1.28,y,q+.013)])

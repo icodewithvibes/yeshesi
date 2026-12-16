@@ -7,6 +7,8 @@ An original WebGL 2 highway game. Choose one of sixteen cars, drag in the showro
 
 Pick any car from Wackhawk through Cyphertruck, then click **Interior** or press **I**. Select **Seats** for six upholstery choices or **Cockpit** for the view from the wheel. Drag to look around and scroll to zoom. Left and right select a car. Press C to switch views and Escape to return to the garage. Each car remembers its seat color in this browser.
 
+In the cockpit, a small speed readout appears on the windshield during turns and fades when you straighten out. In Settings, **Windshield speed** offers **On turns**, **Always** and **Off**. It follows your MPH or KM/H choice. The Vivet, Chicane 16 and Volt S also show lateral acceleration on their center screens.
+
 ## Cyphertruck and the map
 
 Choose Cyphertruck in My cars. Its default brushed steel, aero covers and creased body are visible in the showroom. Press C while driving to see the steering wheel, mirror and live traffic display. Test Rain or Storm to see the single wiper. The top map shares its vehicle markers with the tablet. Bright blue identifies a friend and a red warning highlights a quickly closing gap in your path.
@@ -68,6 +70,10 @@ J opens the in-game player or turns it off. N selects the next video. Tracks pla
 ## Building and testing
 
 - `node tools/test.mjs` uses Node 26 and checks the fixed-step simulation.
+- `node tools/audio-test.mjs` checks the engine impulses at two audio sample rates.
+- `node tools/dynamics-test.mjs` compares acceleration and braking against the handling targets.
+- `node tools/fleet-test.mjs` and `node tools/pickup-test.mjs` check dimensions, wheel positions, trim and detail levels.
+- `node tools/radar-test.mjs` checks lane positions and circuit scale.
 - `node tools/career-test.mjs` checks credits, rank, purchases and standings.
 - `node tools/contact-test.mjs` checks the collision solver, damage, repairs and traffic density.
 - `node tools/duo-test.mjs` checks multiplayer synchronization.

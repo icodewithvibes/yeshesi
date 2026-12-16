@@ -12,10 +12,15 @@
 <body data-state="load">
 <canvas id="game"></canvas>
 <canvas id="rain"></canvas><div id="wash"></div>
-<header><div class="brand"><svg viewBox="0 0 56 38" width="50" height="34" fill="currentColor"><path d="M1 3h11l8 11L33 3h13L22 24l-5 11H6l6-14zM43 11h11L42 35H31z"/></svg><span class="yta-chrome">YesHesi</span></div>
+<header><div class="brand"><svg viewBox="0 0 56 38" width="50" height="34" fill="currentColor"><path id="yesLogo" d="M1 3h11l8 11L33 3h13L22 24l-5 11H6l6-14zM43 11h11L42 35H31z"/></svg><span class="yta-chrome">YesHesi</span></div>
 <nav class="yta-rim"><button id="mainTab" class="chosen">Garage</button><button id="styleTab">Customize</button><button id="raceMenu">Race</button><button id="online">Online</button><button id="career">Leaderboard</button><button id="music">Music</button><button id="setup">Settings</button></nav>
 <div class="tools"><button id="onlineCount">Offline</button><button id="sound" title="Sound (M)">Sound on</button><button id="full" aria-label="Fullscreen" title="Fullscreen (F)">⛶</button></div></header>
-<section id="loading">Preparing the expressway…</section>
+<section id="loading" aria-label="Starting YesHesi">
+ <img src="drive/arrival.webp" alt="" fetchpriority="high">
+ <div><div class="brand"><svg viewBox="0 0 56 38" aria-hidden="true"><use href="#yesLogo"/></svg><span class="yta-chrome">YesHesi</span></div>
+ <div class="loopLine">Pacific Loop</div></div>
+ <div id="loadStatus" role="status">Opening the garage</div>
+</section>
 <main id="garage">
  <div class="identity"><canvas id="crest" width="144" height="144" aria-hidden="true"></canvas><div class="eyebrow" id="chassis"></div></div>
  <h1 id="specname"></h1>

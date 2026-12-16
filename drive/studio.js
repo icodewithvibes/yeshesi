@@ -2,7 +2,7 @@ import {Batch} from './mesh.js'
 // Full enclosure so the showroom and reflected light bars rotate together.
 export function studio(material){
  const b=new Batch()
- b.floor(0,-.012,0,31,31,0xffffff,40)
+ b.floor(0,-.012,0,100,100,0xffffff,40)
  b.floor(0,4.12,0,31,31,0x101115,13)
  for(const s of [-1,1]){
   for(let i=-4;i<=4;i++){
@@ -27,5 +27,8 @@ export function studio(material){
    b.bar([i*2.56,3.31,s*5.03],[i*2.56,4.1,s*5.03],.023,0x313438,13)
   }
  }
+ // Mark enclosure triangles, but leave the reflecting floor alone. The
+ // exterior camera can move through a near wall or over a suspended bar.
+ for(let i=3;i<b.c.length;i+=4)if(b.c[i]!==40)b.c[i]+=100
  return b.mesh(material)
 }
