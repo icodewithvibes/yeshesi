@@ -26,6 +26,7 @@ async function main(){
   p.on('console',m=>{if(/Shader Error|GL_INVALID|CONTEXT_LOST/.test(m.text()))errors.push(m.text().slice(0,200))})
   await p.addInitScript(({i,name})=>{
    localStorage.setItem('yeshesi.name',name)
+   localStorage.setItem('yeshesi.picture',String(4+i))
    localStorage.setItem('yeshesi.film.v1','seen')
    localStorage.setItem('yeshesi.settings',JSON.stringify({
     car:[10,9,6,8,12,15,16,18][i],bodyColor:[0x161b23,0x9a0b13,0xfbfbfb,0x1a428c,0x7f848b,0x838690,0xe0a230,0xfafafa][i],
@@ -83,6 +84,8 @@ async function main(){
   assert.match(code,/^\d{5}$/)
   for(const p of pages.slice(1)){await join(p,code);await host.waitForTimeout(100)}
   await until(()=>bench.duo.active&&bench.duo.count===7&&bench.d.remotes.length===6&&bench.d.remotes.every(o=>!o.stale&&!o.pending))
+  const cards=await every(()=>bench.d.remotes.map(o=>[o.name,o.picture]))
+  for(const rows of cards)for(const [name,picture] of rows)assert.equal(picture,4+names.indexOf(name))
   const links=await every(()=>bench.duo.channel?.relay?'relay':'direct')
   console.log('Guest connections',links.slice(1))
   for(const i of [4,5])assert.equal(links[i],'relay')
@@ -97,6 +100,8 @@ async function main(){
   await sample()
   const tags=await every(()=>document.querySelectorAll('#driverNames span:not([hidden])').length)
   assert(tags.some(n=>n>=2),'visible usernames')
+  const portraits=await every(()=>[...document.querySelectorAll('#driverNames span')].map(s=>[s.textContent,Number(s.querySelector('.driverPic').dataset.portrait)]))
+  for(const rows of portraits)for(const [name,picture] of rows)assert.equal(picture,4+names.indexOf(name))
   await photo(host,'host');await photo(pages[1],'guest')
   for(const p of pages)await p.keyboard.up('w')
   const extra=await make(7)
@@ -105,9 +110,14 @@ async function main(){
   await extra.close()
   await guest.keyboard.press('Escape');await guest.click('#home')
   await host.waitForFunction(()=>bench.duo.count===6&&bench.phase()==='run')
+  await guest.keyboard.press('g')
+  await guest.click('[data-picture="13"]');await guest.click('#savePicture')
   await guest.click('#online');assert.equal(await guest.inputValue('#code'),code)
   await guest.click('#join')
   await until(()=>bench.duo.active&&bench.duo.count===7)
+  await until(()=>bench.live.name==='Vector'?bench.live.picture===13:
+   bench.d.remotes.some(o=>o.name==='Vector'&&o.picture===13)&&
+   document.querySelector('#driverNames [data-portrait="13"]')?.parentElement.textContent==='Vector')
   await host.waitForTimeout(800)
   await host.keyboard.press('Escape')
   await until(()=>bench.phase()==='pause')
@@ -120,7 +130,7 @@ async function main(){
   assert(Math.max(...starts)-Math.min(...starts)<21,JSON.stringify(starts))
   await sample()
   assert.deepEqual(errors,[])
-  console.log('PASS 7 drivers, position sync, builds, names, capacity, rejoin, pause, resume and restart')
+  console.log('PASS 7 drivers, position sync, builds, names, profile pictures, capacity, rejoin, pause, resume and restart')
  }catch(e){
   console.log(await every(()=>[bench.phase(),bench.duo.count,bench.duo.slot,bench.duo.rx,document.querySelector('#status')?.textContent]).catch(()=>[]))
   console.error(errors)

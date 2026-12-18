@@ -10,6 +10,7 @@ import {radioMenu,toggleRadio,nextSong,playerState,closeMusic} from './radio.js'
 import {search} from './match.js'
 import {Steering} from './input.js'
 import {driverNames} from './tags.js'
+import {driverPic,portraitSheet,bindPortraits} from './portraits.js'
 import {Live,validName} from './live.js'
 import {Career,ranks} from './career.js'
 import {standings} from './standings.js'
@@ -28,6 +29,11 @@ import {Motor} from './audio.js'
 import {finishes} from './mesh.js'
 const $=id=>document.getElementById(id),body=document.body
 const live=new Live(career,$('onlineCount'))
+function showProfile(){
+ $('profile').innerHTML=driverPic(live.picture)
+ $('profile').title=(live.name?live.name+' · ':'')+'Change profile picture (G)'
+}
+showProfile()
 body.style.setProperty('--chrome','url("'+(window.media?.['drive/chrome.webp']||new URL('drive/chrome.webp',document.baseURI).href)+'")')
 const defaults={graphics:readWrap(),invites:0,lyrics:0,flip:0x5bcade,projection:0,upholstery:-1,launch:0,tipFinish:1,flameColor:0xff813d,flames:1,plume:100,polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:0,mode:0,car:10,paint:-1,finish:0,design:0,rims:3,caliper:0x90969d,wing:0,insignia:1,tint:1,bodyColor:0x181e28,accent:0xc9d1dc,rimColor:0x999fa8,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
 if(/CrOS/.test(navigator.userAgent))defaults.quality=1
@@ -441,7 +447,7 @@ function paused(){
  section='paused'
  const roomList=duo.saved?'<div class="crew"><div><strong>'+(duo.code.startsWith('m')?'Highway match':'Room '+duo.code)+'</strong><small>'+duo.count+' / 7 drivers</small></div>'+d.remotes.map(o=>{
   const link=duo.host?duo.links.get(o.channel):duo.links.get(duo.channel)
-  return '<div><b>'+o.name+'</b><span>'+specs[o.model].name+'</span><small>'+(o.away?'Paused':o.stale?'Reconnecting':duo.host||o.slot===0?(link?.c.relay?'Relay':'Direct')+' · '+Math.round(link?.ping||0)+' ms':o.points.toLocaleString()+' pts')+'</small></div>'
+  return '<div><b>'+driverPic(o.picture,o.driver)+o.name+'</b><span>'+specs[o.model].name+'</span><small>'+(o.away?'Paused':o.stale?'Reconnecting':duo.host||o.slot===0?(link?.c.relay?'Relay':'Direct')+' · '+Math.round(link?.ping||0)+' ms':o.points.toLocaleString()+' pts')+'</small></div>'
  }).join('')+(!duo.active?'<small>Open for rejoin</small>':'')+'</div>':''
  dialog(pauseSheet(d,duo,career,speed,label,roomList))
  if(portraitCar===cfg.car&&portrait)$('panel').querySelector('.session img')?.replaceWith(portrait)
@@ -477,7 +483,7 @@ function findMatch(){
   $('status').textContent='Match found · Connecting…'
   duo.open(code,host)
   retrySearch=setTimeout(()=>{if(!duo.active&&cancelSearch)findMatch()},17000)
- },msg=>{if($('status'))$('status').textContent=msg},{name:live.name,model:cfg.car})
+ },msg=>{if($('status'))$('status').textContent=msg},{name:live.name,model:cfg.car,picture:live.picture})
 }
 function rooms(){
  section='room'
@@ -520,18 +526,34 @@ $('career').onclick=$('balance').onclick=()=>{
   const [,,,bodyColor,accent,rimColor,caliper,finish,rims,design]=pack
   Object.assign(cfg,{paint:-1,fiber:0,bodyColor,accent,rimColor,caliper,finish,rims,design})
   road.rebuild();trim(false);road.angle=2.24;road.zoom=1.1;road.lift=.33;save();updateMenu()
- },back,live)
+ },back,live,()=>{back();pictureMenu(true)})
 }
 $('onlineCount').onclick=()=>$('career').click()
+let fromBoard=false
+function pictureMenu(board=false){
+ fromBoard=board
+ section='picture'
+ dialog(portraitSheet(live))
+ const selected=bindPortraits($('joinDrive'),live.picture)
+ $('portraitGrid').querySelector('[aria-pressed=true]').focus({preventScroll:true})
+ $('cancelPicture').onclick=back
+ $('joinDrive').onsubmit=e=>{
+  e.preventDefault()
+  live.setPicture(selected());showProfile()
+  back()
+ }
+}
+$('profile').onclick=()=>pictureMenu()
 function registration(){
  section='register'
- dialog('<form id="joinDrive"><small>YESHESI &nbsp; / &nbsp; PACIFIC LOOP</small><h2>Pick a username</h2><p>Your name, rank, car and best scores are public. Use a nickname. Credits, builds and progress stay in this browser.</p><input id="username" aria-label="Username" placeholder="Driver name" maxlength="16" minlength="3" required autocomplete="off" spellcheck="false" autofocus><p id="nameHint">3–16 letters, numbers or underscores</p><button id="enterGarage" class="primary wide">Enter garage</button></form>')
+ dialog(portraitSheet(live,true))
+ const selected=bindPortraits($('joinDrive'),live.picture)
  $('username').focus()
  $('joinDrive').onsubmit=e=>{
   e.preventDefault()
   const name=$('username').value.trim()
   if(!validName(name)){$('nameHint').textContent='Use 3–16 letters, numbers or underscores.';return}
-  panel.close();section='menu';live.enter(name);welcome()
+  panel.close();section='menu';live.setPicture(selected());live.enter(name);showProfile();welcome()
  }
 }
 let newsTimer
@@ -583,6 +605,12 @@ function welcome(){
  }
 }
 function back(){
+ if(section==='picture'){
+  panel.close();section='menu'
+  if(fromBoard)$('career').click()
+  else $('profile').focus({preventScroll:true})
+  return
+ }
  if(section==='movie'){$('reel').pause();panel.close();section='menu';preview(false);return}
  if(section==='race'){exitRace();return}
  if(section==='raceHold'){resumeRace();return}
@@ -649,7 +677,7 @@ $('raceMenu').onclick=()=>{
    const rows=order.map((r,i)=>{
     const gap=Math.max(1,Math.round(race.total-r.s))
     const mark=r.finish?lapTime(r.finish):gap>=1000?(gap/1000).toFixed(2)+' km back':gap+' m back'
-    return '<div class="row"'+(r===race.me?' aria-current="true"':'')+'><b>'+(i+1)+' &nbsp; '+r.name+'</b><span>'+r.car.badge+' &nbsp; · &nbsp; '+mark+(r.finish&&r.penalty?' (+'+r.penalty+' s)':'')+'</span></div>'
+    return '<div class="row"'+(r===race.me?' aria-current="true"':'')+'><b>'+(i+1)+' &nbsp; '+driverPic(r.picture)+r.name+'</b><span>'+r.car.badge+' &nbsp; · &nbsp; '+mark+(r.finish&&r.penalty?' (+'+r.penalty+' s)':'')+'</span></div>'
    }).join('')
    dialog('<div class="overline">Monza &nbsp; / &nbsp; +'+reward+' CR</div><h2>Race results</h2><p>At the flag · Times include penalties</p>'+rows+'<div class="actions"><button id="repeatGT">Race menu</button><button class="primary" id="endGT">Garage</button></div>')
    $('repeatGT').onclick=()=>{exitRace();$('raceMenu').click()};$('endGT').onclick=exitRace
@@ -696,6 +724,7 @@ function action(code){
   if(code==='KeyJ')music()
   if(code==='KeyU')preview(true)
   if(code==='KeyL')$('career').click()
+  if(code==='KeyG')pictureMenu()
   if(code==='Escape')trim(false)
   if(['Enter','Space'].includes(code))drive()
   if(code==='ArrowRight'||code==='ArrowLeft'){cycle('car',nextCar(cfg.car,code==='ArrowRight'?1:-1)-cfg.car);if(body.dataset.trim==='yes')trim(true)}
@@ -756,7 +785,7 @@ function controls(dt,t){
  if(p){
   const garage=phase==='menu'&&!panel.open,inside=garage&&road.studioView
   const binds=inside?{0:'KeyC',1:'Escape',2:'KeyC',3:'KeyI',4:'ArrowLeft',5:'ArrowRight',14:'ArrowLeft',15:'ArrowRight'}
-   :garage?{1:'Escape',3:'KeyI',4:'ArrowLeft',5:'ArrowRight',9:'Enter',14:'ArrowLeft',15:'ArrowRight'}
+   :garage?{1:'Escape',3:'KeyI',12:'KeyG',4:'ArrowLeft',5:'ArrowRight',9:'Enter',14:'ArrowLeft',15:'ArrowRight'}
    :{0:'KeyH',2:'KeyC',3:'KeyB',4:'KeyQ',5:'KeyE',9:phase==='run'||phase==='circuit'?'Escape':'Enter'}
   const pressed=i=>p.buttons[i]?.pressed&&!lastBtns[i]
   if(panel.open){
@@ -842,7 +871,7 @@ function loop(t){
   race.tick(dt,input)
   return
  }
- if(phase==='pause'||phase==='result'||(panel.open&&!portraitDirty&&(section==='career'||section==='music'||section==='room')))return
+ if(phase==='pause'||phase==='result'||(panel.open&&!portraitDirty&&(section==='career'||section==='music'||section==='room'||section==='picture'||section==='register')))return
  if(phase==='run'){
   acc+=dt
   moved=acc>=.01
@@ -885,10 +914,10 @@ async function boot(){
   duo=new Duo(d,{
    paused:()=>phase==='pause'||phase==='inspect',
    code(s){recentCode=s;if($('code')&&panel.open){$('code').value=s;$('copy').disabled=$('invite').disabled=!(duo.peer?.open||duo.relayReady)}},
-   profile:()=>[career.driver,career.rank,live.name],
-   name(id,name){live.names.set(id,name)},
+   profile:()=>[career.driver,career.rank,live.name,live.picture],
+   name(id,name,picture){live.names.set(id,name);live.pictures.set(id,picture)},
    roster(){if(phase==='pause'&&section==='paused')paused()},
-   rival:(driver,rank,car,points)=>career.rival(driver,rank,car,points),
+   rival:(...args)=>career.rival(...args),
    start(){stopSearch();drive(true,true)},
    upgrade(){stopSearch();career.mode=4;body.dataset.cruise='no';d.duration=0;updateMenu()},
    ask(m,link){requests?.packet(m,link)},

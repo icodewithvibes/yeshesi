@@ -1,3 +1,4 @@
+import {pictureId,validPicture} from './portraits.js'
 import {readWrap,validWrap} from './vinyl.js'
 import {chassis} from './contact.js'
 import {clamp,approach,specs} from './sim.js'
@@ -21,17 +22,17 @@ function appearance(payload){
  return Object.fromEntries(palette.map((key,i)=>[key,a[i]]))
 }
 export function card(slot,cfg,profile){
- const [driver,rank,name]=profile
- return [slot,cfg.car,cfg.bodyColor,driver,rank,name,cfg.upgrades?.light||0,cfg.finish||0,cfg.accent??0xffffff,cfg.design||0,cfg.flip??0x5bcade,readWrap(cfg.graphics),cfg.wrapScale??100,custom(cfg)]
+ const [driver,rank,name,picture]=profile
+ return [slot,cfg.car,cfg.bodyColor,driver,rank,name,cfg.upgrades?.light||0,cfg.finish||0,cfg.accent??0xffffff,cfg.design||0,cfg.flip??0x5bcade,readWrap(cfg.graphics),cfg.wrapScale??100,custom(cfg),pictureId(picture,driver)]
 }
 export function validCard(a){
- return Array.isArray(a)&&(a.length===13||a.length===14&&Array.isArray(a[13])&&a[13].length===palette.length&&a[13].every(inRange))&&validWrap(a[11])&&integer(a[12],160)&&a[12]>=50&&integer(a[0],seats-1)&&integer(a[1],specs.length-1)&&integer(a[2],0xffffff)&&
+ return Array.isArray(a)&&(a.length===13||(a.length===14||a.length===15&&validPicture(a[14]))&&Array.isArray(a[13])&&a[13].length===palette.length&&a[13].every(inRange))&&validWrap(a[11])&&integer(a[12],160)&&a[12]>=50&&integer(a[0],seats-1)&&integer(a[1],specs.length-1)&&integer(a[2],0xffffff)&&
   typeof a[3]==='string'&&/^[a-z0-9]{8}$/.test(a[3])&&integer(a[4],6)&&typeof a[5]==='string'&&/^[a-zA-Z0-9_]{3,16}$/.test(a[5])&&
   integer(a[6],3)&&integer(a[7],5)&&integer(a[8],0xffffff)&&integer(a[9],9)&&integer(a[10],0xffffff)
 }
 export function actor(a){
  const [slot,id,color,driver,rank,name,light,finish,accent,design,flip,graphics,wrapScale]=a
- return {...chassis(id),...appearance(a[13]),slot,color,driver,rank,name,finish,accent,design,flip,graphics,wrapScale,kit:{weight:1-light*.03},
+ return {...chassis(id),...appearance(a[13]),picture:pictureId(a[14],driver),slot,color,driver,rank,name,finish,accent,design,flip,graphics,wrapScale,kit:{weight:1-light*.03},
   x:0,s:0,yaw:0,roll:0,brake:0,v:0,points:0,stream:new Motion(),pending:true}
 }
 export function pose(o,rank){

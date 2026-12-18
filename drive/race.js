@@ -6,6 +6,7 @@ import {slot,pilot,roll,contact,turns,recover,coast} from './formula.js'
 import {pack,receive as acceptPose,resolve} from './race-sync.js'
 import {symbol} from './menus.js'
 import {Budget} from './pacing.js'
+import {driverPic,pictureId} from './portraits.js'
 import {validName} from './live.js'
 import {roomsDB} from './relay.js'
 import {roomCode} from './duo.js'
@@ -67,7 +68,7 @@ export class Race{
    $('gtEnter').onclick=()=>{const code=$('gtCode').value.trim();if(/^\d{5}$/.test(code))this.lobby('join',code)}
   }
  }
- seat(){return {name:this.live.name,id:this.live.c.driver,type:this.type}}
+ seat(){return {name:this.live.name,picture:this.live.picture,id:this.live.c.driver,type:this.type}}
  leave(){
   clearInterval(this.keep);clearTimeout(this.launch);this.launch=null
   this.active=false;this.waiting=false;this.token=(this.token||0)+1
@@ -119,7 +120,7 @@ export class Race{
      try{
       const card=JSON.parse(value.profile.slice(1))
       const state=value.pose?JSON.parse(value.pose.slice(1)):null
-      p={id:card.id,name:card.name,host:card.host===true,type:card.type,state,_t:value._t,flag:value.flag,running:value.running}
+      p={id:card.id,name:card.name,picture:pictureId(card.picture),host:card.host===true,type:card.type,state,_t:value._t,flag:value.flag,running:value.running}
      }catch{return}
      if(p?.id===ch.key&&validName(p.name)&&Number.isInteger(p.type)&&gt[p.type]&&Number.isFinite(p._t)&&Math.abs(p._t-now())<18000)rows.push(p)
     })
@@ -148,7 +149,8 @@ export class Race{
     let flag
     try{flag=JSON.parse(leader.flag?.slice(1))}catch{}
     this.seats=open.slice(0,6)
-    $('lineup').textContent=this.seats.map(p=>p.name).join('   ·   ')
+    const lineup=this.seats.map(p=>'<b>'+driverPic(p.picture)+p.name+'</b>').join('')
+    if(this.lineup!==lineup||!$('lineup').hasChildNodes()){$('lineup').innerHTML=lineup;this.lineup=lineup}
     if(flag&&Array.isArray(flag.order)&&flag.order.length<=6&&flag.order.length>=2&&new Set(flag.order).size===flag.order.length&&flag.order.includes(me.id)&&Number.isFinite(flag.go)&&Math.abs(flag.go-now())<12000&&[1,2,3].includes(flag.laps)&&Number.isInteger(flag.cpu)&&flag.cpu>=0&&flag.cpu<=5){
      const grid=flag.order.map(id=>rows.find(r=>r.id===id))
      if(grid.every(Boolean)){
@@ -169,11 +171,11 @@ export class Race{
  start(grid,laps,cpu,go){
   this.waiting=false;this.active=true;this.go=go;this.lapCount=laps;this.total=length*laps
   this.elapsed=0;this.simTime=0;this.sent=0;this.finishTime=0;this.notice='';this.soloPause=0
-  this.rows=grid.map((r,i)=>slot({name:r.name,type:r.type,id:r.id},i))
+  this.rows=grid.map((r,i)=>slot({name:r.name,picture:r.picture,type:r.type,id:r.id},i))
   this.me=this.rows.find(r=>r.id===(this.mine?this.gridId:this.live.c.driver))
   this.matchId=grid[0].id;this.leader=this.rows[0]
   for(let n=0;n<cpu&&this.rows.length<6;n++){
-   this.rows.push(slot({bot:true,botIndex:n,name:'CPU '+(n+1),type:(this.leader.type+n+1)%4,pace:.804+n*.029},this.rows.length))
+   this.rows.push(slot({bot:true,botIndex:n,picture:[3,2,0,1,11][n],name:'CPU '+(n+1),type:(this.leader.type+n+1)%4,pace:.804+n*.029},this.rows.length))
   }
   // Start a solo driver in the pack, with the quickest rivals on
   // either side. Online grids keep the host and guests together.
@@ -197,7 +199,7 @@ export class Race{
   $('raceNames').replaceChildren()
   for(const r of this.rows){
    if(r.bot||r===this.me)continue
-   r.tag=document.createElement('span');r.tag.textContent=r.name;$('raceNames').append(r.tag)
+   r.tag=document.createElement('span');r.tag.innerHTML=driverPic(r.picture);r.tag.append(r.name);$('raceNames').append(r.tag)
   }
  }
  recover(){

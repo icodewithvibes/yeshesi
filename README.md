@@ -18,7 +18,7 @@ Use Sport for faster response or Street to give braking and lateral grip more in
 
 Host a five-digit private room for **seven drivers including the host**. Share the code or the invitation link privately. Direct invitations let the recipient join without a prompt. The host sets the road, traffic, daylight and weather. The room stays open while the host is waiting or driving, even after the last guest leaves. After a disconnect, try **Online** again with the previous code. Leaving for the garage or closing the host tab ends the room.
 
-Other drivers have floating names and share their paint, prints, badges, wheels, glass and body accessories. Each driver repairs their own damage. The host resolves contact between players and synchronizes traffic. In a pair, either driver can pause or restart both cars. In a larger group the host controls the session. A guest can step away or regroup. Cars that stay over 102 m behind or 235 m ahead regroup near the host in a space checked against traffic.
+Driver names and pictures appear above each car. You can see friends’ paint, prints, badges, wheels, glass and body accessories. Each driver repairs their own damage. The host resolves contact between players and synchronizes traffic. In a pair, either driver can pause or restart both cars. In a larger group the host controls the session. A guest can step away or regroup. Cars that stay over 102 m behind or 235 m ahead regroup near the host in a space checked against traffic.
 
 Highway play uses PeerJS 1.5.4 (MIT), public signaling and WebRTC. A guest with a stalled direct connection tries the Firebase relay after about four seconds. The relay sends updates less often. The pause screen shows the connection status. Room codes are temporary invitations. Peers may see network addresses. The room service processes public player identifiers, room information and relayed driving data. An approved request returns the code encrypted for the requesting browser. Network policies, service availability and host performance affect connections.
 
@@ -38,9 +38,11 @@ In **Upgrades**, select a part to move the camera to it. Each of 12 categories h
 
 ## Progress and music
 
-Choose a public nickname of 3–16 letters, numbers or underscores. Connected drivers share their name, car, rank and best scores. This is a casual, client-reported leaderboard. Free drive keeps your best ten runs. Timed boards count finishes. Rivals lists online scores. Each pass earns one XP per ten points and one credit per six points, rounded up. Thread, Cut and Split add 12, 25 and 35 credits. Seven ranks run from Rookie to Legend. Shop cosmetics unlock across the garage. Cars and repairs are free. Credits have no cash value.
+Choose a public nickname of 3–16 letters, numbers or underscores and one of 16 pictures. To change your picture, select it in the garage or leaderboard, press **G** in the garage or use **D-pad up** there. Use the arrow keys to preview, then select **Save picture**. Friends see your picture in join requests, beside your name in a room, over your car and in standings. All artwork ships with the game and works offline.
 
-Your display name, driver ID, progress, settings and builds are saved in this browser. Local music is kept separately in IndexedDB. Clearing site data or switching browser profiles can lose these saves. A nickname alone cannot restore them.
+Connected drivers share their name, picture, car, rank and best scores. This is a casual, client-reported leaderboard. Free drive keeps your best ten runs. Timed boards count finishes. Rivals lists online scores. Each pass earns one XP per ten points and one credit per six points, rounded up. Thread, Cut and Split add 12, 25 and 35 credits. Seven ranks run from Rookie to Legend. Shop cosmetics unlock across the garage. Cars and repairs are free. Credits have no cash value.
+
+Your display name, profile picture, driver ID, progress, settings and builds are saved in this browser. Local music is kept separately in IndexedDB. Clearing site data or switching browser profiles can lose these saves. A nickname alone cannot restore them.
 
 **Music → Add files** plays audio on the device. Select audio, artwork and lyrics together, including files from a mounted drive. A matching set can be named `song.mp3`, `song.jpg` and `song.lrc`. The player can also use embedded cover art and timed tags. **Edit** lets you change artwork, load LRC, VTT or SRT files, adjust the timing or mark lines while you listen. Optional **Find lyrics** sends the title and artist to [LRCLIB](https://lrclib.net/docs). Matches and timing depend on availability. Display the cover and lines in the corner, in supported cockpit displays or in both locations. A direct HTTPS audio stream is optional. The game includes no commercial recordings.
 
@@ -55,6 +57,7 @@ To take your own library to another device, open **Music → Move music to anoth
 | Space | Brake |
 | Shift | Boost with the upgrade fitted |
 | J / N | Open music or play and pause / next track |
+| G | Profile picture in garage |
 | L | Leaderboard in garage / toggle high beams while driving |
 | H | Flash high beams on highway |
 | C | Chase, cockpit or hood on highway / switch track view |
@@ -74,7 +77,7 @@ ChromeOS starts with the **Chromebook** preset. Set it in **Settings → Display
 Start the source with `python -m http.server 8239 --bind 127.0.0.1` and open [the local game](http://127.0.0.1:8239/). Run `python tools/package.py YesHesi.html` with Python 3.10+ for the standalone edition. Solo driving and circuit races work offline. Use the hosted site for multiplayer.
 
 - Run every `tools/*-test.mjs` and `node tools/test.mjs` with Node 26. Tests cover simulation, traffic, steering, collision shapes, dashboard mapping, engine audio, upgrades, progression, multiplayer, Formula racing and mesh dimensions.
-- `node tools/play-test.cjs http://127.0.0.1:8239/` opens an isolated Chrome profile with Playwright. It checks first launch, paint and vinyl, a paid part installation, local lyrics, exporting and restoring music, the cockpit, a Formula start, controller menu input and saved progress. Pass a standalone HTML path to test offline with networking disabled.
+- `node tools/play-test.cjs http://127.0.0.1:8239/` opens an isolated Chrome profile with Playwright. It checks first launch, profile pictures, paint and vinyl, a paid part installation, local lyrics, exporting and restoring music, the cockpit, a Formula start, controller menu input and saved progress. Pass a standalone HTML path to test offline with networking disabled.
 - `node tools/multiplayer-test.cjs http://127.0.0.1:8241/` runs seven isolated Chrome profiles and a guest who tries to enter the full room. This test needs the live signaling and relay services. It uses separate test rooms, forces two relay paths, delays updates and drops one pose in sixteen. Run it separately from frame measurements.
 - `node tools/benchmark.cjs http://127.0.0.1:8240/ http://127.0.0.1:8241/` compares two locally served revisions in Chrome with Playwright. It reports frame intervals, GPU queries where supported, scene geometry and render width. By default it pins both scenes to 1366 × 768. Set `AUTO_SCALE=1` for a separate adaptive-resolution test or `CPU=5` for Chrome's fivefold CPU slowdown. The harness blocks outside connections. Appending `?bench` to a development URL exposes the simulation and frame timings for tests.
 - `blender -b --factory-startup --python-exit-code 1 -P tools/coachwork.py` regenerates the 19 bodies, cabins and reduced traffic meshes. Tested with Blender 5.3. This replaces the generated Blender project and binaries. The game adds wheels, paint, accessories and upgrades at runtime. The single-seaters are built in `drive/single-seater.js`.

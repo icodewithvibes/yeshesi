@@ -1,5 +1,6 @@
 import {roomsDB} from './relay.js'
 import {validName} from './live.js'
+import {driverPic,pictureId} from './portraits.js'
 import {seats} from './replication.js'
 import {specs} from './sim.js'
 
@@ -51,7 +52,7 @@ function invite(db,key,info,keys,signal,status){
    if(complete||signal.aborted)return cancel()
    const pub=to64(await crypto.subtle.exportKey('spki',keys.publicKey))
    if(complete)return
-   await ref.set({driver:info.driver,name:info.name,model:info.model,pub,_t:now()})
+   await ref.set({driver:info.driver,name:info.name,model:info.model,picture:pictureId(info.picture,info.driver),pub,_t:now()})
    if(complete){remove(ref);return}
    status('Request sent · Waiting for a driver to accept…')
    ref.on('value',read,cancel)
@@ -151,7 +152,7 @@ export class Requests{
   }
   this.cooldown.set(data.driver,Date.now()+17000)
   for(const [id,t] of this.cooldown)if(t<Date.now())this.cooldown.delete(id)
-  const view={id,name:data.name,driver:data.driver,model:data.model}
+  const view={id,name:data.name,driver:data.driver,model:data.model,picture:pictureId(data.picture,data.driver)}
   this.show({...view,ref,pub:data.pub})
   if(d.active)d.send({ask:view,epoch:d.epoch})
  }
@@ -161,7 +162,7 @@ export class Requests{
   if(d.host){
    if(this.current?.id===m.reply&&typeof m.allow==='boolean')this.answer(m.allow)
   }else if(m.done&&this.current?.id===m.done)this.clear()
-  else if(valid(m.ask)&&this.eligible(true)&&!this.current)this.show({id:m.ask.id,name:m.ask.name,driver:m.ask.driver,model:m.ask.model})
+  else if(valid(m.ask)&&this.eligible(true)&&!this.current)this.show({id:m.ask.id,name:m.ask.name,driver:m.ask.driver,model:m.ask.model,picture:pictureId(m.ask.picture,m.ask.driver)})
  }
  attach(){
   const panel=document.getElementById('panel')
@@ -174,7 +175,7 @@ export class Requests{
   this.attach()
   box.querySelector('b').textContent=entry.name
   box.querySelector('small').textContent='Wants to join · '+specs[entry.model].name
-  box.querySelector('.avatar').textContent=entry.name.slice(0,2).toUpperCase()
+  box.querySelector('.avatar').innerHTML=driverPic(entry.picture,entry.driver)
   box.hidden=false
   if(!matchMedia('(prefers-reduced-motion: reduce)').matches)
    box.animate([{opacity:0,transform:'translate(16px,-5px)',filter:'blur(4px)'},{opacity:1,transform:'none',filter:'none'}],{duration:310,easing:'cubic-bezier(.22,1,.36,1)'})

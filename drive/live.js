@@ -1,4 +1,5 @@
 // Only publish the public driver card and best scores. Saves never come from the board.
+import {pictureId,validPicture} from './portraits.js'
 import {specs} from './sim.js'
 import {roomsDB} from './relay.js'
 export const validName=s=>typeof s==='string'&&/^[a-zA-Z0-9_]{3,16}$/.test(s)
@@ -10,10 +11,22 @@ const valid=r=>validName(r?.name)&&/^[a-z0-9]{8}$/.test(r.driver)&&number(r.rank
 export class Live {
  constructor(career,count){
   this.c=career;this.count=count;this.active=false
-  this.names=new Map();this.rows=[];this.known=new Map()
-  try{this.name=localStorage.getItem('yeshesi.name')}catch{}
+  this.pictures=new Map();this.names=new Map();this.rows=[];this.known=new Map()
+  let stored
+  try{
+   this.name=localStorage.getItem('yeshesi.name')
+   const raw=localStorage.getItem('yeshesi.picture')
+   if(/^\d{1,2}$/.test(raw))stored=Number(raw)
+  }catch{}
+  this.picture=pictureId(stored,this.name?career.driver:'')
   if(!validName(this.name))this.name=''
   this.count.textContent='Offline'
+ }
+ setPicture(id){
+  if(!validPicture(id))return
+  this.picture=id
+  try{localStorage.setItem('yeshesi.picture',String(id))}catch{}
+  if(this.connected){this.beat().catch(()=>{});this.sync()}
  }
  enter(name){
   if(!validName(name))return
@@ -39,10 +52,11 @@ export class Live {
    for(const row of latest){
     if(!validName(row.name)||!/^[a-z0-9]{8}$/.test(row.driver)||!Number.isFinite(row._t)||Math.abs(Date.now()+skew-row._t)>70000)continue
     ids.add(row.driver);this.names.set(row.driver,row.name)
+    this.pictures.set(row.driver,pictureId(row.picture,row.driver))
    }
    this.count.textContent=ids.size+' online'
   }
-  const beat=()=>ref.set({driver:this.c.driver,name:this.name,_t:stamp})
+  const beat=this.beat=()=>ref.set({driver:this.c.driver,name:this.name,picture:this.picture,_t:stamp})
   db.ref('.info/serverTimeOffset').on('value',s=>{skew=s.val()||0})
   room.on('value',s=>{latest=[];s.forEach(child=>{if(child.val())latest.push(child.val())});display()},()=>this.count.textContent='Offline')
   db.ref('.info/connected').on('value',async snap=>{
@@ -67,7 +81,7 @@ export class Live {
    this.c.boards.forEach((items,i)=>{
     const top=items.find(r=>r.driver===this.c.driver)
     if(!top||i===1&&top.day!==Math.floor(Date.now()/86400000))return
-    const row={driver:top.driver,name:this.name,car:top.car,points:top.points,rank:this.c.rank,day:top.day}
+    const row={driver:top.driver,name:this.name,picture:this.picture,car:top.car,points:top.points,rank:this.c.rank,day:top.day}
     if(!valid(row))return
     const key=i+'_'+row.driver,version=JSON.stringify(row)
     if(this.known.get(key)===version)return
@@ -81,14 +95,18 @@ export class Live {
  watch(refresh){
   this.stop?.()
   this.refresh=refresh
-  if(!this.board){this.waiting=refresh;return}
+  if(!this.board){
+   this.waiting=refresh
+   this.stop=()=>{this.waiting=null;this.refresh=null;this.stop=null}
+   return
+  }
   const feed=this.board
   const input=s=>{
    this.rows=[];this.error=false
    s.forEach(child=>{
     const row=child.val()
     if(!valid(row)||!/^[0-4]_/.test(child.key)||child.key.slice(2)!==row.driver)return
-    this.rows.push({...row,mode:+child.key[0]})
+    this.rows.push({...row,picture:pictureId(row.picture,row.driver),mode:+child.key[0]})
     this.names.set(row.driver,row.name)
    })
    refresh()

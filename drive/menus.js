@@ -45,7 +45,7 @@ export function settingsUI({options,cfg,settings,cycle,label,done,initial,quick}
   const [name,,list]=sections[i]
   Array.from(nav.children).forEach((b,n)=>b.setAttribute('aria-pressed',String(i===n)))
   if(name==='Controls'){
-   const rows=[['Accelerate / brake','W · S','R2 · L2'],['Steer','A · D','Left stick'],['Boost','Shift','○'],['Camera','C','□'],['Flash lights','H','×'],['Shift down / up','Q · E','L1 · R1'],['Repair','B','△'],['Pause','Esc','Options'],['Look in cockpit','Z · X',''],['Play or pause / skip','J · N',''],['Inspect damage','V',''],['Mute / fullscreen','M · F','']]
+   const rows=[['Accelerate / brake','W · S','R2 · L2'],['Steer','A · D','Left stick'],['Boost','Shift','○'],['Camera','C','□'],['Flash lights','H','×'],['Shift down / up','Q · E','L1 · R1'],['Repair','B','△'],['Pause','Esc','Options'],['Look in cockpit','Z · X',''],['Play or pause / skip','J · N',''],['Inspect damage','V',''],['Mute / fullscreen','M · F',''],['Profile in garage','G','D-pad up']]
    area.innerHTML='<div class="shortcuts">'+rows.map(([label,key,pad])=>'<div><span>'+label+'</span><kbd>'+key+'</kbd><kbd>'+pad+'</kbd></div>').join('')+'</div>'
    return
   }
@@ -79,6 +79,9 @@ export function panelPad(panel,pressed,back){
  if(![12,13,14,15].some(pressed))return
  if(!all.includes(focus)){all[0]?.focus();return}
  const dx=+pressed(15)-pressed(14),dy=+pressed(13)-pressed(12)
+ if(dy>0&&+focus.dataset.picture>=12){
+  panel.querySelector('.profileEnd .primary')?.focus();return
+ }
  if(dx&&focus.type==='range'){
   if(dx>0)focus.stepUp();else focus.stepDown()
   focus.dispatchEvent(new Event('input'));return

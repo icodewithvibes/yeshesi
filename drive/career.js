@@ -74,7 +74,7 @@ export class Career{
   this.run=id();this.day=Math.floor(Date.now()/86400000)
   this.earned=0;this.gained=0;this.lastPoints=0
  }
- post(driver,rank,car,points){
+ post(driver,rank,car,points,picture,name){
   const rows=this.boards[this.mode],time=Date.now()
   if(!rows||!whole(points)||!points||!whole(car,specs.length-1)||!whole(rank,6)||!/^[a-z0-9]{8}$/.test(driver))return false
   const i=rows.findIndex(r=>this.mode===4?r.driver===driver:r.run===this.run)
@@ -82,7 +82,7 @@ export class Career{
    if(rows[i].points>=points)return false
    rows.splice(i,1)
   }
-  rows.push({driver,rank,car,points,time,run:this.run,day:this.day})
+  rows.push({driver,rank,car,points,time,run:this.run,day:this.day,picture,name})
   rows.sort((a,b)=>b.points-a.points||a.time-b.time)
   if(this.mode===1)for(let i=rows.length-1;i>=0;i--)if(rows[i].day!==this.day)rows.splice(i,1)
   rows.length=Math.min(rows.length,10)
@@ -103,9 +103,9 @@ export class Career{
  finish(car){
   if(this.mode>0&&this.mode<4&&this.post(this.driver,this.rank,car,this.lastPoints))this.save()
  }
- rival(driver,rank,car,points){
+ rival(driver,rank,car,points,picture,name){
   if(this.mode!==4||driver===this.driver||!whole(points))return
-  if(this.post(driver,rank,car,points))this.save()
+  if(this.post(driver,rank,car,points,picture,name))this.save()
  }
  buy(i){
   const pack=editions[i]

@@ -211,9 +211,9 @@ export class Duo{
   const cars=new Map()
   for(const a of rows)if(a[0]!==this.slot){
    let o=this.cars.get(a[0])
-   if(!o||o.driver!==a[3]||o.model!==a[1])o=actor(a)
+   if(!o||o.driver!==a[3]||o.model!==a[1]||o.name!==a[5]||a.length===15&&o.picture!==a[14])o=actor(a)
    cars.set(a[0],o)
-   this.ui.name?.(o.driver,o.name)
+   this.ui.name?.(o.driver,o.name,o.picture)
   }
   this.cars=cars;this.refresh()
  }
@@ -270,8 +270,8 @@ export class Duo{
    this.active=true
    const row=link.card=[slot,...a.slice(1)]
    link.slot=slot;link.name=a[5]
-   this.ui.name?.(a[3],a[5])
    const o=actor(row)
+   this.ui.name?.(o.driver,o.name,o.picture)
    o.channel=c;link.spawn=this.space(slot);[o.s,o.x,o.v]=link.spawn
    this.cars.set(slot,o);this.refresh();this.publish()
    this.trafficAt=this.relayTraffic=-2000
@@ -372,7 +372,7 @@ export class Duo{
  }
  rival(o,a){
   if(a[7]>0&&o.announced!==a[7]){
-   o.announced=a[7];this.ui.rival?.(o.driver,a[9],o.model,a[7])
+   o.announced=a[7];this.ui.rival?.(o.driver,a[9],o.model,a[7],o.picture,o.name)
   }
  }
  trafficHit(car,gen,tap){this.send({epoch:this.epoch,car,gen:gen&65535,tap,id:++this.tapSeq})}
