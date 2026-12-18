@@ -1,6 +1,7 @@
 // Only public song pages from the artists' Audiomack catalogs. Each player
 // stays on its own origin and handles playback, seeking, art and availability.
 // No account IDs, remote control tokens, copies of recordings or auto-plays.
+import {bundled} from './edition.js'
 export const program=[
  ["Skrt","Kodak Black",225,"kodakblack/skrt"],
  ["9","Drake",256,"drake/9"],
@@ -28,11 +29,14 @@ const read=k=>{try{return localStorage.getItem(k)}catch{return null}}
 const remember=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}
 // This preference is local. Other tabs own their audio, artwork and media keys.
 const chromebook=/CrOS/.test(navigator.userAgent)
-const preference=read('yeshesi.musicSource')||(read('yeshesi.musicView')==='file'?'file':chromebook?'outside':'radio')
+const preference=bundled?'file':read('yeshesi.musicSource')||(read('yeshesi.musicView')==='file'?'file':chromebook?'outside':'radio')
 let source=['radio','file','outside'].includes(preference)?preference:'radio'
 let motorLevel=Math.min(100,Math.max(0,Number(read('yeshesi.musicMotor')??48)))
 if(!Number.isFinite(motorLevel))motorLevel=48
+let outsideSelected=!bundled&&read('yeshesi.musicSource')==='outside'
 export const otherTab=()=>source==='outside'
+export const localSource=()=>source==='file'
+export const externalListening=()=>otherTab()&&outsideSelected
 export const engineLevel=()=>otherTab()?motorLevel/100:1
 // Only a regular, user-supplied playlist bookmark. Strip tracking parameters.
 // No player SDK, sign-in, proxy, metadata requests or shared settings.
@@ -152,7 +156,8 @@ export function radioChoices(stopLocal,localPlaying,close){
  const browse=(view,save=true)=>{
   const external=view==='outside',local=view==='file'
   source=view
-  if(save)remember('yeshesi.musicSource',view)
+  outsideSelected=external
+  if(save&&!bundled)remember('yeshesi.musicSource',view)
   panel.dataset.library=view
   for(const [k,v] of [['radio',programTab],['file',files],['outside',$('outsideTab')]])v.setAttribute('aria-pressed',String(k===view))
   programPane.hidden=external||local
@@ -205,7 +210,7 @@ export function radioChoices(stopLocal,localPlaying,close){
  browse(frame?'radio':localPlaying()?'file':source,false)
 }
 export function musicSheet(){
- return '<div id="musicHeader"><h2>Music</h2><div><button id="stationTab">Pacific Loop</button><button id="filesTab">My files</button><button id="outsideTab">Other tab</button></div><button id="returnMusic" class="primary">Done</button></div>'+
+ return '<div id="musicHeader"><h2>Music</h2><div><button id="stationTab">Pacific Loop</button><button id="filesTab">'+(bundled?'On board':'My files')+'</button><button id="outsideTab">Other tab</button></div><button id="returnMusic" class="primary">Done</button></div>'+
  '<section id="radioProgram"><div class="nowColumn"><div id="playerSeat"><div class="silentSleeve"><span>YESHESI</span><b>Pacific Loop</b></div></div>'+
  '<div class="recordInfo"><div><b>Pacific Loop</b><small>'+program.length+' songs &nbsp;·&nbsp; '+Math.floor(program.reduce((sum,row)=>sum+row[2],0)/60)+' min &nbsp;·&nbsp; Audiomack</small></div><button id="retryStation" title="Reload player" aria-label="Reload player"><svg viewBox="0 0 24 24"><path d="M20 9a8.4 8.4 0 1 0 0 6M20 4v5h-5"/></svg></button><button id="stopStation" aria-label="Stop music" title="Stop music"><svg viewBox="0 0 24 24"><rect x="5" y="5" height="14" width="14" rx="3"/></svg></button></div>'+
  '<small id="stationHint" role="status">Select a song, then press play.</small><button id="switchExternal">Player blocked? Use another tab ↗</button></div>'+

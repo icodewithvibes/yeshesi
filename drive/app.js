@@ -6,7 +6,7 @@ import {Requests} from './requests.js'
 import {pauseSheet,settingsUI,panelPad,menuAction} from './menus.js'
 import {carStyles,displayCars,nextCar} from './fleet.js'
 import {Budget,present,sustainedRate,measuredWindow} from './pacing.js'
-import {musicSheet,radioChoices,dockPlayer,fromPlaylist,engineLevel,otherTab} from './playlist.js'
+import {musicSheet,radioChoices,dockPlayer,fromPlaylist,engineLevel,otherTab,externalListening} from './playlist.js'
 import {radioMenu,stopRadio,toggleRadio,nextSong,playerState,closeMusic} from './radio.js'
 import {search} from './match.js'
 import {Steering} from './input.js'
@@ -75,9 +75,7 @@ const wheelInput=new Steering()
 const keys=new Set(),audio=new Motor(),panel=$('panel')
 audio.mix=engineLevel
 const lounge=new Lounge(audio,cfg,()=>{
- let external=false
- try{external=otherTab()&&storage?.getItem('yeshesi.musicSource')==='outside'}catch{}
- return !!live.name&&!external&&!fromPlaylist()&&playerState().paused
+ return !!live.name&&!externalListening()&&!fromPlaylist()&&playerState().paused
 })
 const speed=v=>Math.round(v*(cfg.units?3.6:2.23694))
 const label=k=>k==='rims'&&cfg.car===15&&cfg.rims>=4?['Aero shield','Trail split'][cfg.rims-4]:k==='finish'&&cfg.car===15&&cfg.finish===1?'Brushed steel':k==='insignia'&&(cfg.car===6||cfg.car===9)?['Off','Factory','Quarter vinyl','Blackout'][cfg.insignia]:k==='wing'&&(cfg.car===3||cfg.car===6||cfg.car===11)?['None','Roof lip','Roof wing'][cfg.wing]:settings[k][cfg[k]+1]
@@ -708,7 +706,8 @@ function choose(key){
   const item=document.createElement('button')
   if(i===cfg[key])item.className='picked'
   if(key==='wet'||key==='start'){
-   const pic=new Image();pic.alt='';pic.src='drive/'+key+i+'.jpg';item.append(pic)
+   const pic=new Image(),url='drive/'+key+i+'.jpg'
+   pic.alt='';pic.src=window.media?.[url]||url;item.append(pic)
   }
   item.append(document.createTextNode(name));item.onclick=()=>{cycle(key,i-cfg[key]);back()}
   $('choices').append(item)

@@ -1,9 +1,9 @@
 import {specs} from './sim.js'
 // The 9 silhouettes share one generated transparent atlas. The source rectangles exclude the adjoining metal edges.
 const art=new Image()
-art.src='drive/crests.png'
+art.src=window.media?.['drive/crests.png']||'drive/crests.png'
 const vinyl=new Image()
-vinyl.src='drive/vinyl.png'
+vinyl.src=window.media?.['drive/vinyl.png']||'drive/vinyl.png'
 export const ready=Promise.all([art.decode(),vinyl.decode()])
 const frames=[[51,41,356,366],[407,83,438,323],[867,67,373,337],[63,440,316,374],[413,473,409,289],[847,474,387,342],[24,839,395,379],[416,833,419,365],[833,902,414,265]]
 export function badge(g,i,size=512){

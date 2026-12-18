@@ -214,7 +214,8 @@ export class Road {
   const traffic=Promise.all(profile.map((_,i)=>readShell(i,true).catch(()=>readShell(i)))).then(low=>({low}),error=>({error}))
   const names={leather:'fabric_leather_01.webp',day:'day.webp',forest:'canopy.webp',grainRoad:'asphalt_02-map.webp',grainWall:'concrete_wall_004-map.webp',chip:'chipped_concrete-map.webp',panels:'concrete_panels-map.webp',sky:'drive/dusk.webp',towers:'towers.webp',road:'asphalt_02.webp',city:'facades.webp',wall:'concrete_wall_004.webp',tiles:'square_tiled_wall.webp'}
   const surfaces=Promise.all(Object.entries(names).map(async([name,path])=>{
-   const t=await loader.loadAsync(path.includes('/')?path:'drive/'+path)
+   const key=path.includes('/')?path:'drive/'+path
+   const t=await loader.loadAsync(window.media?.[key]||key)
    if(!['tree','sky','day'].includes(name))t.wrapS=t.wrapT=T.RepeatWrapping
    if(name==='sky'||name==='day'||name==='towers')t.wrapS=t.wrapT=T.MirroredRepeatWrapping
    if(name==='road'||name==='city')t.anisotropy=2

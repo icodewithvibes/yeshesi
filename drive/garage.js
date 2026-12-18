@@ -12,7 +12,8 @@ for(const [id,body] of Object.entries(fitted)){
  outlets[id]=body.tip[0]
 }
 export async function readShell(i,lite=false){
- const response=await fetch('drive/'+(lite?'traffic':'shell')+i+'.bin')
+ const key='drive/'+(lite?'traffic':'shell')+i+'.bin'
+ const response=await fetch(globalThis.media?.[key]||key)
  if(!response.ok)throw new Error('Unavailable car mesh '+i+' ('+response.status+')')
  const buf=await response.arrayBuffer()
  const v=new DataView(buf),count=v.getUint32(0,true)

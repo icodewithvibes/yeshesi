@@ -34,7 +34,8 @@ export function displayCars(cfg,select,center){
   nav.append(order)
   buttons=specs.map((car,i)=>{
    const b=document.createElement('button')
-   b.innerHTML='<img src="drive/car'+i+'.jpg" alt=""><span><b></b><small></small></span>'
+   const src='drive/car'+i+'.jpg'
+   b.innerHTML='<img src="'+(window.media?.[src]||src)+'" alt=""><span><b></b><small></small></span>'
    b.querySelector('b').textContent=car.name
    b.onclick=()=>{select(i);if(b.matches(':focus-visible'))b.focus({preventScroll:true})}
    strip.append(b)

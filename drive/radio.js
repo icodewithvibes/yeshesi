@@ -1,4 +1,5 @@
-import {stopPlayer} from './playlist.js'
+import {stopPlayer,localSource,fromPlaylist} from './playlist.js'
+import {bundled,readPieces,withMusic} from './edition.js'
 import {audioFile,artFile,wordFile,metadata,parseLines,stamp,stem,readWords} from './tracks.js'
 import {musicBackup,readBackup} from './music-backup.js'
 const $=id=>document.getElementById(id)
@@ -8,7 +9,8 @@ const library=[]
 const thumbs=new Map()
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 let active=null,mediaUrl='',lines=[],lastCue=-1,lastWord=-1,clock=0,session=0,store,warning='',loaded
-let paused=false,editing=false
+let paused=false,editing=false,packing
+const sessionCopy='Save a new copy to keep changes.'
 sound.preload='metadata'
 try{sound.volume=Math.max(0,Math.min(1,Number(localStorage.getItem('yeshesi.mix')??.57)))}catch{sound.volume=.57}
 const paths={play:'M6 3 21 12 6 21Z',next:'M4 4 16 12 4 20Z M19 4V20',pause:'M8 4V20M16 4V20',close:'M6 6L18 18M18 6L6 18',note:'M9 17V5L20 3V15 M9 8L20 6 M9 17a3.5 2.5 0 1 1-7 0 3.5 2.5 0 1 1 7 0 M20 15a3.5 2.5 0 1 1-7 0 3.5 2.5 0 1 1 7 0',edit:'M3 21l5-1L21 7l-4-4L4 16z M14 6l4 4',plus:'M12 4V20 M4 12H20',back:'M15 5 8 12 15 19'}
@@ -36,6 +38,12 @@ function transaction(mode,op){
 function open(){
  if(loaded)return loaded
  return loaded=(async()=>{
+  if(bundled){
+   try{
+    library.push(...await readBackup(await readPieces()))
+   }catch{warning='This music copy is incomplete. Open the original or add a backup.'}
+   return
+  }
   try{
    store=await new Promise((resolve,reject)=>{
     const r=indexedDB.open('yeshesi.local-audio',1)
@@ -48,10 +56,14 @@ function open(){
   }catch{storageError()}
  })()
 }
+// Load built-in tracks as soon as the copy opens, including on ChromeOS.
+// Keep this library independent of the browser's normal IndexedDB library.
+if(localSource())open()
 async function save(row){
  const i=library.findIndex(o=>o.id===row.id)
  if(i<0)library.push(row)
  else library[i]=row
+ if(bundled){warning=sessionCopy;return}
  try{await transaction('readwrite',s=>s.put(row))}
  catch(e){if(e?.name==='QuotaExceededError')warning='Storage full. This change lasts until you close the tab.';else storageError()}
 }
@@ -144,7 +156,10 @@ export function nextSong(){
  play(library[(i+1)%library.length])
 }
 export function toggleRadio(){
- if(!active)return false
+ if(!active){
+  if(localSource()&&library.length&&!fromPlaylist()){play(library[0]);return true}
+  return false
+ }
  if(sound.paused)sound.play().catch(()=>notice('Tap the cover to play'))
  else sound.pause()
  return true
@@ -307,7 +322,7 @@ function editor(root,row,back){
   catch{msg.textContent='Could not remove the saved track.';return}
   if(active?.id===row.id)stopRadio()
   library.splice(library.indexOf(row),1);clearArt(row)
-  back('Removed from this browser')
+  back(bundled?'Removed for now. '+sessionCopy:'Removed from this browser')
  }
 }
 export async function radioMenu(el,close){
@@ -316,11 +331,45 @@ export async function radioMenu(el,close){
  function list(note){
   if(!el.isConnected)return
   editing=false
-  el.innerHTML='<div class="musicTop"><div><b>On this device</b><small id="musicStatus" role="status"></small></div><input type="file" hidden multiple id="audioFiles" accept="'+musicTypes+'"><button class="primary" id="addSongs">'+icon('plus')+' Add files</button></div><div class="stations"></div><label class="mixLevel">Music volume<input aria-label="Music volume" type="range" id="songVolume" min="0" max="1" step=".01"><output id="songLevel"></output></label><details><summary>Play a direct audio stream</summary><form id="ownTrack"><input class="streamField" required type="url" placeholder="HTTPS audio URL" aria-label="Audio URL"><input class="streamField" placeholder="Title" maxlength="70"><input class="streamField" type="url" placeholder="Cover URL"><button class="wide">Play stream</button><small></small></form></details>'
+  el.innerHTML='<div class="musicTop"><div><b>'+(bundled?'Built-in music':'On this device')+'</b><small id="musicStatus" role="status"></small></div><input type="file" hidden multiple id="audioFiles" accept="'+musicTypes+'"><button class="primary" id="addSongs">'+icon('plus')+' Add files</button></div><div class="stations"></div><label class="mixLevel">Music volume<input aria-label="Music volume" type="range" id="songVolume" min="0" max="1" step=".01"><output id="songLevel"></output></label><details><summary>Play a direct audio stream</summary><form id="ownTrack"><input class="streamField" required type="url" placeholder="HTTPS audio URL" aria-label="Audio URL"><input class="streamField" placeholder="Title" maxlength="70"><input class="streamField" type="url" placeholder="Cover URL"><button class="wide">Play stream</button><small></small></form></details>'
   const root=el.querySelector('.stations'),status=$('musicStatus'),addFiles=$('audioFiles')
   const copy=document.createElement('details')
   copy.innerHTML='<summary>Move music to another device</summary><small>Save your local songs, artwork and lyrics together. On the other device, choose Add files and open the .yhm backup. Existing tracks stay in place.</small>'
   if(library.length){
+   const actions=document.createElement('div')
+   actions.className='takeMusic'
+   actions.innerHTML='<button id="saveGameMusic">Save game with music</button><small id="packStatus" role="status">Private HTML copy · Includes all local tracks, covers and timed lyrics. Keep it for personal use.</small>'
+   el.insertBefore(actions,el.querySelector('details'))
+   const full=$('saveGameMusic'),label=$('packStatus')
+   full.onclick=async()=>{
+    if(packing){packing.abort();return}
+    const controller=packing=new AbortController()
+    const lock=[...el.querySelectorAll('.editTrack,#addSongs,#musicBackup')]
+    const report=(step,value)=>{
+     const line=step+' · '+Math.floor(value*100)+'%'
+     if(label.textContent!==line)label.textContent=line
+    }
+    try{
+     full.textContent='Cancel'
+     label.textContent='Preparing game…'
+     for(const b of lock)b.disabled=true
+     const songs=musicBackup(library)
+     await readBackup(songs)
+     const file=await withMusic(songs,report,controller.signal)
+     controller.signal.throwIfAborted()
+     const a=document.createElement('a')
+     a.download='YesHesi-Private.html';a.href=URL.createObjectURL(file)
+     a.click();setTimeout(()=>URL.revokeObjectURL(a.href),180000)
+     label.textContent='Copy ready · '+(file.size/1048576).toFixed(1)+' MB. Open the file and press J to listen.'
+    }catch{
+     label.textContent=controller.signal.aborted?'Copy canceled. Your music is unchanged.':'Couldn’t save the copy. Check game files, available space and your connection.'
+     controller.abort()
+    }finally{
+     for(const b of lock)b.disabled=false
+     full.textContent='Save game with music'
+     if(packing===controller)packing=null
+    }
+   }
    const backup=document.createElement('button')
    backup.id='musicBackup';backup.textContent='Save music backup'
    backup.onclick=()=>{
@@ -336,7 +385,7 @@ export async function radioMenu(el,close){
   el.insertBefore(copy,el.querySelector('details'))
   $('addSongs').onclick=()=>addFiles.click()
   async function importFiles(files){
-   if(!files?.length)return
+   if(!files?.length||packing)return
    $('musicHeader')?.dispatchEvent(new Event('show-files'))
    $('addSongs').disabled=true
    try{list(await add(files,t=>{status.textContent=t}))}catch{list('Could not read all the files. Try adding one at a time.')}
@@ -344,7 +393,7 @@ export async function radioMenu(el,close){
   addFiles.onchange=e=>importFiles(e.target.files)
   el.ondragover=e=>e.preventDefault()
   el.ondrop=e=>{e.preventDefault();if(!editing)importFiles(e.dataTransfer.files)}
-  status.textContent=note||warning||(library.length?library.length+' saved · J play or pause · N next':'Audio, artwork and timed lyrics')
+  status.textContent=note||warning||(library.length?library.length+(bundled?' on board':' saved')+' · J play or pause · N next':'Audio, artwork and timed lyrics')
   if(!library.length){
    root.innerHTML='<button id="musicDrop">'+icon('note')+'<b>Drop a song here</b><small>MP3, M4A, WAV, Ogg or FLAC</small><small>Add matching cover art or LRC files in the same drop.</small></button>'
    $('musicDrop').onclick=()=>addFiles.click()
@@ -376,6 +425,7 @@ export async function radioMenu(el,close){
  list()
 }
 export function closeMusic(){
+ packing?.abort()
  editing=false
  if(active){
   const row=library.find(t=>t.id===active.id)
