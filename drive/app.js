@@ -27,6 +27,8 @@ import {Storm} from './weather.js'
 import {Drive,clamp,districts,zone,specs,mod} from './sim.js'
 import {Road} from './world.js'
 import {Motor} from './audio.js'
+import {Lounge} from './lounge.js'
+import {toast,wallet} from './wallet.js'
 import {finishes} from './mesh.js'
 const $=id=>document.getElementById(id),body=document.body
 const live=new Live(career,$('onlineCount'))
@@ -36,7 +38,7 @@ function showProfile(){
 }
 showProfile()
 body.style.setProperty('--chrome','url("'+(window.media?.['drive/chrome.webp']||new URL('drive/chrome.webp',document.baseURI).href)+'")')
-const defaults={graphics:readWrap(),invites:0,lyrics:0,flip:0x5bcade,projection:0,upholstery:-1,launch:0,tipFinish:1,flameColor:0xff813d,flames:1,plume:100,polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:0,mode:0,car:10,paint:-1,finish:0,design:0,rims:3,caliper:0x90969d,wing:0,insignia:1,tint:1,bodyColor:0x181e28,accent:0xc9d1dc,rimColor:0x999fa8,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
+const defaults={menuFx:2,lounge:1,graphics:readWrap(),invites:0,lyrics:0,flip:0x5bcade,projection:0,upholstery:-1,launch:0,tipFinish:1,flameColor:0xff813d,flames:1,plume:100,polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:0,mode:0,car:10,paint:-1,finish:0,design:0,rims:3,caliper:0x90969d,wing:0,insignia:1,tint:1,bodyColor:0x181e28,accent:0xc9d1dc,rimColor:0x999fa8,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
 if(/CrOS/.test(navigator.userAgent))defaults.quality=1
 const cfg={...defaults},best={}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('yeshesi.settings')));Object.assign(best,JSON.parse(localStorage.getItem('yeshesi.records')))}catch{}
@@ -46,6 +48,7 @@ const parts=['graphics','flip','upholstery','tipFinish','flameColor','flames','p
 let portrait,portraitCar=-1,portraitDirty=true
 const save=()=>{if(body.dataset.state==='menu')portraitDirty=true;try{presets[cfg.car]=Object.fromEntries(parts.map(k=>[k,cfg[k]]));localStorage.setItem('yeshesi.builds',JSON.stringify(presets));localStorage.setItem('yeshesi.settings',JSON.stringify({...cfg,...restoreRoad,...duo?.saved,upgrades:undefined}));localStorage.setItem('yeshesi.records',JSON.stringify(best))}catch{}}
 const settings={
+ lounge:['Garage music','Off','Low','Medium','High'],menuFx:['Menu effects','Off','Low','Medium','High'],
  invites:['Join requests','Ask me','Off'],lyrics:['Music display','Both','Corner','Cockpit'],
  insignia:['Badges','Off','Factory','Signature','Blackout'],wing:['Spoiler','None','Ducktail','Track wing'],design:['Livery','Solid','Twin stripe','Wave','Offset','Slashes','Pinstripe','Checkered','Asymmetric','Rising belt','Ripples'],
  launch:['Free drive start','Rolling','Standing'],tipFinish:['Pipe finish','Satin','Chrome','Burnt titanium'],flames:['Backfire','Off','Short','Long'],polish:['Rim surface','Brushed','Polished','Mirror'],fiber:['Carbon fiber','Off','Hood','Roof','Wing','Hood + wing','Full kit','Full body'],lamps:['Headlights','Neutral LED','Warm white','Ice blue','Amber'],cloud:['Tire smoke','Off','Light','Dense'],
@@ -69,6 +72,11 @@ const storm=new Storm($('rain'))
 const wheelInput=new Steering()
 const keys=new Set(),audio=new Motor(),panel=$('panel')
 audio.mix=engineLevel
+const lounge=new Lounge(audio,cfg,()=>{
+ let external=false
+ try{external=otherTab()&&storage?.getItem('yeshesi.musicSource')==='outside'}catch{}
+ return !!live.name&&!external&&!fromPlaylist()&&playerState().paused
+})
 const speed=v=>Math.round(v*(cfg.units?3.6:2.23694))
 const label=k=>k==='rims'&&cfg.car===15&&cfg.rims>=4?['Aero shield','Trail split'][cfg.rims-4]:k==='finish'&&cfg.car===15&&cfg.finish===1?'Brushed steel':k==='insignia'&&(cfg.car===6||cfg.car===9)?['Off','Factory','Quarter vinyl','Blackout'][cfg.insignia]:k==='wing'&&(cfg.car===3||cfg.car===6||cfg.car===11)?['None','Roof lip','Roof wing'][cfg.wing]:settings[k][cfg[k]+1]
 const recKey=()=>cfg.mode?(cfg.mode===1?'daily-'+Math.floor(Date.now()/86400000):'event-'+cfg.mode)+'-'+[cfg.car,cfg.grip,cfg.density,cfg.flow,cfg.start,cfg.wet,cfg.manual].join('.'):'free'
@@ -83,6 +91,8 @@ function state(value){
  if(value!=='menu'&&road?.studioView)studio(0)
  phase=value;body.dataset.state=value;keys.clear();wheelInput.clear();acc=0
  if(phase!=='run')audio.mute()
+ lounge.state(phase==='menu')
+ if(phase!=='run')toast()
  if(panel.open)panel.close()
 }
 function row(k){return '<span>'+settings[k][0]+'</span>'+label(k)}
@@ -92,6 +102,16 @@ function centerCar(){
  const dx=el.getBoundingClientRect().left-strip.getBoundingClientRect().left
  strip.scrollLeft+=dx+(el.offsetWidth-strip.clientWidth)*.5
 }
+// When there is no room for the footer, keep the very same button,
+// listeners and focus order beside the title.
+const shortMenu=matchMedia('(max-width:1050px), (max-height:670px)')
+function balanceSpot(){
+ const b=$('balance')
+ if(shortMenu.matches)document.querySelector('header .brand').append(b)
+ else $('smallprint').insertBefore(b,$('record'))
+}
+shortMenu.addEventListener('change',balanceSpot)
+balanceSpot()
 function updateMenu(){
  const spec=buildStats(cfg.upgrades,cfg.car)
  body.dataset.newFleet=cfg.car>=6?'yes':'no'
@@ -106,7 +126,8 @@ function updateMenu(){
  $('specinfo').textContent=specs[cfg.car].label+'  ·  '+speed(specs[cfg.car].limit*spec.speed)+' '+label('units')
  body.dataset.cruise=cfg.mode===4?'yes':'no'
  $('record').textContent=cfg.mode===4?'UNSCORED':'Personal best    /    '+(best[recKey()]||0).toLocaleString()
- $('balance').textContent=ranks[career.rank]+'   ·   '+career.credits.toLocaleString()+' CR'
+ wallet($('balance'),career.credits,ranks[career.rank])
+ if($('workshopBalance'))wallet($('workshopBalance'),career.credits)
  $('sound').textContent=cfg.volume?'Sound on':'Sound off'
  $('colors').innerHTML=finishes.map((c,i)=>'<button style="--p:#'+c.toString(16).padStart(6,'0')+'" aria-label="'+['Silver','Graphite','Red','Blue','White'][i]+'" class="'+(cfg.paint===i?'active':'')+'"></button>').join('')
  Array.from($('colors').children).forEach((el,i)=>el.onclick=()=>{cfg.paint=i;cfg.bodyColor=finishes[i];save();updateMenu()})
@@ -120,6 +141,9 @@ function cycle(k,delta=1){
  }
  if(k==='insignia')road.aimView={angle:1.48,zoom:1.08,lift:.02}
  if(k==='wing'||k==='rims')road.rebuild()
+ if(k==='volume'||k==='menuFx'||k==='lounge'){
+  lounge.unlock();lounge.refresh();lounge.play('tap')
+ }else if(section==='setup')lounge.play('tap')
  if(k==='quality'){budget.reset();road.scale=1;road.economy=false;road.resize()}
  if(['car','start','density','flow','mode'].includes(k))d.reset()
 
@@ -135,7 +159,9 @@ function event(type,a,b,c){
  if(type==='hit')popup('CONTACT   /   CHAIN LOST')
  if(type==='repair')popup('BODY REPAIRED',1)
  if(type==='score'){
-  const tier=career.rank,pay=career.score(a,d.points,cfg.car);live.sync()
+  const tier=career.rank,pay=career.score(a,d.points,cfg.car,d.chain);live.sync()
+  if(career.bonus)toast(career.goalName,career.bonus)
+  if(tier!==career.rank||career.bonus)lounge.play(tier!==career.rank?'rank':'earn')
   const title=(a==='PASS'?'NEAR PASS':a)+'   +'+b.toLocaleString('en-US')
   const payout='+'+pay.toLocaleString('en-US')+' CR'
   const detail=tier!==career.rank?ranks[career.rank].toUpperCase()+' ↑':a==='PASS'?'':Math.max(0,c).toFixed(2)+' m'
@@ -220,11 +246,11 @@ $('dashLook').onclick=()=>studio(2)
 $('seatBack').onclick=()=>studio(0)
 let group=4,undoBuild=null
 const rememberLooks=()=>({car:cfg.car,...Object.fromEntries(parts.map(key=>[key,cfg[key]]))})
-function paintInfo(){
+function paintInfo(charge=0){
  $('workshopName').textContent=specs[cfg.car].name
  $('workshopMark').textContent=cfg.car<9?'0'+(cfg.car+1)+'   /   Workshop':(cfg.car+1)+'   /   Workshop'
  $('workshopDetail').textContent=group===5?buildStats(cfg.upgrades,cfg.car).horsepower+' HP   ·   '+Math.round(mass[cfg.car]*buildStats(cfg.upgrades,cfg.car).weight)+' kg':label('finish')+'   ·   '+hex(cfg.bodyColor).toUpperCase()
- if($('workshopBalance'))$('workshopBalance').textContent=career.credits.toLocaleString()+' CR'
+ wallet($('workshopBalance'),career.credits,'',charge)
 }
 const hex=v=>'#'+v.toString(16).padStart(6,'0')
 const colors={flameColor:'Flame color',bodyColor:'Paint',accent:'Graphics',logo:'Logo color',rimColor:'Wheel finish',caliper:'Calipers',tips:'Exhaust tips',smoke:'Smoke color'}
@@ -259,13 +285,15 @@ function trim(show){
  road.previewSmoke=group===3;road.previewFire=group===3
  const ui=$('custom')
  ui.innerHTML='<div class="partTabs">'+[4,0,1,2,3,5].map(i=>tabButton(i===3&&specs[cfg.car].ev?'Smoke':pages[i][0],i,group)).join('')+'</div><div class="parts"></div>'+
- '<div class="actions">'+(group===5?'<span id="workshopBalance"></span>':'<button id="undoCustom" aria-label="Undo session changes" title="Revert to the look you came in with">Revert</button><button id="resetCustom">Factory</button>')+'<button id="trimDone" class="primary">Done</button></div>'
+ '<div class="actions">'+(group===5?'<button id="workshopBalance" title="View rewards"></button>':'<button id="undoCustom" aria-label="Undo session changes" title="Revert to the look you came in with">Revert</button><button id="resetCustom">Factory</button>')+'<button id="trimDone" class="primary">Done</button></div>'
  paintInfo()
+ if($('workshopBalance'))$('workshopBalance').onclick=()=>$('balance').click()
  for(const b of ui.querySelectorAll('[data-page]'))b.onclick=()=>{group=+b.dataset.page;trim(true);ui.querySelector('[data-page="'+group+'"]').focus({preventScroll:true})}
  const target=ui.querySelector('.parts')
  if(group===4)paintPanel(target,cfg,()=>{save();paintInfo()})
- if(group===5)upgradePanel(target,cfg,career,()=>{
-  d.reset();road.rebuild();save();updateMenu();paintInfo()
+ if(group===5)upgradePanel(target,cfg,career,charge=>{
+  if(charge)lounge.play('buy')
+  d.reset();road.rebuild();save();updateMenu();paintInfo(charge)
  },(title,key,choice,current,removed)=>{
   $('workshopMark').textContent=title
   const toggle=$('partView'),replay=$('replayPart')
@@ -461,7 +489,7 @@ function paused(){
 }
 function setup(initial){
  section='setup'
- const options=[...(phase==='menu'?['density','flow','grip','launch']:[]),...(phase==='menu'||cfg.mode===0?(duo.active?['manual']:['manual','wet']):[]),'camera','quality',...(duo.active?[]:['light']),'units',...(cfg.car>=6?['projection']:[]),'volume','fps','lyrics','invites']
+ const options=[...(phase==='menu'?['density','flow','grip','launch']:[]),...(phase==='menu'||cfg.mode===0?(duo.active?['manual']:['manual','wet']):[]),'camera','quality',...(duo.active?[]:['light']),'units',...(cfg.car>=6?['projection']:[]),'volume','lounge','menuFx','fps','lyrics','invites']
  dialog('<div class="settingsHead"><h2>Settings</h2><button id="back" class="primary">Done</button></div><div id="setupTabs" role="group" aria-label="Settings"></div><div id="opts"></div>')
  settingsUI({options,cfg,settings,cycle,label,done:back,initial})
 }
@@ -469,7 +497,7 @@ let recentCode=''
 function music(){
  section='music'
  dialog(musicSheet()+'<label class="mixLevel">Game audio <input type="range" min="0" max="4" step="1" id="mixVolume" value="'+cfg.volume+'"><output id="mixText">'+label('volume')+'</output></label>')
- $('mixVolume').oninput=e=>{cfg.volume=+e.target.value;$('mixText').textContent=label('volume');$('sound').textContent=cfg.volume?'Sound on':'Sound off';save()}
+ $('mixVolume').oninput=e=>{cfg.volume=+e.target.value;lounge.unlock();lounge.refresh();$('mixText').textContent=label('volume');$('sound').textContent=cfg.volume?'Sound on':'Sound off';save()}
  $('returnMusic').onclick=back
  const leave=()=>{if(phase==='pause')drive(false);else back()}
  radioChoices(stopRadio,()=>!!playerState().title,leave)
@@ -530,14 +558,14 @@ function connect(host){
  try{duo.open(code,host)}catch{duo.fail('Could not start WebRTC. Check your browser settings.')}
 }
 $('online').onclick=rooms
-$('career').onclick=$('balance').onclick=()=>{
+$('career').onclick=$('balance').onclick=e=>{
  section='career'
  panel.classList.add('career')
  standings(panel,career,cfg.mode,pack=>{
   const [,,,bodyColor,accent,rimColor,caliper,finish,rims,design]=pack
   Object.assign(cfg,{paint:-1,fiber:0,bodyColor,accent,rimColor,caliper,finish,rims,design})
   road.rebuild();trim(false);road.angle=2.24;road.zoom=1.1;road.lift=.33;save();updateMenu()
- },back,live,()=>{back();pictureMenu(true)})
+ },back,live,()=>{back();pictureMenu(true)},e.currentTarget.id==='balance',key=>lounge.play(key))
 }
 $('onlineCount').onclick=()=>$('career').click()
 let fromBoard=false
@@ -564,7 +592,7 @@ function registration(){
   e.preventDefault()
   const name=$('username').value.trim()
   if(!validName(name)){$('nameHint').textContent='Use 3–16 letters, numbers or underscores.';return}
-  panel.close();section='menu';live.setPicture(selected());live.enter(name);showProfile();welcome()
+  panel.close();section='menu';live.setPicture(selected());live.enter(name);showProfile();lounge.unlock();lounge.refresh();welcome()
  }
 }
 let newsTimer
@@ -650,7 +678,7 @@ function choose(key){
 }
 for(let k of ['wet','start','density','mode'])$(k).onclick=()=>choose(k)
 $('drive').onclick=()=>drive();$('setup').onclick=setup;$('pause').onclick=()=>phase==='circuit'?holdRace():pause()
-function mute(){cfg.volume=cfg.volume?0:3;save();updateMenu();if(phase==='run')popup(cfg.volume?'SOUND ON':'MUTED',.65)}
+function mute(){cfg.volume=cfg.volume?0:3;lounge.unlock();lounge.refresh();lounge.play('tap');save();updateMenu();if(phase==='run')popup(cfg.volume?'SOUND ON':'MUTED',.65)}
 $('sound').onclick=mute
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{}}
 function exitRace(){
@@ -684,13 +712,13 @@ $('raceMenu').onclick=()=>{
    last=performance.now()
   },
   result(order,reward){
-   section='race'
+   section='race';lounge.play(career.bonus?'rank':'earn')
    const rows=order.map((r,i)=>{
     const gap=Math.max(1,Math.round(race.total-r.s))
     const mark=r.finish?lapTime(r.finish):gap>=1000?(gap/1000).toFixed(2)+' km back':gap+' m back'
     return '<div class="row"'+(r===race.me?' aria-current="true"':'')+'><b>'+(i+1)+' &nbsp; '+driverPic(r.picture)+r.name+'</b><span>'+r.car.badge+' &nbsp; · &nbsp; '+mark+(r.finish&&r.penalty?' (+'+r.penalty+' s)':'')+'</span></div>'
    }).join('')
-   dialog('<div class="overline">Monza &nbsp; / &nbsp; +'+reward+' CR</div><h2>Race results</h2><p>At the flag · Times include penalties</p>'+rows+'<div class="actions"><button id="repeatGT">Race menu</button><button class="primary" id="endGT">Garage</button></div>')
+   dialog('<div class="overline">Monza &nbsp; / &nbsp; +'+reward+' CR'+(career.bonus?' · Includes '+career.bonus+' CR daily goal':'')+'</div><h2>Race results</h2><p>At the flag · Times include penalties</p>'+rows+'<div class="actions"><button id="repeatGT">Race menu</button><button class="primary" id="endGT">Garage</button></div>')
    $('repeatGT').onclick=()=>{exitRace();$('raceMenu').click()};$('endGT').onclick=exitRace
   }
  })
@@ -958,9 +986,10 @@ async function boot(){
    return cfg.mode===0||cfg.mode===4
   })
   addEventListener('pagehide',()=>{stopSearch();duo.close()})
-  if(location.search.includes('bench'))window.bench={requests,get race(){return race},live,career,duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio,playerState}
+  if(location.search.includes('bench'))window.bench={requests,get race(){return race},live,career,duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio,lounge,playerState}
   road.render(d,cfg.camera,true,0,0);$('loading').style.setProperty('--meter',1);state('menu');updateMenu();requestAnimationFrame(loop)
-  if(cfg.volume>0)audio.prepare()
+  road.installation.sound=type=>lounge.play(type)
+  if(cfg.volume>0){audio.prepare();lounge.prepare()}
   document.fonts.ready.then(primeInstruments)
   if(!live.name)registration()
   else{live.enter(live.name);welcome()}

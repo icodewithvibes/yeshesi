@@ -1,3 +1,4 @@
+import {goalsHTML,wallet} from './wallet.js'
 import {driverPic} from './portraits.js'
 import {validName} from './live.js'
 import {ranks,editions} from './career.js'
@@ -10,16 +11,16 @@ function medal(tier){
  const stars=Array.from({length:tier+1},(_,i)=>'<circle cx="'+(40+(i-tier/2)*6)+'" cy="32" r="1.9"/>').join('')
  return '<svg class="medal" viewBox="0 0 80 86" aria-hidden="true"><defs><linearGradient id="alloy" x1=".1" y1="0" x2=".8" y2="1"><stop stop-color="#8794a8"/><stop offset=".41" stop-color="white"/><stop offset=".63" stop-color="#76849c"/><stop offset="1" stop-color="#e8eaf1"/></linearGradient></defs><g fill="url(#alloy)"><path fill-rule="evenodd" d="M40 3 73 16 69 51 40 81 11 51 7 16ZM40 7 11 19 15 50 40 76 65 50 69 19Z"/><path d="m17 39 23 11 23-11-1 9-22 20-22-20zM16 22 40 12 64 22 40 18z"/>'+stars+'</g></svg>'
 }
-export function standings(panel,c,mode,equip,close,live,profile){
+export function standings(panel,c,mode,equip,close,live,profile,openRewards=false,sound){
  let shared=!!live.connected
- let tab=mode===4?0:mode
+ let tab=openRewards?6:mode===4?0:mode
  let notice=''
- function draw(focus){
-  const store=tab===5,room=tab===4
-  const global=shared&&!store&&live.connected&&!live.error
-  const rows=store?[]:global?live.top(tab):c.boards[tab].filter(r=>tab!==1||r.day===Math.floor(Date.now()/86400000))
-  const tabs=['Free drive','Daily','Sprint','Endurance','Rivals','Shop']
-  const lead=store?'Color collections':room?'Room rivals':'Leaderboard'
+ function draw(focus,charge=0){
+  const store=tab===5,rewards=tab===6,room=tab===4
+  const global=shared&&!store&&!rewards&&live.connected&&!live.error
+  const rows=store||rewards?[]:global?live.top(tab):c.boards[tab].filter(r=>tab!==1||r.day===Math.floor(Date.now()/86400000))
+  const tabs=['Free drive','Daily','Sprint','Endurance','Rivals','Shop','Rewards']
+  const lead=rewards?'Daily goals':store?'Color collections':room?'Room rivals':'Leaderboard'
   const empty=room?'Create or join a room in Online. Your best scores appear here as you pass traffic.':tab===0?'Pass your first car in Free drive to place on the board.':'Finish a scored '+['','Daily','Sprint','Endurance'][tab]+' run to place on the board.'
   const list=rows.map((r,i)=>{
    const car=r.car,own=r.driver===c.driver
@@ -34,12 +35,13 @@ export function standings(panel,c,mode,equip,close,live,profile){
    const action=own?'Equip':c.rank<rank?ranks[rank]+' rank':number(cost)+' CR'
    return '<button class="edition" data-item="'+i+'" '+(locked?'disabled':'')+' aria-label="'+name+' '+(own?'Equip':locked?'Locked':'Buy')+' '+action+'"><span style="--paint:'+hex(paint)+';--accent:'+hex(accent)+';--rim:'+hex(rim)+'"></span><strong>'+name+'</strong><small>'+action+'</small></button>'
   }).join('')
-  const info=global?'Best score per driver · Live community results'+(tab===1?' · Resets at midnight UTC':''):store?'Buy once for all cars. Equip replaces the current paint, graphics and wheels.':room?'Best score per driver from your rooms, saved here. Online drivers see your pilot tag and rank.':tab===1?'Today’s best 10 completed runs on this device. Resets at midnight UTC.':'Your 10 best '+(tab?'completed runs':'runs')+' on this device, across cars and setups.'
-  panel.innerHTML='<div class="careerHead"><button id="editProfile" aria-label="Change profile picture" title="Change profile picture">'+driverPic(live.picture)+medal(c.rank)+'</button><div class="identityCard"><small>'+live.name+'</small><h2>'+ranks[c.rank]+'</h2><div class="xp"><i style="width:'+(c.fraction*100)+'%"></i></div><small>'+number(c.xp)+' XP &nbsp; · &nbsp; '+(c.remaining?number(c.remaining)+' to '+ranks[c.rank+1]:'Max rank')+'</small></div><div class="wallet"><small>Balance</small><b>'+number(c.credits)+' <small>CR</small></b></div><button id="dismiss" aria-label="Back to garage">×</button></div>'+
+  const info=rewards?'Goals pay automatically. Cruise is unscored. Progress resets at midnight UTC.':global?'Best score per driver · Live community results'+(tab===1?' · Resets at midnight UTC':''):store?'Buy once for all cars. Equip replaces the current paint, graphics and wheels.':room?'Best score per driver from your rooms, saved here. Online drivers see your pilot tag and rank.':tab===1?'Today’s best 10 completed runs on this device. Resets at midnight UTC.':'Your 10 best '+(tab?'completed runs':'runs')+' on this device, across cars and setups.'
+  panel.innerHTML='<div class="careerHead"><button id="editProfile" aria-label="Change profile picture" title="Change profile picture">'+driverPic(live.picture)+medal(c.rank)+'</button><div class="identityCard"><small>'+live.name+'</small><h2>'+ranks[c.rank]+'</h2><div class="xp"><i style="width:'+(c.fraction*100)+'%"></i></div><small>'+number(c.xp)+' XP &nbsp; · &nbsp; '+(c.remaining?number(c.remaining)+' to '+ranks[c.rank+1]:'Max rank')+'</small></div><div class="wallet"><small>Balance</small><div id="shopBalance"></div></div><button id="dismiss" aria-label="Back to garage">×</button></div>'+
    '<div class="boardTabs">'+tabs.map((t,i)=>'<button aria-pressed="'+(tab===i)+'" data-tab="'+i+'">'+t+'</button>').join('')+'</div>'+
-   '<div class="boardLabel"><h3>'+lead+'</h3><small>'+(store?'Cosmetics':live.connected&&!live.error?'<button id="scope">'+(global?'Global &nbsp; / &nbsp; View personal':'Personal &nbsp; / &nbsp; View global')+'</button>':'Personal · Offline')+'</small></div>'+
-   (store?'<div class="editions">'+shop()+'</div>':list?'<ol class="rows">'+list+'</ol>':'<div class="emptyBoard">'+empty+'</div>')+
+   '<div class="boardLabel"><h3>'+lead+'</h3><small>'+(rewards?number(c.daily().reduce((n,g)=>n+(g.done?g.bonus:0),0))+' / '+number(c.daily().reduce((n,g)=>n+g.bonus,0))+' CR':store?'Cosmetics':live.connected&&!live.error?'<button id="scope">'+(global?'Global &nbsp; / &nbsp; View personal':'Personal &nbsp; / &nbsp; View global')+'</button>':'Personal · Offline')+'</small></div>'+
+   (rewards?goalsHTML(c):store?'<div class="editions">'+shop()+'</div>':list?'<ol class="rows">'+list+'</ol>':'<div class="emptyBoard">'+empty+'</div>')+
    '<p class="boardNote" role="status">'+(c.temporary?'Storage unavailable. This session may not save. ': '')+(notice||info)+'</p><small>Earn XP and credits on passes. Threads, cuts and splits pay extra.</small>'
+  wallet(panel.querySelector('#shopBalance'),c.credits,'',charge)
   const scope=panel.querySelector('#scope')
   if(scope)scope.onclick=()=>{shared=!shared;draw('#scope')}
   panel.querySelector('#editProfile').onclick=profile
@@ -47,14 +49,19 @@ export function standings(panel,c,mode,equip,close,live,profile){
   panel.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=+b.dataset.tab;notice='';draw('[data-tab="'+tab+'"]')})
   panel.querySelectorAll('[data-item]').forEach(b=>b.onclick=()=>{
    const i=+b.dataset.item
-   if(c.owned[i]){close();equip(editions[i]);return}
-   if(c.buy(i)){notice=editions[i][0]+' unlocked. Equip it on any car.';draw('[data-item="'+i+'"]')}
+   if(c.owned[i]){sound?.('latch');close();equip(editions[i]);return}
+   if(c.buy(i)){
+    sound?.('buy')
+    notice=editions[i][0]+' unlocked. Equip it on any car.'
+    const selector='[data-item="'+i+'"]'
+    draw(selector,editions[i][1]);panel.querySelector(selector).classList.add('purchased')
+   }
   })
   if(focus)panel.querySelector(focus)?.focus({preventScroll:true})
  }
  draw()
  panel.showModal()
- live.watch(()=>{if(panel.open&&panel.classList.contains('career')&&tab!==5){
+ live.watch(()=>{if(panel.open&&panel.classList.contains('career')&&tab<5){
   const b=document.activeElement
   draw(b.id==='scope'||b.id==='editProfile'||b.id==='dismiss'?'#'+b.id:b.dataset?.tab?'[data-tab="'+tab+'"]':null)
  }})

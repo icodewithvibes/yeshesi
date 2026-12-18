@@ -75,6 +75,7 @@ export class Installation{
   this.mount=m;this.active=true;this.time=0
   if(move){this.orbit=0;this.pitch=0;this.dolly=1.22}
   this.paid=removed!=null
+  this.releasePlayed=this.latchPlayed=false
   this.preview=!this.paid&&choice!==current
   this.changed=move
   this.base=cradle(key,m.extent.toArray(),cfg.caliper).mesh(this.mat)
@@ -124,6 +125,12 @@ export class Installation{
    U.bounds.value.copy(m.extent)
   }
   if(this.old){
+   if(this.active&&!this.road.motion.matches&&!this.releasePlayed&&t>=.07){
+    this.releasePlayed=true;this.sound?.('release')
+   }
+   if(this.active&&!this.latchPlayed&&t>=.961){
+    this.latchPlayed=true;this.sound?.('latch')
+   }
    const f=fade((t-.07)/.515)
    this.old.visible=f<.995
    this.old.position.copy(m.rise).multiplyScalar(f)

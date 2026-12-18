@@ -31,13 +31,13 @@ export function pauseSheet(d,duo,career,speed,label,roomList){
  menuAction('restart','retry','Restart','R')+menuAction('home','garage','Garage')+'</div></div>'+
  '<div class="sessionStats">'+stats.map(([k,n])=>'<div><b>'+n+'</b><small>'+k+'</small></div>').join('')+'</div>'+roomList
 }
-const titles={density:'Traffic',grip:'Handling',manual:'Gearbox',launch:'Start',quality:'Graphics',projection:'Windshield',units:'Units',fps:'Frame rate',flow:'Traffic speed',volume:'Engine & road',invites:'Join requests',lyrics:'Music display'}
+const titles={density:'Traffic',grip:'Handling',manual:'Gearbox',launch:'Start',quality:'Graphics',projection:'Windshield',units:'Units',fps:'Frame rate',flow:'Traffic speed',volume:'Game audio',invites:'Join requests',lyrics:'Music display'}
 export function settingsUI({options,cfg,settings,cycle,label,done,initial,quick}){
  const sections=[
   ['Driving','drive',['density','flow','grip','manual','launch','invites']],
   ['Display','monitor',['quality','camera','projection','units','fps']],
   ['Weather','setup',['wet','light']],
-  ['Sound','sound',['volume','lyrics']],
+  ['Sound','sound',['volume','lounge','menuFx','lyrics']],
   ['Controls','controls',[]]
  ].map(([name,k,list])=>[name,k,list.filter(k=>options.includes(k))]).filter(([name,,items])=>items.length||name==='Controls')
  const nav=$('setupTabs'),area=$('opts')
@@ -55,7 +55,7 @@ export function settingsUI({options,cfg,settings,cycle,label,done,initial,quick}
    if(name==='Driving')tip.textContent=cfg.grip?'Street uses road tire grip and longer steering transitions.':'Sport responds faster to quick taps. Flash your lights to ask traffic to make room.'
    if(name==='Display')tip.textContent=['Adapts detail and resolution to the time each frame takes.','Keeps the gauges and menus sharp. Lighter reflections and distant cars leave more time for steering.','Uses full bodywork, higher-resolution reflections and longer views.'][cfg.quality]
    if(name==='Weather')tip.textContent=['Clear pavement and long sightlines.','Damp road, reflections and light spray.','Moving rain, heavier spray and less grip.','A low marine layer reduces visibility.','Heavy rain and reduced grip. Brake early.'][cfg.wet]
-   if(name==='Sound')tip.textContent='Adjust song volume, album art and lyric timing in Music.'
+   if(name==='Sound')tip.textContent='Game audio off mutes the engine, garage and menus. Adjust your songs separately in Music.'
   }
   hint()
   for(const b of area.querySelectorAll('button'))b.onclick=()=>{

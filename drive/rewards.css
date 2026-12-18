@@ -1,0 +1,74 @@
+/* Credits and daily goals share the garage's compact silver finish. */
+header .brand #balance{margin-left:4px;min-height:29px;letter-spacing:0;gap:0;font:540 12px Geist,sans-serif;color:#d4dbe6;padding:2px 8px;background:linear-gradient(152deg,#e2ebff13,#0e11144d);border:1px solid #eef2ff29;white-space:nowrap}
+header .brand #balance .walletRank{display:none}
+@media(max-width:940px){header .brand #balance{position:absolute;left:0;top:100%;margin:0}}
+@media(max-width:850px){header .brand #balance{display:none}}
+#custom .actions #workshopBalance{flex:2;flex-wrap:wrap;gap:7px;padding:4px;border:0;background:none;line-height:1.2}
+#custom .actions #workshopBalance:hover{background:#fff1}
+#balance,#workshopBalance,#shopBalance,.creditLine,.goalValue strong,#awardNotice{display:flex;align-items:center}
+#awardNotice[hidden]{display:none}
+#balance,#workshopBalance,#shopBalance{position:relative;gap:.75em;font-variant-numeric:tabular-nums}
+#smallprint #balance{padding:3px 10px 3px 11px;min-height:25px;border:1px solid #ecf3ff32;background:linear-gradient(165deg,#8795a627,#2428325c);color:#e7ecf5;white-space:nowrap}
+#smallprint #balance:hover{border-color:#f5f8ff70}
+#smallprint #balance span{font-size:inherit;letter-spacing:inherit}
+#smallprint #balance .walletRank{color:#cad1df;display:flex;gap:.63em;align-items:center}
+#smallprint #balance .walletRank:after{content:'';height:.89em;width:1px;background:#fff3}
+.credit{display:block;width:1.33em;height:1.33em;object-fit:contain;flex:none;transform-origin:center}
+.creditLine{color:#dce3ee;font-size:.9em;font-weight:530;gap:.26em;white-space:nowrap}
+#balance .creditLine{color:#e4e8ef}
+.creditLine b,#balance .creditLine b{color:inherit;font-size:1.08em;font-weight:615;letter-spacing:-.015em}
+.creditLine .credit{width:1.56em;height:1.56em;margin-right:2px}
+#shopBalance{justify-content:flex-end;font-size:20px;margin-top:3px}
+#shopBalance b{font-size:1.18em;letter-spacing:-.03em}
+#workshopBalance{flex:2;display:flex;align-items:center;line-height:1.3}
+#workshopBalance .creditLine{color:#eef2fa;font-size:15px}
+#workshopBalance .credit{width:25px;height:25px}
+#workshopBalance .receipt,#shopBalance .receipt{font-size:12px;color:#c0ccdf;line-height:1;font-weight:500;pointer-events:none;animation:spend 2s both}
+#shopBalance .receipt{position:absolute;right:0;top:100%}
+.credit.charged{animation:turnCredit .79s var(--yta-ease)}
+@keyframes spend{0%{opacity:0;transform:translateY(6px)}16%,77%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-5px)}}
+@keyframes turnCredit{0%{transform:perspective(180px) rotateY(-135deg) scale(.8)}to{transform:perspective(180px) rotateY(0deg)}}
+.tuning #install.purchased,.editions .edition.purchased{position:relative;isolation:isolate;overflow:hidden;opacity:1;color:#f6fbff;border-color:#bfd7fc69;background:linear-gradient(112deg,#6a85b230,#8497af33);box-shadow:inset 0 0 0 1px #ccdef93b;line-height:1.22}
+.purchased svg,.goalIndex svg{width:1.23em;height:1.23em;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+.purchased svg{display:inline-block;vertical-align:-.25em;margin-right:6px}
+.purchased:after{content:'';position:absolute;inset:0;background:linear-gradient(111deg,transparent 31%,#d4e7ff23 48%,#ffffff45 53%,transparent 66%);animation:polish 1.08s .03s both;pointer-events:none}
+@keyframes polish{from{transform:translateX(-85%)}to{transform:translateX(85%)}}
+.buildStats b.tuned{animation:tuned .97s .25s both}
+@keyframes tuned{45%{color:white;text-shadow:0 0 11px #92b8ffc4}}
+#panel.career .boardTabs button{line-height:1.22;letter-spacing:-.012em}
+#panel.career .goals{display:grid;padding:0;list-style:none;margin:0}
+.goals>li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:17px;padding:16px 4px}
+.goals>li+li{border-top:1px solid #e3e9fd18}
+.goalIndex{height:2.43em;width:2.43em;display:grid;place-items:center;border:1px solid #e1eaff28;background:linear-gradient(145deg,#e5ebf411,#eef4ff06);border-radius:50%;font:510 13px Geist;color:#b4bece}
+.collected .goalIndex{background:linear-gradient(#fff,#aebaca);color:#11131b}
+.goalCopy b{display:block;letter-spacing:-.02em;font-size:16px;font-weight:570;margin-bottom:.14em}
+.goalCopy small,.goalValue small{display:block;line-height:1.38}
+.goalTrack{height:3px;margin-top:11px;background:#a6bdd724;border-radius:4px;overflow:hidden}
+.goalTrack i{display:block;height:100%;background:linear-gradient(100deg,#7f93b5,#f5f8ff);transform-origin:left;animation:grow .7s var(--yta-ease)}
+.goalValue{text-align:right;justify-self:end}
+.goalValue strong{white-space:nowrap;font-size:15px;letter-spacing:-.02em;gap:5px;font-weight:600;line-height:1.4}
+.goalValue small{margin-top:5px}
+#awardNotice{position:absolute;left:3.12vw;top:max(13.5vh,79px);gap:9px;background:linear-gradient(96deg,#090e17bf,#0b142098 62%,transparent);color:#f4f7fc;line-height:1.1;pointer-events:none;padding:8px 2.1em 8px 9px;border-left:1px solid #d1e2ffab;max-width:27vw;text-shadow:0 1px 3px #131926;font-size:clamp(12px,1.04vw,20px)}
+#checkBody:not([hidden])~#awardNotice{margin-top:38px}
+#awardNotice .credit{width:2.3em;height:2.3em}
+#awardNotice small{display:block;color:#dddfe9;line-height:1.4;font-size:.87em}
+#awardNotice b{display:block;font-size:1.21em;letter-spacing:-.02em;font-weight:600}
+@media(max-width:740px){
+ #workshopBalance .receipt,#shopBalance .receipt{display:none}
+ #panel.career .boardTabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #panel.career .boardTabs button{font-size:11px;padding:9px 1px}
+ #shopBalance{font-size:14px}
+ .goals>li{gap:9px;padding:11px 0}.goalIndex{font-size:10px}.goalValue strong{font-size:12px}.goalCopy b{font-size:14px}
+ #awardNotice{gap:5px;top:64px;padding:5px 15px 5px 4px;max-width:39vw;font-size:11px}
+ #awardNotice .credit{width:1.9em;height:1.9em}
+}
+@media(max-width:445px){
+ .goals>li{grid-template-columns:1fr auto}.goalIndex{display:none}.goalValue .credit{width:16px;height:16px}
+ #shopBalance{font-size:12px}.careerHead{flex-wrap:wrap}
+ #workshopBalance .creditLine{font-size:13px}
+}
+@media(max-height:690px){.goals>li{padding-block:10px}#panel.career .boardTabs{margin-block:13px}}
+@media(prefers-reduced-motion:reduce){
+ .credit.charged,.purchased:after,.buildStats b.tuned,.goalTrack i{animation:none}
+ .purchased:after,.receipt{display:none!important}
+}

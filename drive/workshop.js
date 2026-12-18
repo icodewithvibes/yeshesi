@@ -1,3 +1,4 @@
+import {countTo} from './wallet.js'
 import {partsCatalog,buildStats,price} from './upgrades.js'
 import {mass} from './contact.js'
 import {clamp,mod,specs} from './sim.js'
@@ -122,9 +123,20 @@ export function upgradePanel(root,cfg,career,changed,preview){
   }
   root.querySelector('#install').onclick=()=>{
    if(disabled||!career.fit(car,key,choice))return
-   notice=names(p)+' · '+numeral[choice]+' installed'
-   if(key==='boost'&&choice)notice+='  ·  Hold Shift above 20 mph'
-   changed();render('[data-stage="'+choice+'"]',current)
+   const from=p.values[current],to=p.values[choice]
+   notice=key==='boost'?from+' s → '+to+' s'+(choice?'   ·   Hold Shift above '+(cfg.units?'32 km/h':'20 mph'):'   ·   Boost removed'):
+    key==='power'||key==='turbo'?old[0]+' → '+next[0]+' HP   ·   '+old[2]+' → '+next[2]+(cfg.units?' km/h':' mph'):
+    key==='light'?old[1]+' → '+next[1]+' kg   ·   '+to+'% lighter':
+    from+'% → '+to+'% '+p.unit+'   ·   '+names(p)+' '+numeral[choice]
+   changed(cost);render('[data-stage="'+choice+'"]',current)
+   const confirm=root.querySelector('#install')
+   confirm.classList.add('purchased')
+   confirm.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 10 4 4 10-10"/></svg>Installed'+(cost?' · '+fmt(cost)+' CR paid':choice?' · Owned':' · Stock')
+   const stats=root.querySelectorAll('.buildStats b')
+   for(let i=0;i<stats.length;i++)if(next[i]!==old[i]){
+    countTo(stats[i],+old[i],+next[i],i===3?1:0,268)
+    stats[i].classList.add('tuned')
+   }
   }
   if(focus)root.querySelector(focus)?.focus({preventScroll:true})
  }

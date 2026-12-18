@@ -16,6 +16,25 @@ const limit=999999999
 const whole=(x,max=limit)=>Number.isSafeInteger(x)&&x>=0&&x<=max
 const id=()=>Math.random().toString(36).slice(2,10).padEnd(8,'0')
 const key='yeshesi.career.v1'
+// All three goals are evaluated on local, scored actions only. Store the
+// paid flags with the wallet in the same write. A rejoin, a different car
+// or a second run must not be able to claim a completed goal again.
+export const utcDay=()=>Math.floor(Date.now()/86400000)
+const tally=['passes','precise','cuts','chain','races']
+function readProgress(row,day){
+ const valid=whole(row?.day)&&row.day>=day
+ const values={day:valid?row.day:day,paid:valid&&whole(row.paid,7)?row.paid:0}
+ for(const key of tally)values[key]=valid&&whole(row[key],1e6)?row[key]:0
+ return values
+}
+function targets(day){
+ const passes=[5,6,7][day%3],chain=[6,8,7][day%3]
+ return [
+  ['passes',passes,140,'On the move','Pass '+passes+' cars across scored drives'],
+  day%2?['precise',3,220,'Precision','Earn three threads, cuts or splits']:['cuts',2,220,'Lane change','Link two cuts or splits across drives'],
+  ['chain',chain,320,'Full stride','Build a '+chain+'-pass chain or finish a Formula race']
+ ]
+}
 export class Career{
  constructor(storage){
   this.storage=storage
@@ -24,6 +43,7 @@ export class Career{
   this.driver=/^[a-z0-9]{8}$/.test(data.driver)?data.driver:id()
   this.xp=whole(data.xp)?data.xp:0
   this.credits=whole(data.credits)?data.credits:0
+  this.goals=readProgress(data.goals,utcDay())
   this.owned=editions.map((_,i)=>data.owned?.[i]===true)
   this.garage={}
   for(let car=0;car<specs.length;car++){
@@ -43,8 +63,38 @@ export class Career{
  get remaining(){return (floors[this.rank+1]||this.xp)-this.xp}
  get fraction(){return this.remaining?(this.xp-floors[this.rank])/(floors[this.rank+1]-floors[this.rank]):1}
  save(){
-  const {driver,xp,credits,owned,boards,garage}=this
-  try{this.storage.setItem(key,JSON.stringify({driver,xp,credits,owned,boards,garage}));this.temporary=false}catch{this.temporary=true}
+  const {driver,xp,credits,owned,boards,garage,goals}=this
+  try{this.storage.setItem(key,JSON.stringify({driver,xp,credits,owned,boards,garage,goals}));this.temporary=false}catch{this.temporary=true}
+ }
+ // UI can read the current set without changing the run or paying again.
+ daily(){
+  const day=utcDay()
+  if(day>this.goals.day)this.goals=readProgress(null,day)
+  const g=this.goals
+  return targets(g.day).map(([key,total,bonus,title,detail],i)=>{
+   const done=Boolean(g.paid&(1<<i))
+   return {key,total,bonus,title,detail,done,count:done?total:Math.min(total,g[key])}
+  })
+ }
+ advance(tag,chain=0){
+  const items=this.daily(),g=this.goals
+  if(tag==='race')g.races=1
+  else{
+   g.passes=Math.min(99,g.passes+1)
+   if(tag==='THREAD'||tag==='CUT'||tag==='SPLIT')g.precise=Math.min(99,g.precise+1)
+   if(tag==='CUT'||tag==='SPLIT')g.cuts=Math.min(99,g.cuts+1)
+   if(whole(chain))g.chain=Math.max(g.chain,Math.min(chain,99))
+  }
+  this.bonus=0;this.goalName=''
+  for(const [i,{key,total,bonus,title,done}] of items.entries()){
+   if(done||g[key]<total&&!(key==='chain'&&g.races))continue
+   g.paid|=1<<i
+   this.goalName=this.bonus?'Multiple goals':title
+   this.bonus+=bonus
+  }
+  this.bonus=Math.min(this.bonus,limit-this.credits)
+  this.credits+=this.bonus
+  return this.bonus
  }
  build(car){
   if(whole(car,specs.length-1))return this.garage[car]??={owned:{},fitted:{}}
@@ -64,15 +114,16 @@ export class Career{
  }
  racePay(laps,position,count,penalty){
   if(!whole(laps,3)||laps<1||!whole(position,6)||!position||!whole(count,6)||position>count||!whole(penalty))return 0
-  const pay=laps*140+(count-position)*32+(penalty===0?70:0)
-  this.credits=Math.min(limit,this.credits+pay);this.xp=Math.min(limit,this.xp+Math.ceil(pay*.61))
+  const pay=Math.min(limit-this.credits,laps*140+(count-position)*32+(penalty===0?70:0))
+  this.credits+=pay;this.xp=Math.min(limit,this.xp+Math.ceil(pay*.61))
+  this.advance('race')
   this.save()
-  return pay
+  return pay+this.bonus
  }
  start(mode,room=false){
   this.mode=room?4:mode===4?-1:mode
   this.run=id();this.day=Math.floor(Date.now()/86400000)
-  this.earned=0;this.gained=0;this.lastPoints=0
+  this.earned=0;this.gained=0;this.lastPoints=0;this.bonus=0;this.bonuses=0;this.goalName=''
  }
  post(driver,rank,car,points,picture,name){
   const rows=this.boards[this.mode],time=Date.now()
@@ -88,14 +139,16 @@ export class Career{
   rows.length=Math.min(rows.length,10)
   return true
  }
- score(tag,points,car){
+ score(tag,points,car,chain=0){
+  this.bonus=0;this.goalName=''
   if(this.mode<0||!whole(points)||points<=this.lastPoints)return 0
   const delta=points-this.lastPoints
   this.lastPoints=points
-  const pay=Math.ceil(delta/6)+({SPLIT:35,CUT:25,THREAD:12}[tag]||0)
-  const xp=Math.ceil(delta/10)
-  this.gained+=xp;this.earned+=pay
-  this.credits=Math.min(limit,this.credits+pay);this.xp=Math.min(limit,this.xp+xp)
+  const pay=Math.min(limit-this.credits,Math.ceil(delta/6)+({SPLIT:35,CUT:25,THREAD:12}[tag]||0))
+  const xp=Math.min(limit-this.xp,Math.ceil(delta/10))
+  this.credits+=pay;this.xp+=xp
+  this.advance(tag,chain)
+  this.gained+=xp;this.earned+=pay+this.bonus;this.bonuses+=this.bonus
   if(this.mode===0||this.mode===4)this.post(this.driver,this.rank,car,points)
   this.save()
   return pay

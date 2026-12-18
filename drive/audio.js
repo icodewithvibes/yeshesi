@@ -3,6 +3,9 @@ import {underground,clamp} from './sim.js'
 import {loadBank,TrafficAudio,loop,baseRate} from './flyby.js'
 const change=(p,v,t,k=.04)=>p.setTargetAtTime(v,t,k)
 export class Motor{
+ context(){
+  return this.shared??=new AudioContext({latencyHint:'interactive'})
+ }
  cylinders(order,car){
   if(this.order===car)return
   this.order=car
@@ -61,7 +64,8 @@ export class Motor{
  start(){
   this.quiet=false
   if(this.ctx){this.ctx.resume();return}
-  const a=this.ctx=new AudioContext({latencyHint:'interactive'})
+  const a=this.ctx=this.context()
+  if(a.state==='suspended')a.resume().catch(()=>{})
   this.nearby=new TrafficAudio()
   this.prepare(a)
   const bus=this.bus=a.createGain(), master=this.master=a.createGain()

@@ -5,7 +5,7 @@ import {clamp,specs} from './sim.js'
 export const baseRate=id=>id>=20?8640:2880
 export const electric=id=>id===14||id===15
 const bulk=[.86,.79,.71,1.23,.72,.99,1.27,1.02,.86,1.11,.86,1.12,1,1.07,.95,1.44,.83,.91,.81,1,.73,.76,.75,.77]
-export async function loadBank(ctx,asset='drive/acoustics.ogg',seconds=56){
+export async function loadBank(ctx,asset='drive/acoustics.ogg',seconds=56,channels=1){
  const embedded=window.media?.[asset]
  for(let attempt=0;attempt<(embedded?1:2);attempt++){
   try{
@@ -14,7 +14,7 @@ export async function loadBank(ctx,asset='drive/acoustics.ogg',seconds=56){
    const bytes=await response.arrayBuffer()
    if(!bytes.byteLength)continue
    const bank=await ctx.decodeAudioData(bytes)
-   if(bank.duration>=seconds-.06&&bank.numberOfChannels===1)return bank
+   if(bank.duration>=seconds-.06&&bank.numberOfChannels===channels)return bank
   }catch{/* A cache miss or partial transfer can leave an empty buffer. */}
  }
  throw Error('Missing sound samples in '+asset)
