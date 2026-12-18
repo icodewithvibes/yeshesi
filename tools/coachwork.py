@@ -100,6 +100,13 @@ def export_shell():
   p=v.co
   n=smooth[tuple(round(a*50000) for a in p)] if k==10 and smooth else v.normal
   if n.dot(v.normal)<0:n=-n
+  if (k,c)==sculpt.heated:
+   # Glass uses the environment for colour. Store a flag, the distance
+   # down the rear pane, and transverse position in its free RGB bytes.
+   upper,lower=cars[V].roof[-2:]
+   row=round(255*max(0,min(1,(-p.y-upper)/(lower-upper))))
+   u=round(255*max(0,min(1,.5+.5*p.x)))
+   c=0xff0000 | (row<<8) | u
   out.extend(struct.pack('<3h3b4B',*[round(x*9000) for x in (p.x,p.z,-p.y)],*[round(x*127) for x in (n.x,n.z,-n.y)],c>>16,c>>8&255,c&255,k))
  for tri in sorted(me.loop_triangles,key=lambda t:list(slots)[t.material_index] in (11,27)):out.extend(struct.pack('<3H',*tri.vertices))
  if lite:

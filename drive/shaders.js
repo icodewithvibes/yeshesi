@@ -1,3 +1,4 @@
+import {beamPattern,wetVertex,wetProject,wetSurface} from './headlights.js'
 export const bend=`
  float d=-p.z;
  // Two horizontal bends and a crest, expressed in the tangent frame of the car.
@@ -7,6 +8,9 @@ export const bend=`
  if(inStudio<.5)p.y+=2.65*(sin(b+g)-sin(b)-g*cos(b));
 `
 export const vert=`
+#ifdef STREET
+${wetVertex}
+#endif
 attribute vec4 shade;
 uniform vec4 endDents,doorDents;
 uniform vec2 hubHeight;
@@ -95,6 +99,9 @@ void main(){
  ${bend}
  local=position;bodyNormal=normal;
  if(reflection>.5)p.y=-p.y;
+ #ifdef STREET
+ ${wetProject}
+ #endif
  wp=p;tc=uv;n=mat3(modelMatrix)*nn;type=shade.w==91.?63.:shade.w==92.?25.:shade.w;albedo=shade.rgb;
  vec4 eye=viewMatrix*vec4(p,1.);
 #ifdef VEHICLE
@@ -126,7 +133,7 @@ uniform vec3 projector,flameTone;
 uniform float rival;
 uniform vec3 flipTone;
 uniform vec3 paint,rimColor,accent,caliper,logoTone,tipTone,smokeTone,lightTone;
-uniform float polish,fiber,logoScale,logoInk,smokeLevel,aim,wrapScale;
+uniform float polish,fiber,logoScale,logoInk,smokeLevel,wrapScale;
 uniform vec2 buf,badgeFit;
 uniform float insignia,spray,special,sun;
 uniform sampler2D puddles;
@@ -151,6 +158,10 @@ varying float type;
 #endif
 float sat(float a){return clamp(a,0.,1.);}
 float sq(float a){return a*a;}
+${beamPattern}
+#ifdef STREET
+${wetSurface}
+#endif
 // Two very local lights, chosen on the CPU. A wide diffuse bounce follows
 // the sheet metal, a narrower lobe travels in the clear coat.
 vec3 reflectedCar(vec4 lamp,vec3 nrm,vec3 ray){
@@ -233,19 +244,11 @@ void main(){
  }
 #endif
  float alpha=1.;
- // Two projector lobes with a low-beam cutoff and softer peripheral spill.
  float direct=sun*(1.-inside);
- float ahead=max(0.,-wp.z-1.86);
- float sideDist=wp.x-px-aim*(ahead+1.86);
- float span=.52+ahead*(.127-.029*beam);
- float l=(sideDist+.625+.017*ahead)/span;
- float rbeam=(sideDist-.625-.044*ahead)/span;
- float lens=.58/(1.+l*l)+.68/(1.+rbeam*rbeam);
- float shoulder=.29/(1.+sq(sideDist/(.96+.34*ahead)));
- float reach=(1.-smoothstep(17.+beam*19.,59.+beam*43.,ahead))/(1.+sq(ahead/(26.+beam*27.)));
- float edge=projector.x+ahead*(.006*projector.y*30.-.011+.008*smoothstep(-.5,1.7,sideDist)+beam*.024)-projector.z*sideDist;
- float cutoff=1.-smoothstep(edge-.04,edge+.072+.003*ahead,wp.y);
- float head=(lens+shoulder)*reach*cutoff*smoothstep(.07,2.15,ahead)*(1.-direct*.91)*(1.-inStudio);
+ vec2 toPoint=wp.xz-vec2(px,0.);
+ float ahead=dot(toPoint,vec2(axis.y,-axis.x))-axis.w;
+ float sideDist=dot(toPoint,axis.xy);
+ float head=headlight(sideDist,ahead,wp.y,direct)*(1.-inStudio);
  float pool=mix(lit*lit,.5+.5*cos((z-4.)*.785398),inside);
  float express=1.-smoothstep(269.,307.,abs(mod(z-288.+1728.,3456.)-1728.));
  vec3 street=mix(vec3(.826,.913,1.),vec3(1.,.772,.544),max(express,max(inside,1.-smoothstep(265.,298.,abs(mod(z-1440.+1728.,3456.)-1728.)))));
@@ -308,8 +311,7 @@ void main(){
   col+=street*(.46+wet)*spec*(.071+.468*aggregate)*(.49+noise)*smoothstep(0.,7.,abs(wp.z))*(1.-direct*.78);
   float throwLight=pool/(1.+sq((x-5.4)*.32));
   col+=street*throwLight*(.073+wet*.076)*(.64+aggregate)*(1.-direct*.88);
-  float glint=wet*(1.-inside)/(1.+sq((abs(sideDist+.14*rNormal.x)-.64)/(.15+ahead*.031)));
-  col+=lightTone*head*((.148+.122*beam)*(.49+noise+stripe*.55)+glint*(.096+.37*grains))*(.87+night*.13);
+  col+=lightTone*head*litAsphalt(sideDist,max(0.,ahead),wet*(1.-inside),stripe,grains,rNormal.x)*(.87+night*.13);
   float streak=1./(1.+sq((x-6.47+rNormal.x*.88+.41*(noise-.32))*3.2));
   col+=street*streak*wet*(.116+.49*pool)*(.23+.92*noise)*(1.-direct*.76);
   if(inside>.001){
@@ -320,7 +322,13 @@ void main(){
    col+=vec3(.088,.061,.036)*inside*head;
   }
   if(wet>.0&&reflection<.5&&inside<.99){
-   vec2 st=gl_FragCoord.xy/buf;
+   #ifdef STREET
+    vec2 st=reflectionUV();
+    float available=coverage(st);
+   #else
+    vec2 st=gl_FragCoord.xy/buf;
+    float available=1.;
+   #endif
    float ripple=texture2D(road,vec2(tc.x*.414,z*.41+rainTime*.075)).r-.37;
    float grain=(noise-.36)*.018+ripple*.024;
    // Water fills the long tyre channels first. The lamp streaks broaden
@@ -331,22 +339,24 @@ void main(){
    float water=wet*(1.-inside)*(1.-smoothstep(64.,149.,dist));
    float channel=mix(.793,1.035,tracks);
    water*=channel;
+   // Suppress clamped edge pixels when turning past the last capture.
+   float mirrorFilm=water*available;
    if(sun>0.){
     // Sky and sunlit facades are broad daylight sources. Feeding them
     // through the nighttime lamp threshold causes a glowing blue road.
     // Preserve lane paint and let the dark aggregate show between pools.
-    float mirrorWeight=water*(.17+.45*fresnel)*(.48+.55*puddleMask)*(1.-.41*stripe);
+    float mirrorWeight=mirrorFilm*(.17+.45*fresnel)*(.48+.55*puddleMask)*(1.-.41*stripe);
     float luminance=dot(refl,vec3(.2126,.7152,.0722));
     vec3 ambient=mix(refl,vec3(luminance),.278)*vec3(.916,.909,.893);
     col=mix(col,ambient,mirrorWeight);
-    col+=water*max(refl-.85,vec3(0.))*.33;
+    col+=mirrorFilm*max(refl-.85,vec3(0.))*.33;
    }else{
     vec3 waterKey=vec3(.925,.937,.969);
-    col=col*(1.-water*.48)+refl*water*waterKey*(.381+.322*puddleMask)*(.432+.713*fresnel);
+    col=col*(1.-mirrorFilm*.48)+refl*mirrorFilm*waterKey*(.381+.322*puddleMask)*(.432+.713*fresnel);
     vec3 tails=texture2D(puddles,st+vec2(grain*.67,grain*4.2-.029)).rgb;
     vec3 stretch=texture2D(puddles,st+vec2(.42*grain,grain*6.8+.058)).rgb;
-    col+=.72*water*max(refl-.393,0.)+.52*water*max(tails-.486,0.);
-    col+=water*(.104*stretch+.54*max(stretch-.49,0.))*(.37+puddleMask);
+    col+=.702*mirrorFilm*max(refl-.393,0.)+.435*mirrorFilm*max(tails-.486,0.);
+    col+=mirrorFilm*(.104*stretch+.49*max(stretch-.49,0.))*(.37+puddleMask);
    }
    // Screen-space mirror supplies broad light. A long streak is evaluated
    // analytically at the reflected lamp for a bright core even on low.
@@ -715,6 +725,18 @@ void main(){
     col=col*.76+vec3(.704,.865,1.)*(.048*sweep+.084*glint+.042*fres);
    }
    alpha=clamp(.345+.168*g+.29*fres+.125*rolloff,.33,.91);
+   if(albedo.r>.998){
+    // Nine fine demister filaments, filtered by their actual footprint.
+    // Their coordinates are baked onto the curved rear glass in Blender.
+    float row=(albedo.g-.23)/.08325;
+    float dx=abs(albedo.b-.5);
+    float px=max(fwidth(row),.008);
+    float wire=abs(row-floor(row+.5));
+    float band=(1.-smoothstep(.015,.019+.71*px,wire))*min(1.,.037/px);
+    band*=1.-smoothstep(.32,.74,px);
+    band*=1.-smoothstep(.237,.268,dx);
+    if(row>-.48&&row<8.48)col=mix(col,vec3(.145,.094,.069),band*.59);
+   }
   }
   if(hero>.5&&special>.5&&insignia>1.5&&local.x*(cameraPosition.x-wp.x+local.x)>.18&&abs(local.x)>.635&&abs(N.x)>.31&&(k==10||k==11||k==25)){
    // One projector per quarter so glass, wheel flares and paint align across panel gaps.
@@ -1110,8 +1132,14 @@ void main(){
  float haze=1.-exp(-dist*(.0021+.0127*mist+.002*storm));
  if(k>=66&&k<=83){
   float bright=max(col.r,max(col.g,col.b));
-  haze*=1.-smoothstep(.36,.96,bright)*.621;
- }
- col=mix(col,fog,sat(haze+smoothstep(315.,544.,dist)*.55));
+  // Preserve contrast across the entire face. Adding a second haze
+  // factor used to turn the last tower into a flat slab with floating
+  // lit windows. Let the whole building approach the sky together.
+  float nightGlow=smoothstep(.36,.96,bright)*(1.-.67*direct);
+  float horizon=smoothstep(318.,548.,dist);
+  haze=mix(haze*(1.-nightGlow*.62),.84-.19*nightGlow,horizon*(1.-mist));
+  fog*=mix(vec3(1.),vec3(.708,.766,.851),horizon*(1.-direct)*(1.-mist));
+ }else haze+=smoothstep(315.,544.,dist)*.55;
+ col=mix(col,fog,sat(haze));
  gl_FragColor=vec4(col,alpha);
 }`

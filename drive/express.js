@@ -1,9 +1,11 @@
+import {beamPattern,wetVertex,wetProject,wetSurface} from './headlights.js'
 import {bend} from './shaders.js'
 
 // The highway has a fixed orientation. Put elevation, atmospheric attenuation,
 // street temperature, lamp pools and atlas addresses on its existing vertices.
 // Leave sharply changing details (beams, paint, light streaks) per pixel.
 export const streetVertex=`
+${wetVertex}
 attribute vec4 shade;
 uniform float travel,inStudio,reflection,night,sun,mist,storm;
 varying vec3 wp;
@@ -15,6 +17,7 @@ void main(){
  vec3 p=position+modelMatrix[3].xyz;
  ${bend}
  if(reflection>.5)p.y=-p.y;
+ ${wetProject}
  wp=p;N=normal;coating=shade;tc=uv;
  float z=travel-p.z;
  float haze=length(p-cameraPosition)*(.0021+.0127*mist+.002*storm);
@@ -78,9 +81,10 @@ void main(){
 }`
 export const express=common+`
 uniform sampler2D forest,city,wall,road,puddles,grainRoad,panels,tiles,signs,tree;
-uniform float px,aim,beam;
+uniform float px,beam;
 uniform vec3 projector,lightTone;
-uniform vec2 buf;
+${beamPattern}
+${wetSurface}
 void main(){
  int k=int(coating.w+.5);
  mediump float inside=env.x;
@@ -113,17 +117,10 @@ void main(){
   mediump vec3 tint=mix(vec3(.8,.91,1.06),vec3(1.13,.88,.68),inside);
   tint=mix(tint,vec3(1.04,1.012,.971),day);
   mediump float lux=(.388+.222*lit)*night+.28*inside+day*(.536-.167*lit);
-  mediump float ahead=max(0.,-wp.z-1.86);
-  mediump float side=wp.x-px-aim*(ahead+1.86);
-  mediump float head=0.;
-  if(ahead>0.&&ahead<103.){
-   mediump float span=1./(.52+ahead*(.127-.029*beam));
-   mediump float lens=.58/(1.+sq((side+.625+.017*ahead)*span))+.68/(1.+sq((side-.625-.044*ahead)*span));
-   mediump float reach=(1.-smoothstep(17.+beam*19.,59.+beam*43.,ahead))/(1.+sq(ahead/(26.+beam*27.)));
-   mediump float edge=projector.x+ahead*(.18*projector.y-.011+.008*smoothstep(-.5,1.7,side)+beam*.024)-projector.z*side;
-   mediump float cutoff=1.-smoothstep(edge-.04,edge+.072+.003*ahead,wp.y);
-   head=(lens+.29/(1.+sq(side/(.96+.34*ahead))))*reach*cutoff*smoothstep(.07,2.15,ahead)*(1.-day*.91);
-  }
+  vec2 toPoint=wp.xz-vec2(px,0.);
+  mediump float ahead=dot(toPoint,vec2(axis.y,-axis.x))-axis.w;
+  mediump float side=dot(toPoint,axis.xy);
+  mediump float head=headlight(side,ahead,wp.y,day);
   if(k==1){
    vec2 uv=vec2(tc.x,z);
    // Two different asphalt scales feed colour, channel wetness and ripple
@@ -146,24 +143,24 @@ void main(){
    rays+=wet*(.116+.49*pool)*(.23+.92*noise)/(1.+sq((x-6.47+delta.x*.88+.41*(noise-.32))*3.2));
    rays+=inside*wet*(.16+.46*pool)*(.61+noise)/(1.+sq(2.43*(x-6.073+delta.x*.82)));
    c+=street*rays*(1.-day*.785);
-   mediump float glint=wet*(1.-inside)/(1.+sq((abs(side+.14*delta.x)-.64)/(.15+ahead*.031)));
-   c+=lightTone*head*((.148+.122*beam)*(.49+noise+stripe*.55)+glint*(.096+.37*noise));
+   c+=lightTone*head*litAsphalt(side,max(0.,ahead),wet*(1.-inside),stripe,noise,delta.x);
    if(wet>0.&&inside<.99){
-    vec2 st=gl_FragCoord.xy/buf;
+    vec2 st=reflectionUV();
     mediump float grain=(noise-.36)*.026+delta.y*.017;
     mediump vec2 flow=vec2(grain*.51,grain*2.5)+delta*vec2(.007,.026);
     mediump vec3 mirror=texture2D(puddles,st+flow).rgb;
     mediump float mask=smoothstep(.21,.46,poolGrain);
     mediump float fresnel=sq(1.-sat(abs(normalize(wp-cameraPosition).y)));
     mediump float water=wet*(1.-inside)*(1.-smoothstep(64.,149.,-wp.z))*(.793+.242*tracks);
+    mediump float film=water*coverage(st);
     if(day>.01){
      mediump float lum=dot(mirror,vec3(.2126,.7152,.0722));
-     c=mix(c,(.722*mirror+.278*lum)*.91,water*(.17+.45*fresnel)*(.48+.55*mask)*(1.-.41*stripe));
-     c+=water*max(mirror-.85,vec3(0.))*.33;
+     c=mix(c,(.722*mirror+.278*lum)*.91,film*(.17+.45*fresnel)*(.48+.55*mask)*(1.-.41*stripe));
+     c+=film*max(mirror-.85,vec3(0.))*.33;
     }else{
      mediump vec3 tails=texture2D(puddles,st+vec2(grain*.61,grain*5.+.042)).rgb;
-     c=c*(1.-water*.48)+mirror*water*(.363+.303*mask)*(.432+.713*fresnel);
-     c+=water*(.72*max(mirror-.393,0.)+.97*max(tails-.481,0.)+.103*tails);
+     c=c*(1.-film*.48)+mirror*film*(.363+.303*mask)*(.432+.713*fresnel);
+     c+=film*(.72*max(mirror-.393,0.)+.78*max(tails-.481,0.)+.103*tails);
     }
     float ratio=8.19/max(cameraPosition.y,.43);
     float spread=mod(z+(cameraPosition.z-wp.z)*ratio+12.,24.)-12.;

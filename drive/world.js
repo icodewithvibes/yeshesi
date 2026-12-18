@@ -1,3 +1,4 @@
+import {roadBasis} from './headlights.js'
 import {reflectionPass} from './pacing.js'
 import {express,streetVertex,foliage} from './express.js'
 import {silhouette} from './silhouette.js'
@@ -248,7 +249,7 @@ export class Road {
   U.tree={value:drawing(1024,1024,towerAds)}
   U.buf={value:new T.Vector2()};U.puddles={value:null};U.probe={value:null}
   for(const key of ['flipTone','logoTone','tipTone','smokeTone','lightTone','flameTone'])U[key]={value:new T.Color()}
-  for(const key of ['rival','polish','fiber','logoScale','logoInk','smokeLevel','puff','backfire','tipFinish','aim','wrapScale'])U[key]={value:0}
+  for(const key of ['rival','polish','fiber','logoScale','logoInk','smokeLevel','puff','backfire','tipFinish','wrapScale'])U[key]={value:0}
   U.caliper={value:new T.Color()};U.rimColor={value:new T.Color()};U.accent={value:new T.Color()}
   for(const key of ['finish','design','glassTint','reflection','probeReady','rainTime','inStudio','mist','storm'])U[key]={value:0}
   this.poolRT=new T.WebGLRenderTarget(512,288)
@@ -306,6 +307,10 @@ export class Road {
   this.fastRoads=[street(express),street(foliage,true),street(foliage,true,true)]
   U.tail={value:new T.Vector4()}
   U.projector={value:new T.Vector3()}
+  U.axis={value:new T.Vector4(1,0,.62,2)}
+  U.blocker={value:new T.Vector4()}
+  U.waterView={value:new T.Matrix4()}
+  this.wetCamera=new T.Matrix4();this.wetBasis=new T.Matrix4();this.reflectRay=new T.Matrix4()
   this.vinyl=new VinylShelf(U)
   this.U=U
   this.installation=new Installation(this)
@@ -596,12 +601,22 @@ export class Road {
   const dims=profile[this.cfg.car]
   this.U.studioFit.value.set(fit?.head[0]??.62,fit?.tail[0]??.59,fit?.L??dims[0])
   src[0].set(0,0,0,0);src[1].set(0,0,0,0)
+  const blocker=this.U.blocker.value,axis=this.U.axis.value
+  blocker.set(0,60,0,0)
   if(menu)return
   let left=256,right=256
   for(let group=0;group<2;group++)for(const t of group?d.remotes:d.traffic){
    const z=d.s-t.s
-   if(Math.abs(z)>16||(group?t.stale||t.away||t.pending:d.follower&&t.synced===false))continue
+   if(Math.abs(z)>42||(group?t.stale||t.away||t.pending:d.follower&&t.synced===false))continue
    const x=t.x-d.x,r2=x*x+z*z
+   const dist=x*axis.y-z*axis.x-axis.w
+   if(dist>1.2&&dist<blocker.y&&dist<38){
+    const side=x*axis.x+z*axis.y
+    const width=(t.width||.96)+Math.min(.71,Math.abs((group?t.yaw:t.rot+t.spin)-d.yaw-d.spin)*1.37)
+    const cover=clamp((width+1.36+.082*dist-Math.abs(side))*.92)*clamp((38-dist)*.134)
+    if(cover>.04)blocker.set(side,dist,width,cover*.83)
+   }
+   if(Math.abs(z)>16)continue
    if(r2>=(x>0?right:left))continue
    if(x>0)right=r2;else left=r2
    const f=fitted[t.model],shape=profile[t.model],front=z>0
@@ -610,7 +625,7 @@ export class Road {
    const end=f?.lampZ[+!front]??shape[0]*(front?-1:1)
    const a=group?t.yaw:t.rot+t.spin,c=Math.cos(a),s=Math.sin(a)
    const fade=1-clamp((r2-70)/186)
-   src[+(x>0)].set(t.x+side*c-end*s,light?.[1]??(front?.67:shape[4]),z+end*c,(front?-1:1+t.brake*1.78)*fade)
+   src[+(x>0)].set(t.x+side*c-end*s,light?.[1]??(front?.67:shape[4]),z+end*c+side*s,(front?-1:1+t.brake*1.78)*fade)
   }
  }
  render(d,view,menu,time,dt){
@@ -629,7 +644,6 @@ export class Road {
   rgb(bulb[cfg.lamps],U.lightTone.value)
   U.logoScale.value=cfg.logoScale*.01;U.logoInk.value=+(cfg.logo>=0)
   U.wrapScale.value=cfg.wrapScale*.01
-  U.aim.value=menu?0:clamp((d.yaw+d.spin)*.79+d.steer*.029,-.4,.4)
   const slip=menu?(this.previewSmoke?.53+.21*Math.sin(time*2.35):0):clamp((Math.abs(d.lat)-3.6)*.19+Math.abs(d.spin)*2.2+d.brake*d.brake*.95)*clamp(d.v*.067)
   U.smokeLevel.value=approach(U.smokeLevel.value,cfg.cloud*.58*slip,slip>.08?9:3,dt)
   this.room.visible=menu;this.room.position.x=d.x;U.inStudio.value=+menu
@@ -649,7 +663,11 @@ export class Road {
   U.beam.value=approach(U.beam.value,+bright,36,dt)
   const fit=fitted[cfg.car]
   const h=fit?.head[1]??[.556,.406,.57,.718,.489,.557,.827,.61,.47,.621,.634,.68,.548,.521,.564,.537][cfg.car]
-  U.projector.value.set(h,menu?0:d.pitch,menu?0:d.roll)
+  const angle=menu?0:d.yaw+d.spin
+  const nose=fit?-fit.lampZ[0]:profile[cfg.car][0]-.088
+  const sprung=menu?0:d.bounce+d.pitch*nose*.64
+  U.axis.value.set(Math.cos(angle),Math.sin(angle),fit?.head[0]??(cfg.car===15?.813:.616),nose)
+  U.projector.value.set(h+sprung,menu?0:clamp(d.pitch,-.054,.054),menu?0:d.roll+d.kick*.39)
   U.puff.value=cfg.plume/100
   U.tipFinish.value=cfg.tipFinish
   U.tail.value.set(outlets[cfg.car],fit?.outletZ??profile[cfg.car][0]+.164,fit?Math.max(0,fit.tip[2]-1):1,fit?.outletY??.237)
@@ -765,7 +783,10 @@ export class Road {
   const probeEvery=menu?4:lean?.181:low?.058:cheap?.030:paced?.017:.062
   const glassDelay=lean?.091:cheap?(low?.057:this.scale<.85?.045:.031):paced?.023:.016
   const glassAge=time-(this.wetAt??-1)
-  const tube=Math.abs(mod(d.s,1728)-864)<117
+  const tubeOffset=mod(d.s,1728)-864
+  // The longest wet reflection reaches 149 m. While it and the camera
+  // both lie under the arch there is no open sky to sample.
+  const tube=tubeOffset> -248&&tubeOffset<124
   let glass=menu?!seating&&!drivingSeat:U.wet.value>0&&!tube&&(glassAge>glassDelay||this.lastView!==view)
   const probeAge=time-this.lastCapture
   const mirrorAge=time-this.cabin.lastMirror,mirrorEvery=lean?.092:cheap?.057:.032
@@ -876,16 +897,41 @@ export class Road {
    U.puddles.value=null;U.reflection.value=1
    const trim=this.track.filter(m=>m.visible&&(m.position.z< -(cheap?64:paced?102:158)||m.position.z>120))
    for(const m of trim)m.visible=false
-   const culled=this.pool.filter(o=>o.car.visible&&Math.abs(o.car.position.z)>(cheap?55:paced?73:115))
+   // Tail lamps are reflected at the current contact points below.
+   // Putting our own mirrored bumper in this slower buffer imprinted the
+   // plate under the rear axle and slid it sideways on every turn.
+   const mirrorLimit=cheap?55:paced?73:115
+   const culled=this.pool.filter(o=>{
+    if(!o.car.visible)return false
+    const range=Math.abs(o.car.position.z)
+    // On the slower update interval nearby traffic changes too rapidly
+    // to mirror. Its beams, brake lights and shadows still run every frame.
+    return range>mirrorLimit||!menu&&(o.hero||lean&&exterior&&range<35)
+   })
    for(const o of culled){o.car.visible=false}
    if(paced)this.simplifyReflections(cheap?0:13)
    r.setRenderTarget(this.poolRT)
    r.render(this.scene,cam);this.lens.finishDepth(r)
+   this.wetDistance=d.s
+   this.wetCamera.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
    if(paced)this.restoreMainView()
    r.setRenderTarget(null)
    for(const m of trim)m.visible=true
    for(const o of culled){o.car.visible=true}
    U.puddles.value=this.poolRT.texture;U.reflection.value=0
+  }
+  if(!menu&&U.wet.value>0&&!tube&&Number.isFinite(this.wetDistance)){
+   const frame=U.waterView.value
+   if(glass)frame.copy(this.wetCamera)
+   else{
+    const eye=cam.position
+    // Project the current ray against the old skyline's virtual depth.
+    // Above the car we see mainly towers and sky. From a low seat the
+    // visible strip of wet road is dominated by nearby bumpers.
+    const h=(exterior?38:1.5)/Math.max(.6,eye.y)
+    const ray=this.reflectRay.set(1+h,0,0,-h*eye.x,0,1+h,0,-h*eye.y,0,0,1+h,-h*eye.z,0,0,0,1)
+    frame.multiplyMatrices(this.wetCamera,roadBasis(this.wetBasis,this.wetDistance,d.s)).multiply(ray)
+   }
   }
   // Finish every auxiliary view before touching the screen. On tile GPUs
   // switching out to the mirror between the lens and dash stores and then

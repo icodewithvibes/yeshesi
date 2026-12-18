@@ -13,6 +13,7 @@ metal=(25,0x999fa8)
 chrome=(25,0xc2c7d1)
 graphite=(25,0x48505c)
 glass=(11,0x0d1929)
+heated=(11,0x112339)
 clear=(27,0xccdeff)
 led=(12,0xf3fcff)
 red=(16,0xff190b)
@@ -358,7 +359,8 @@ class Skin:
             if surface==glass:
                 pad=min(.041,(hi-lo)*.037)
                 data=[lo+pad]+[z for z in zf if lo+pad<z<hi-pad]+[hi-pad]
-                self.grid([[arch(z,u) for u in cols] for z in data],surface)
+                rear=lo==c and not self.lite and not self.mid
+                self.grid([[arch(z,u) for u in cols] for z in data],heated if rear else surface)
                 for za,zb in [(lo,lo+pad),(hi-pad,hi)]:
                     self.grid([[arch(z,u) for u in cols] for z in [za,zb]],seal)
             else:self.grid([[arch(z,u) for u in cols] for z in zf],surface)
@@ -418,11 +420,8 @@ class Skin:
             x,y,z=arm[0]
             self.trace([(x,y,z),(x,y+.018,z+.023)],.024,black,self.count(9,5))
         if not self.lite:
-            # Rear demister and front wiper pair.
-            if not self.mid:
-                for t in samples(.23,.896,9):
-                    pts=[arch(mix(c,z1,t),u) for u in samples(-.718,.718,12)]
-                    self.trace([(x,y+.001,z) for x,y,z in pts],.0009,black,3)
+            # Record the rear demister on the curved glass, rather than
+            # crossing the window with 9 sub-pixel tubes. See export_shell.
             for s in (-1,1):
                 self.trace([(x,y+.013,z) for x,y,z in (arch(z0+.066+.061*t,s*(.027+.775*t)) for t in steps(13))],.008,black)
             if low or self.four or model in (7,12):
