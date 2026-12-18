@@ -26,7 +26,7 @@ async function main(){
   if(offline)await page.context().setOffline(true)
   await page.addInitScript(()=>{
    if(localStorage.getItem('yeshesi.name'))return
-   for(const [k,v] of Object.entries({name:'PaintTest','film.v1':'seen','notes.21':'seen','notes.22':'seen',
+   for(const [k,v] of Object.entries({name:'PaintTest','film.22':'seen','notes.21':'seen','notes.22':'seen',
     settings:JSON.stringify({car:10,bodyColor:0xe1e9f6,paint:-1,quality:1,volume:0,insignia:0})}))localStorage.setItem('yeshesi.'+k,v)
   })
   const boot=async()=>{

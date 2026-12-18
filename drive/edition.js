@@ -8,7 +8,8 @@ const mime={bin:'application/octet-stream',webp:'image/webp',jpg:'image/jpeg',pn
 const pieceSize=768*1024
 export const bundled=typeof document!=='undefined'&&!!document.querySelector('script.soundPiece')
 const check=ok=>{if(!ok)throw Error('Incomplete game files')}
-export const gamePath=p=>p==='index.html'||typeof p==='string'&&/^drive\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|css|bin|webp|jpg|png|mp4|ogg|woff2|txt)$/.test(p)
+// Keep the old teaser URL valid for cached clients without bundling it twice.
+export const gamePath=p=>p==='index.html'||typeof p==='string'&&p!=='drive/rebuilt.mp4'&&/^drive\/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:js|css|bin|webp|jpg|png|mp4|ogg|woff2|txt)$/.test(p)
 function encode(bytes){
  if(bytes.toBase64)return bytes.toBase64()
  let binary=''

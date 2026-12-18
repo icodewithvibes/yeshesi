@@ -2,7 +2,9 @@
 
 [Play YesHesi](https://icodewithvibes.github.io/yeshesi/) · [Game menu](https://icodewithvibes.github.io/) · [Design and references](DESIGN.md)
 
-An original WebGL 2 driving game. Pick a nickname, choose one of 19 road cars in **My cars** and press **Drive**. Use **Race** to take one of four single-seaters to Monza. The garage has a short before-and-after film and a **What’s new** preview. Press **U** in the garage for the full notes and a shortcut to Rewards.
+An original WebGL 2 driving game. Pick a nickname, choose one of 19 road cars in **My cars** and press **Drive**. Use **Race** to take one of four single-seaters to Monza.
+
+[The rebuild](drive/rebuild22.mp4) opens once on each browser for both new and returning drivers. The 64-second film starts muted. Choose **Sound on** for the original score and game audio, select a chapter to jump ahead or choose **Enter garage** to skip. Direct room invitations come first. Press **U** in the garage to replay the film, read the full notes or open Rewards.
 
 ## Pacific Loop
 
@@ -101,5 +103,6 @@ Start the source with `python -m http.server 8239 --bind 127.0.0.1` and open [th
 - `node tools/multiplayer-test.cjs http://127.0.0.1:8241/` runs seven isolated Chrome profiles and a guest who tries to enter the full room. This test needs the live signaling and relay services. It uses separate test rooms, forces two relay paths, delays updates and drops one pose in sixteen. Run it separately from frame measurements.
 - `node tools/separation-test.cjs http://127.0.0.1:8241/` checks long gaps, missing packets, independent pause, manual regroup and a room restart in Chrome. Set `RELAY=1` to force the slow guest onto the room relay. Set `TRAFFIC=1` to check occupied stretches of highway and the transition to solo play when the host leaves.
 - `node tools/vinyl-test.cjs http://127.0.0.1:8241/` checks all ten new vinyls, color controls, fit, layering and save restoration. Pass an offline HTML path to check the portable edition instead.
+- `node tools/launch-test.cjs http://127.0.0.1:8242/` checks returning players, sound, chapters, six screen sizes, skipping, replay, room invites and failed downloads. Use a server with HTTP byte ranges for video seeking, the public game link or the standalone HTML file.
 - `node tools/benchmark.cjs http://127.0.0.1:8240/ http://127.0.0.1:8241/` compares two locally served revisions in Chrome with Playwright. It reports frame intervals, GPU queries where supported, scene geometry and render width. By default it pins both scenes to 1366 × 768. Set `AUTO_SCALE=1` for a separate adaptive-resolution test or `CPU=5` for Chrome's fivefold CPU slowdown. The harness blocks outside connections. Appending `?bench` to a development URL exposes the simulation and frame timings for tests.
 - `blender -b --factory-startup --python-exit-code 1 -P tools/coachwork.py` regenerates the 19 bodies, cabins and reduced traffic meshes. Tested with Blender 5.3. This replaces the generated Blender project and binaries. The game adds wheels, paint, accessories and upgrades at runtime. The single-seaters are built in `drive/single-seater.js`.

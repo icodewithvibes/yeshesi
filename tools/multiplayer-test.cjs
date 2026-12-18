@@ -33,6 +33,7 @@ async function main(){
    localStorage.setItem('yeshesi.name',name)
    localStorage.setItem('yeshesi.picture',String(4+i))
    localStorage.setItem('yeshesi.film.v1','seen')
+   localStorage.setItem('yeshesi.film.22','seen')
    localStorage.setItem('yeshesi.settings',JSON.stringify({
     car:[10,9,6,8,12,15,16,18][i],bodyColor:[0x161b23,0x9a0b13,0xfbfbfb,0x1a428c,0x7f848b,0x838690,0xe0a230,0xfafafa][i],
     quality:1,volume:0,density:1,camera:0,start:0

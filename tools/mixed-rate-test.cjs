@@ -14,7 +14,7 @@ const url=process.argv[2]||'http://127.0.0.1:8241/',prefix=process.env.OUT||'pai
   p.on('pageerror',e=>{if(errors.length<3)console.log('ERROR',e.stack);errors.push(e.message)})
   await p.addInitScript(({i,relay})=>{
    localStorage.setItem('yeshesi.name',['Alpine','Ridge'][i])
-   localStorage.setItem('yeshesi.film.v1','seen')
+   localStorage.setItem('yeshesi.film.22','seen')
    localStorage.setItem('yeshesi.settings',JSON.stringify({quality:i?1:2,camera:0,density:3,volume:0,wet:1,car:i?9:10,bodyColor:i?0x9f071e:0x999fac}))
    if(i){
     const raf=requestAnimationFrame.bind(window)

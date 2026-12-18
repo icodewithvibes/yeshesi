@@ -426,6 +426,7 @@ function garage(){
  trim(false)
  if(!inRoom)record()
  state('menu');d.reset();updateMenu()
+ if(pendingFilm)movie()
 }
 let inspection,cameraBefore
 function inspect(){
@@ -657,7 +658,7 @@ function preview(manual){
  if(manual){
   clearTimeout(newsTimer);box.hidden=true
   section='choice'
-  dialog('<div class="updateTitle"><h2>What’s new</h2><button id="closeNews">Done</button></div><div class="updateList">'+updates.map(([,name,,detail])=>
+  dialog('<div class="updateTitle"><h2>What’s new</h2><button id="closeNews">Done</button></div><button class="wide" id="watchFilm">Watch The rebuild &nbsp; · &nbsp; 1:04</button><div class="updateList">'+updates.map(([,name,,detail])=>
    '<article><img alt=""><div><b>'+name+'</b><p>'+detail+'</p></div></article>').join('')+
    '</div><button id="openPrizes" class="wide primary">View rewards</button>')
   panel.querySelectorAll('.updateList img').forEach((img,i)=>{
@@ -665,6 +666,7 @@ function preview(manual){
    img.src=window.media?.[url]||url
   })
   $('closeNews').onclick=back
+  $('watchFilm').onclick=movie
   $('openPrizes').onclick=()=>{back();$('balance').click()}
   return
  }
@@ -681,27 +683,72 @@ function preview(manual){
  next()
 }
 $('news').onclick=()=>preview(true)
+// A film has its own release key. Reading the short patch notes or seeing
+// the original comparison never suppresses a new premiere.
+const filmKey='yeshesi.film.22'
+const chapters=[[0,'Origins'],[8,'Garage'],[12,'Vinyls'],[25,'Upgrades'],[32,'Rewards'],[37,'Online'],[41,'Cameras'],[48,'Impacts'],[52,'Racing']]
+let pendingFilm=false
+function sawFilm(){try{return !!storage?.getItem(filmKey)}catch{return false}}
+function markFilm(){try{storage?.setItem(filmKey,'seen')}catch{}}
 function movie(){
- section='movie'
- dialog('<small>NIGHTSHIFT EXPRESS &nbsp; / &nbsp; YESHESI</small><h2>We rebuilt the whole game.</h2><video id="reel" playsinline muted autoplay controls aria-label="Original and rebuilt gameplay"></video><p>19 road cars, four Formula cars and highway rooms for seven. Earn credits and watch your upgrades go in.</p><button class="wide primary" id="skipFilm">Enter garage</button>')
- const video=$('reel')
- video.src=window.media?.['drive/rebuilt.mp4']||'drive/rebuilt.mp4'
- video.muted=true
- video.onended=()=>{if(section==='movie')back()}
- video.onerror=()=>{if(section==='movie'&&video.isConnected)back()}
+ clearTimeout(newsTimer);$('preview').hidden=true
+ pendingFilm=false;section='movie';lounge.state(false)
+ dialog('<div class="filmBar"><div class="filmName"><h2>The rebuild</h2><span>19 road cars &nbsp;·&nbsp; 10 new vinyls &nbsp;·&nbsp; 7 drivers</span></div>'+
+  '<button id="filmSound" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3Z"/><path class="waves" d="M16 9q3 3 0 6m3-9q6 6 0 12"/><path class="silent" d="m16 10 5 5m-5 0 5-5"/></svg><span>Sound on</span></button>'+
+  '<button class="primary" id="skipFilm">Enter garage <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button></div>'+
+  '<video id="reel" playsinline muted autoplay controls disablepictureinpicture aria-label="YesHesi – The rebuild. Game update film."></video>'+
+  '<div class="filmChapters" role="group" aria-label="Jump to a chapter">'+chapters.map(([at,name])=>'<button data-chapter="'+at+'" aria-label="'+name+' at '+at+' seconds">'+name+'</button>').join('')+'</div>')
+ const video=$('reel'),sound=$('filmSound'),tabs=[...panel.querySelectorAll('[data-chapter]')]
+ const current=()=>section==='movie'&&panel.open&&video===$('reel')
+ let active=-1
+ function sync(){
+  const idx=chapters.findLastIndex(([s])=>video.currentTime>=s)
+  if(active===idx)return
+  tabs[active]?.removeAttribute('aria-current')
+  active=idx;tabs[idx]?.setAttribute('aria-current','step')
+ }
+ function volume(){
+  const audible=!video.muted&&video.volume>0
+  sound.setAttribute('aria-pressed',String(audible))
+  sound.lastChild.textContent=audible?'Mute':'Sound on'
+  sound.setAttribute('aria-label',audible?'Mute film':'Turn film sound on')
+ }
+ // Let a blocked mobile autoplay fall back to the built-in play button.
+ const play=()=>video.play().catch(()=>{})
+ video.muted=true;video.volume=cfg.volume?cfg.volume/4:.65
+ video.ontimeupdate=sync;video.onvolumechange=volume
+ sound.onclick=()=>{
+  if(!video.volume){video.volume=.75;video.muted=false}
+  else video.muted=!video.muted
+  if(video.paused&&!video.muted)play()
+ }
+ for(const tab of tabs)tab.onclick=()=>{
+  video.currentTime=Number(tab.dataset.chapter);sync();play()
+ }
+ video.onplaying=()=>{if(current())markFilm()}
+ video.onended=()=>{if(current())back()}
+ video.onerror=()=>{if(current())leaveFilm(false)}
  $('skipFilm').onclick=back
- try{storage?.setItem('yeshesi.film.v1','seen')}catch{}
+ video.poster=window.media?.['drive/vinyl22.jpg']||'drive/vinyl22.jpg'
+ video.src=window.media?.['drive/rebuild22.mp4']||'drive/rebuild22.mp4'
+ volume();sync();play()
+}
+function leaveFilm(deliberate){
+ const video=$('reel')
+ if(deliberate)markFilm()
+ video.onended=video.onerror=video.onplaying=video.ontimeupdate=video.onvolumechange=null
+ video.pause();video.removeAttribute('src');video.load()
+ panel.close();panel.replaceChildren();section='menu';lounge.state(true)
+ preview(false)
 }
 $('replay').onclick=movie
 function welcome(){
  if(/^#room=[0-9]{5}$/.test(location.hash)){
+  pendingFilm=!sawFilm()
   recentCode=parseRoom(location.hash);rooms();$('status').textContent='Invite ready. Select Join to connect.'
   history.replaceState(null,'',location.pathname+location.search)
- }else{
-  let seen=false
-  try{seen=storage?.getItem('yeshesi.film.v1')}catch{}
-  if(seen)preview(false);else movie()
- }
+ }else if(sawFilm())preview(false)
+ else movie()
 }
 function back(){
  if(section==='picture'){
@@ -710,12 +757,12 @@ function back(){
   else $('profile').focus({preventScroll:true})
   return
  }
- if(section==='movie'){$('reel').pause();panel.close();section='menu';preview(false);return}
+ if(section==='movie'){leaveFilm(true);return}
  if(section==='race'){exitRace();return}
  if(section==='raceHold'){resumeRace();return}
  if(section==='music'){dockPlayer();closeMusic();if(phase==='pause')paused();else{panel.close();section='menu'}return}
  if(section==='career'){live.stop?.();panel.close();panel.classList.remove('career');section='menu';updateMenu();return}
- if(section==='room'){stopSearch();duo.close();section='menu';panel.close();return}
+ if(section==='room'){stopSearch();duo.close();section='menu';panel.close();if(pendingFilm)movie();return}
  if(section==='choice'){panel.close();section='menu'}
  else if(section==='setup'){if(phase==='pause')paused();else panel.close()}
  else if(phase==='result')garage()
@@ -968,6 +1015,8 @@ function loop(t){
  last=t
  if(phase==='load'||document.hidden)return
  const input=controls(dt,t)
+ // Keep gamepad navigation available without drawing a second 3D scene.
+ if(section==='movie'&&panel.open)return
  let moved=false
  if(phase==='inspect'){road.render(inspection,0,true,t*.001,dt);return}
  if(phase==='circuit'){

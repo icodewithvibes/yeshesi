@@ -18,7 +18,7 @@ const traffic=!!process.env.TRAFFIC
   p.on('console',e=>{if(/Shader Error|GL_INVALID|CONTEXT_LOST/.test(e.text()))errors.push(e.text().slice(0,180))})
   await p.addInitScript(({i,relay,traffic})=>{
    localStorage.setItem('yeshesi.name',['Harbor','Summit','Cascade'][i])
-   localStorage.setItem('yeshesi.film.v1','seen')
+   localStorage.setItem('yeshesi.film.22','seen')
    localStorage.setItem('yeshesi.settings',JSON.stringify({volume:0,quality:1,car:[10,16,6][i],density:traffic?1:3,wet:1,invites:1}))
    if(i!==1)return
    const raf=requestAnimationFrame.bind(window)

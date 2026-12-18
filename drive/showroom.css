@@ -336,9 +336,51 @@ header nav .chosen,#events #drive,#dock button:is(:hover,:focus-visible),[data-f
  #events #drive{font-size:clamp(22px,2vw,33px);font-weight:520;justify-content:center;gap:22px;padding:0}
 }
 
-#panel:has(#reel){max-width:min(820px,94vw);padding:22px}
-#reel{width:100%;display:block;max-height:54vh;aspect-ratio:16/9;border-radius:17px;background:black}
-#panel:has(#reel) h2{font-weight:590;letter-spacing:-.036em;margin:8px 0 17px}
+/* The release player is sized to the shorter dimension. Keep the
+   skip button in sight when the browser toolbar reduces the viewport. */
+#panel[data-sheet=movie]{
+ width:min(95vw,1160px,calc((94dvh - 132px) * 16 / 9 + 30px));max-width:95vw;
+ padding:12px;overflow:hidden;max-height:96dvh;backdrop-filter:none;
+ background:radial-gradient(90% 50% at 22% -17%,#394150,#17191e 62%,#101115);
+ border-color:#c3d1e238;border-top-color:#e3edff63;box-shadow:0 25px 95px #000a,inset 0 1px #fff1
+}
+#panel[data-sheet=movie]::backdrop{background:#05080dd1;backdrop-filter:none}
+#panel[data-sheet=movie] .filmBar{display:flex;align-items:center;gap:8px;padding:2px 3px 13px 8px}
+#panel .filmName{margin-right:auto;display:flex;gap:16px;align-items:baseline;white-space:nowrap}
+#panel .filmName h2{font:590 clamp(20px,2vw,26px)/1.1 var(--yta-sans);margin:0;letter-spacing:-.05em;color:#f7f8fa}
+.filmName span{font-size:12px;color:#b7bec9}
+#panel .filmBar button{height:37px;display:inline-flex;align-items:center;justify-content:center;gap:7px;border-radius:12px;padding:0 14px;white-space:nowrap;font-size:13px;line-height:1}
+#panel #filmSound{width:118px;background:#e2effa0b;border:1px solid #eaf0fe29;color:#e8ebf0}
+#panel #filmSound:hover{background:#e2effa1c}
+#filmSound[aria-pressed=false] .waves,#filmSound[aria-pressed=true] .silent{display:none}
+#panel #reel{display:block;width:100%;max-height:none;aspect-ratio:16/9;object-fit:contain;background:#07080a;border-radius:14px;touch-action:auto}
+.filmChapters{display:grid;grid-template-columns:repeat(9,1fr);gap:4px;padding:12px 2px 0}
+#panel .filmChapters button{padding:10px 0 4px;font-size:clamp(11px,.97vw,14px);letter-spacing:-.015em;background:transparent;color:#a7adb8;border:none;border-radius:4px;position:relative}
+.filmChapters button:before{content:"";position:absolute;inset:0 0 auto;height:2px;background:#ffffff22;border-radius:2px}
+#panel .filmChapters button[aria-current],#panel .filmChapters button:hover{color:white}
+.filmChapters button[aria-current]:before{background:linear-gradient(90deg,#8098b9,#f9fdff,#b0bdd2);box-shadow:0 0 9px #acceff7a}
+@media (prefers-reduced-motion:no-preference){
+ #panel[data-sheet=movie][open]{animation:filmIn .46s cubic-bezier(.22,1,.36,1) both}
+ #panel .filmChapters button{transition:color .24s}
+}
+@keyframes filmIn{from{opacity:0;transform:translateY(11px) scale(.988)}to{opacity:1;transform:none}}
+@media(max-width:800px),(max-height:590px){
+ .filmName span{display:none}
+ #panel[data-sheet=movie]{padding:9px;width:min(96vw,calc((95dvh - 112px) * 16 / 9 + 20px))}
+ #panel[data-sheet=movie] .filmBar{padding:1px 0 9px 5px}
+ #panel .filmBar button{height:34px;font-size:12px;padding:0 10px}
+ #panel .filmChapters button{font-size:10px}
+}
+@media(max-width:580px),(max-height:465px){
+ #panel[data-sheet=movie]{width:min(96vw,calc((95dvh - 63px) * 16 / 9 + 20px));min-width:min(95vw,318px);border-radius:18px}
+ .filmChapters{display:none}
+ #panel .filmName h2{font-size:16px}
+ #panel .filmBar button{font-size:11px;gap:4px;padding:0 8px;height:31px}
+ #panel #filmSound{width:auto}
+ #panel #skipFilm svg{display:none}
+ #panel #reel{border-radius:11px;max-height:calc(95dvh - 63px)}
+}
+@media(max-width:355px){#panel #filmSound span{display:none}}
 #panel:has(.racers){max-width:min(570px,94vw)}
 .racers,.raceSetup{display:flex;gap:8px;margin:14px 0}
 .racers button,.raceSetup button{flex:1;font-size:13px;font-weight:560;padding:11px 4px}

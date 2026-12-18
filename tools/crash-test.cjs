@@ -26,7 +26,7 @@ const url=process.argv[2]||'http://127.0.0.1:8241/',prefix=process.env.OUT||'cra
     const Direct=window.RTCPeerConnection
     window.RTCPeerConnection=class extends Direct{constructor(cfg){super({...cfg,iceTransportPolicy:'relay'})}}
    }
-   localStorage.setItem('yeshesi.name',['Alpine','Ridge'][i]);localStorage.setItem('yeshesi.film.v1','seen')
+   localStorage.setItem('yeshesi.name',['Alpine','Ridge'][i]);localStorage.setItem('yeshesi.film.22','seen')
    localStorage.setItem('yeshesi.settings',JSON.stringify({quality:q,camera:view,density:3,volume:3,wet:1,car:i?9:10,bodyColor:i?0x9f071e:0x999fac}))
   },{i,q:i&&process.env.HZ?1:+(process.env.Q||1),view:+(process.env.CAM||0),hz:Number(process.env.HZ)||0,relay:!!process.env.RELAY})
   await p.goto(url+'?bench&crash='+Date.now(),{waitUntil:'domcontentloaded'})
