@@ -2,7 +2,7 @@ import {mass,chassis,crush,apply,solve,settle,unseat,edge} from './contact.js'
 import {buildStats} from './upgrades.js'
 export const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v))
 export const approach=(x,y,k,dt)=>x+(y-x)*(1-Math.exp(-dt*k))
-import {lane,driver,clear,signal,advance,flash} from './traffic.js'
+import {lane,driver,clear,signal,advance,flash,coverRoad} from './traffic.js'
 export {lane}
 export const duration=[0,90,180,600,0]
 export const mod=(s,m)=>(s%m+m)%m
@@ -68,21 +68,39 @@ export class Drive {
    combo:1,chain:0,ttl:0,points:0,passes:0,hits:0,bestChain:0,peak:29,close:0,
    flare:0,boostReady:true,age:0,spin:0,spinRate:0,pitch:0,pitchRate:0,kick:0,kickRate:0,hitSide:0,force:0,crashAt:-10,pulse:0,hitZ:0,wall:false,look:0,impact:0,flash:0,cool:0,load:0,brake:0,shake:0,slip:0,done:false,shift:0})
   this.rng=random(c.mode===1?74023+Math.floor(Date.now()/86400000):93271+this.start)
-  this.traffic=[]
+  this.traffic=[];this.coverage=false;this.planAt=0;this.population=0;this.serial=0
   this.spacing=[43,25,14,Infinity][c.density]
   if(c.density===3)return
   for(let i=0;i<Math.floor(600/this.spacing);i++)this.spawn(null,this.s+42+i*this.spacing+(this.rng()-.31)*this.spacing*.96,true)
   for(let i=0;i<4;i++)this.spawn(null,this.s-30-i*23,true)
+  this.population=this.traffic.length
  }
  spawn(t,s,fresh=false){
   // Keep a predictable set of properties on traffic bodies. Building a
   // blank object one field at a time pushes the hot path into dictionary
   // lookups. On respawn keep the original instance for contact tracking.
   const profile=driver(this,t,s)
-  const next={...profile,...chassis(profile.model),drift:0,generation:(t?.generation||0)+1,
+  // The wire carries the low 16 bits. A car parked for a long time may
+  // still occupy a number when a busy room wraps around the counter.
+  let generation=++this.serial
+  if(generation>65535)while(this.traffic.some(o=>(o.generation&65535)===(generation&65535)))generation=++this.serial
+  const next={...profile,...chassis(profile.model),drift:0,generation,
    passed:profile.s<this.s,hit:0,brake:0,min:9,asking:0,whoosh:false}
   const body=t?Object.assign(t,next):next
   if(fresh)this.traffic.push(body)
+ }
+ takeTraffic(){
+  // If the host leaves, continue this drive using the nearby cars that
+  // were actually on screen. A network body has no local AI controller.
+  if(!this.follower||!this.population)return
+  this.traffic=this.traffic.filter(t=>t.synced&&t.s>this.s-192&&t.s<this.s+592)
+  for(const t of this.traffic){
+   const l=clamp(Math.round(t.x/3.98+1.5),0,3)
+   const {s,x,v,color,model,rot}=t
+   Object.assign(t,driver(this,t,s),{s,x,v,color,model,l,to:l,drift:x-lane(l),spin:rot,
+    generation:++this.serial,side:undefined,synced:undefined})
+  }
+  this.planAt=0;this.coverage=true
  }
  safe(t,l){return clear(this,t,l)}
  signal(t,dir,urgent=false){return signal(this,t,dir,urgent)}
@@ -275,8 +293,9 @@ export class Drive {
   this.cool-=dt;this.flash=Math.max(0,this.flash-dt)
   if(this.ttl>0&&(this.ttl-=dt)<=0)this.clear()
   this.suspension(dt);this.driver(dt,k)
+  if(!this.follower&&this.population&&(this.coverage||this.remotes.length&&this.traffic.length))coverRoad(this)
   let far=this.s+450
-  for(const t of this.traffic)far=Math.max(far,t.s)
+  if(!this.follower&&!this.coverage)for(const t of this.traffic)far=Math.max(far,t.s)
   for(const t of this.traffic){
    if(this.follower){
     if(t.synced===false)continue
@@ -287,10 +306,10 @@ export class Drive {
     t.x=approach(t.x+(t.since<.21?t.side*dt:0),t.targetX??t.x,22,dt)
    }else{
    t.x-=t.drift
-   if(t.s>this.s+760){
+   if(!this.coverage&&t.s>this.s+760){
     const rear=Math.min(this.s-136,...this.traffic.map(o=>o.s))
     this.spawn(t,rear-this.spacing)
-   }else if(t.s<this.s-115&&this.v>t.v){
+   }else if(!this.coverage&&t.s<this.s-115&&this.v>t.v){
     let next=Math.min(this.s+732,far+this.spacing*(.74+this.rng()*.52))
     if(next>=this.s+730){
      next=this.s+510+this.rng()*165

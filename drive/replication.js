@@ -169,14 +169,16 @@ export class Motion{
   o.brake=b.brake;o.damage=b.damage;o.rank=b.rank;o.points=b.points;o.jet=b.jet
  }
 }
-// One packed snapshot shared by all seats. Distances are relative to the
-// host. Sending 17 bytes per car keeps the normal traffic update under 1 KiB.
-const stride=17
-export function packTraffic(d){
+// Nearby groups keep the compact 17-byte packet. When the group splits,
+// use two more bytes for absolute road position, so distant cars cannot
+// pile up at the old signed-short limit (1,310.68 m from the host).
+export function packTraffic(d,wide=false){
+ const stride=wide?19:17
  const a=new Uint8Array(d.traffic.length*stride),v=new DataView(a.buffer)
- let j=0
+ let j=wide?2:0
  for(const t of d.traffic){
-  v.setInt16(j,clamp(Math.round((t.s-d.s)*25),-32767,32767))
+  if(wide)v.setInt32(j-2,Math.round(t.s*20))
+  else v.setInt16(j,clamp(Math.round((t.s-d.s)*25),-32767,32767))
   v.setInt16(j+2,Math.round(t.x*1000));v.setUint16(j+4,Math.round(t.v*100))
   a[j+6]=(t.model&15)<<4|t.color
   v.setInt16(j+7,Math.round(wrap(t.rot+t.spin)*1000))
@@ -187,18 +189,28 @@ export function packTraffic(d){
  }
  return btoa(String.fromCharCode(...a))
 }
-export function unpackTraffic(d,payload,origin,lag){
- if(typeof payload!=='string'||payload.length!==4*Math.ceil(d.traffic.length*stride/3))return false
+export function unpackTraffic(d,payload,origin,lag,wide=false){
+ const stride=wide?19:17,base=d.population??d.traffic.length
+ const cap=wide?base+(seats-1)*Math.min(30,base):base
+ if(typeof payload!=='string'||payload.length>4*Math.ceil(cap*stride/3))return false
  let s
  try{s=atob(payload)}catch{return false}
- if(s.length!==stride*d.traffic.length)return false
+ const count=s.length/stride
+ if(!Number.isInteger(count)||count>cap||(!count&&base)||(!wide&&count!==base))return false
  const a=new Uint8Array(s.length),v=new DataView(a.buffer)
  for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)
- for(let i=0;i<d.traffic.length;i++){
-  const t=d.traffic[i],j=i*stride,model=(a[j+6]>>4)|(a[j+9]&16),color=a[j+6]&15,speed=v.getUint16(j+4)/100
+ // The host may compact its list as stretches meet. Match by car id
+ // to retain a pass in progress, its damage, sound and interpolation.
+ const prior=wide||d.coverage?new Map():null
+ if(prior)for(const t of d.traffic)if(t.synced)prior.set(t.generation,t)
+ const next=prior?[]:d.traffic
+ for(let i=0;i<count;i++){
+  const j=i*stride+(wide?2:0),model=(a[j+6]>>4)|(a[j+9]&16),color=a[j+6]&15,speed=v.getUint16(j+4)/100
   const x=v.getInt16(j+2)/1000,gen=v.getUint16(j+14),side=v.getInt8(j+16)/10
   if(model>=specs.length||color>8||Math.abs(x)>8||speed>105||Math.abs(v.getInt16(j+7))>4000)continue
-  const pos=origin+v.getInt16(j)/25+speed*lag
+  const pos=(wide?v.getInt32(j-2)/20:origin+v.getInt16(j)/25)+speed*lag
+  const t=prior?prior.get(gen)||{}:next[i]
+  if(prior)next.push(t)
   if(!t.synced||t.generation!==gen||model!==t.model||Math.abs(t.s-pos)>22){
    Object.assign(t,chassis(model),{s:pos,x,color,passed:pos<d.s,whoosh:false,min:9,hit:0,drift:0,generation:gen,synced:true})
   }
@@ -208,6 +220,11 @@ export function unpackTraffic(d,payload,origin,lag){
   const indicator=(a[j+9]&3)-1
   if(t.turn!==indicator)t.blink=d.age
   t.turn=indicator
+ }
+ if(prior){
+  // A corrupt row must not shorten the pool when returning to indexed packets.
+  if(next.length!==count)return false
+  d.traffic=next;d.coverage=wide
  }
  return true
 }

@@ -1,10 +1,12 @@
 // Run against the local server or Pages. The bench rooms are isolated
-// from normal matchmaking. Set RELAY=1 for the slow connection path.
+// from normal matchmaking. Set RELAY=1 for the slow connection path
+// or TRAFFIC=1 for long-range traffic replication and solo handoff.
 const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 const url=new URL(process.argv[2]||'http://127.0.0.1:8241/')
 url.search='?bench&separation='+Date.now()
 const relay=!!process.env.RELAY
+const traffic=!!process.env.TRAFFIC
 ;(async()=>{
  const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu','--disable-background-timer-throttling',
   '--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows']})
@@ -14,10 +16,10 @@ const relay=!!process.env.RELAY
   p.setDefaultTimeout(39000)
   p.on('pageerror',e=>errors.push(e.message))
   p.on('console',e=>{if(/Shader Error|GL_INVALID|CONTEXT_LOST/.test(e.text()))errors.push(e.text().slice(0,180))})
-  await p.addInitScript(({i,relay})=>{
+  await p.addInitScript(({i,relay,traffic})=>{
    localStorage.setItem('yeshesi.name',['Harbor','Summit','Cascade'][i])
    localStorage.setItem('yeshesi.film.v1','seen')
-   localStorage.setItem('yeshesi.settings',JSON.stringify({volume:0,quality:1,car:[10,16,6][i],density:3,wet:1,invites:1}))
+   localStorage.setItem('yeshesi.settings',JSON.stringify({volume:0,quality:1,car:[10,16,6][i],density:traffic?1:3,wet:1,invites:1}))
    if(i!==1)return
    const raf=requestAnimationFrame.bind(window)
    let due=0
@@ -30,7 +32,7 @@ const relay=!!process.env.RELAY
     const Native=window.RTCPeerConnection
     window.RTCPeerConnection=class extends Native{constructor(cfg){super({...cfg,iceTransportPolicy:'relay'})}}
    }
-  },{i,relay})
+  },{i,relay,traffic})
   await p.goto(url.href,{waitUntil:'domcontentloaded'})
   await p.waitForFunction(()=>window.bench)
   await p.evaluate(()=>{
@@ -68,6 +70,54 @@ const relay=!!process.env.RELAY
   await until(()=>bench.duo.active&&bench.duo.rx>2&&!bench.d.remote.pending)
   if(relay)assert(await guest.evaluate(()=>bench.duo.channel.relay))
   console.log('Connected',await guest.evaluate(()=>bench.duo.channel.relay?'relay':'direct'))
+  if(traffic){
+   const inspect=()=>all(()=>({
+    s:bench.d.s, jump:window.maxMove,
+    vehicles:bench.d.traffic.map(t=>[t.generation,t.model,t.s,t.x,t.v]),
+    at:performance.timeOrigin+performance.now()
+   }))
+   for(const offset of [8350,-7900,2200]){
+    await host.evaluate(()=>{Object.assign(bench.d,{s:12000,v:0,load:0,lat:0})})
+    await guest.evaluate(g=>{Object.assign(bench.d,{s:12000+g,v:0,load:0,lat:0})},offset)
+    await until(()=>bench.d.coverage&&bench.d.traffic.length>30)
+    await guest.waitForTimeout(1600)
+    const [a,b]=await inspect()
+    const nearby=({vehicles,s})=>vehicles.filter(t=>t[2]>=s+5&&t[2]<s+405)
+    assert(Math.abs(b.s-a.s-offset)<1)
+    assert(nearby(a).length>=3&&nearby(b).length>=3)
+    assert.equal(b.jump,0)
+    const errors=[]
+    for(const [id,model,s,x,v] of nearby(b)){
+     const match=a.vehicles.find(t=>t[0]===id)
+     assert(match&&match[1]===model)
+     errors.push(Math.abs(match[2]+v*(b.at-a.at)*.001-s))
+    }
+    const worst=Math.max(...errors)
+    console.log('Traffic gap',offset,'m, cars ahead',nearby(a).length,nearby(b).length,'max difference',worst.toFixed(2),'m')
+    assert(worst<5)
+   }
+   await guest.keyboard.press('r')
+   await host.waitForFunction(()=>Math.abs(bench.d.remote.s-bench.d.s)<75)
+   await guest.waitForTimeout(1600)
+   const [a,b]=await inspect()
+   assert(Math.abs(a.s-b.s)<75)
+   assert(b.vehicles.every(t=>Math.abs(t[2]-a.s)<800))
+   await guest.evaluate(()=>{bench.d.s+=6500})
+   await until(()=>bench.d.coverage&&bench.d.traffic.length>30)
+   await guest.waitForTimeout(870)
+   const before=await guest.evaluate(()=>bench.d.s)
+   await host.keyboard.press('Escape');await host.click('#home')
+   await guest.waitForFunction(()=>!bench.duo.active&&!bench.d.follower)
+   if(await guest.isVisible('#resume'))await guest.click('#resume')
+   await guest.keyboard.down('w');await guest.waitForTimeout(2700)
+   const after=await guest.evaluate(()=>({
+    s:bench.d.s,phase:bench.phase(),ok:bench.d.traffic.every(t=>Number.isFinite(t.s+t.x+t.acc+t.v)&&Math.abs(t.s-bench.d.s)<1200)
+   }))
+   assert(after.ok&&after.phase==='run'&&after.s>before&&after.s<before+120,JSON.stringify(after))
+   assert.deepEqual(errors,[])
+   console.log('PASS Shared traffic at distance, regroup and host disconnect with continued driving')
+   return
+  }
   await host.keyboard.down('s')
   await guest.keyboard.down('w')
   await guest.waitForFunction(()=>bench.d.s-bench.d.remote.s>245)

@@ -3,6 +3,62 @@
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
 export const lane=i=>(i-1.5)*3.98
 const present=r=>!r.stale&&!r.away&&!r.pending
+// Plan one shared stretch of traffic wherever drivers can see each other.
+// Farther apart, simulate only the occupied stretches of highway. Never
+// recycle a car at the host's rear bumper while a guest is overtaking it.
+const back=192,front=592,span=back+front
+export function coverRoad(d){
+ if(d.age<d.planAt)return
+ d.planAt=d.age+.12
+ const drivers=[d.s]
+ for(const o of d.remotes)if(!o.pending&&Number.isFinite(o.s))
+  drivers.push((o.away||o.stale?o.stream?.current?.s:null)??o.s)
+ drivers.sort((a,b)=>a-b)
+ if(!d.coverage&&drivers[0]>=d.s-32&&drivers.at(-1)<=d.s+94)return
+ d.coverage=true
+ const ranges=[]
+ for(const s of drivers){
+  const last=ranges.at(-1)
+  if(last&&s-back<=last.end)last.end=s+front
+  else ranges.push({begin:s-back,end:s+front})
+ }
+ // Keep object identities across splits and merges. Cars enter from
+ // beyond the windshield or the mirrors, even when a driver stops.
+ const cars=d.traffic
+ let n=0
+ for(const t of cars)for(const r of ranges)if(t.s>=r.begin&&t.s<=r.end){
+  cars[n++]=t;break
+ }
+ cars.length=n
+ const limit=d.population+(drivers.length-1)*Math.min(30,d.population)
+ const total=ranges.reduce((m,r)=>m+r.end-r.begin,0)
+ const step=Math.max(span/d.population,total/limit)
+ for(const {begin,end} of ranges){
+  let low=end,high=begin,count=0
+  for(const t of cars)if(t.s>=begin&&t.s<=end){
+   count++;low=Math.min(low,t.s);high=Math.max(high,t.s)
+  }
+  const target=Math.round((end-begin)/step)
+  // A new isolated area can appear when a paused guest resumes far away.
+  // Fill the distant road first and leave a clean approach in front.
+  const fresh=!count
+  for(let i=count;i<target&&cars.length<limit;i++){
+   const rear=low-begin>end-high
+   const spread=step*(.8+.4*d.rng())
+   if(!fresh&&Math.max(low-begin,end-high)<step*.72)break
+   const s=fresh?begin+(i+.5)*step:rear?clamp(low-spread,begin+3,begin+38):clamp(high+spread,end-82,end-6)
+   if(fresh&&drivers.some(p=>s>p-130&&s<p+184))continue
+   d.spawn(null,s,true)
+   const t=cars.at(-1)
+   if(t.s>end||drivers.some(p=>t.s>p-130&&t.s<p+(fresh?184:486))){
+    cars.pop();break
+   }
+   low=Math.min(low,t.s);high=Math.max(high,t.s)
+  }
+ }
+ // Once together again the original compact packet and pool suffice.
+ if(drivers.at(-1)-drivers[0]<24&&cars.length===d.population)d.coverage=false
+}
 const fleet=[0,2,3,6,2,0,2,3,7,5,2,6,9,2,8,1,4,0,11,10,12,14]
 export function driver(d,t,s){
  const rand=d.rng

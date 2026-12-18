@@ -192,7 +192,7 @@ export class Duo{
  hello(link){
   link.hello=clock()
   const {row,art}=sendCard(card(0,this.cfg,this.ui.profile()))
-  link.c.send({sent:link.hello,hello:row,art})
+  link.c.send({sent:link.hello,hello:row,art,wide:1})
  }
  send(m){for(const {c,slot} of this.links.values())if(c.open&&slot>=0)c.send(m)}
  drop(c,message){
@@ -345,6 +345,7 @@ export class Duo{
   }
   if(this.host&&m.hello){
    align(link,m,0,now)
+   link.wide=m.wide===1
    return this.admit(link,receiveCard(m.hello,m.art))
   }
   if(!this.host&&m.welcome&&!this.active){
@@ -376,7 +377,10 @@ export class Duo{
    return
   }
   if(this.host&&validImpulse(m.tap)&&Number.isInteger(m.car)){
-   const t=d.traffic[m.car]
+   let t=d.traffic[m.car]
+   // Lists compact as occupied stretches merge. A delayed hit can
+   // still find the same car, never a replacement at the old index.
+   if(!t||(t.generation&65535)!==m.gen)t=d.traffic.find(a=>(a.generation&65535)===m.gen)
    if(t&&(t.generation&65535)===m.gen&&Math.abs(t.s-o.s)<19&&Math.abs(t.x-o.x)<5&&m.id>link.lastTap&&Number.isSafeInteger(m.id)){
     link.lastTap=m.id;apply(t,m.tap);unseat(t,m.tap,this.cfg.wet);t.drift+=m.tap[0];t.hit=.47
    }
@@ -408,9 +412,9 @@ export class Duo{
     if(car&&validPose(row[1])&&car.stream.add(row[1],m.n,m.stamp,now,link.ping,bias))this.rival(car,row[1])
    }
   }
-  if(m.t){
+  if(m.road||m.t){
    const lag=clamp((now-m.stamp-o.stream.offset)*.001,0,.22)
-   unpackTraffic(d,m.t,m.p[0],lag)
+   unpackTraffic(d,m.road||m.t,m.p[0],lag,!!m.road)
   }
  }
  rival(o,a){
@@ -530,6 +534,17 @@ export class Duo{
   for(const link of this.links.values())if(link.slot>0&&Number.isFinite(link.floor))frame.transit[link.slot]=link.floor
   this[key]=display
  }
+ snapshot(){
+  const d=this.d
+  if(!d.coverage)return {t:packTraffic(d)}
+  const packet={road:packTraffic(d,true)}
+  // Old tabs only follow the host and understand the fixed-size packet.
+  for(const link of this.links.values())if(link.slot>0&&!link.wide){
+   const traffic=d.traffic.slice().sort((a,b)=>Math.abs(a.s-d.s-192)-Math.abs(b.s-d.s-192)).slice(0,d.population)
+   packet.t=packTraffic({s:d.s,traffic});break
+  }
+  return packet
+ }
  post(now,display=now){
   const direct=display-this.posted>=23,relay=display-this.sentRelay>=64
   if(!direct&&!relay)return
@@ -548,13 +563,13 @@ export class Duo{
    if(c.relay){
     if(!relayed){
      relayed={...frame};this.sentRelay=display;this.syncClock(relayed,'relaySync',display)
-     if(this.host&&now-this.relayTraffic>=137){relayed.t=packed??=packTraffic(this.d);this.relayTraffic=now}
+     if(this.host&&now-this.relayTraffic>=137){Object.assign(relayed,packed??=this.snapshot());this.relayTraffic=now}
     }
     c.send(relayed)
    }else{
     if(!local){
      local={...frame};this.posted=display;this.syncClock(local,'directSync',display)
-     if(this.host&&now-this.trafficAt>=69){local.t=packed??=packTraffic(this.d);this.trafficAt=now}
+     if(this.host&&now-this.trafficAt>=69){Object.assign(local,packed??=this.snapshot());this.trafficAt=now}
     }
     c.send(local)
    }
@@ -574,6 +589,7 @@ export class Duo{
   }
   this.relay?.close();this.relay=null;this.relayReady=false;this.relayAt=0
   this.cars.clear();this.locks.clear();this.d.remotes=[];this.d.remote=null
+  if(this.d.follower)this.d.takeTraffic()
   this.d.follower=this.d.away=false
   if(this.saved){this.ui.restore(this.saved);this.saved=null}
   this.active=false
