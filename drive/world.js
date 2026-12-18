@@ -555,7 +555,7 @@ export class Road {
      const build=obj.friend||this.cfg
      if(obj.hero||obj.friend){
       obj.kit?.bind()
-      this.vinyl.bind(u,build,obj.id)
+      this.vinyl.bind(u,build,obj.id,dims)
      }
      u.finish.value=build.finish;u.design.value=build.design
      u.wrapScale.value=(build.wrapScale||100)*.01
@@ -816,6 +816,7 @@ export class Road {
   this.turnAngle=menu?0:d.steer*.126
   this.count=0;this.footprints.reset();this.distant.begin()
   this.nearLights(d,menu)
+  if(this.vinyl.loaded.size>6)this.vinyl.trim(cfg,d.remotes)
   if(d.remotes.length||this.guests.size)this.prepareGuests(d.remotes)
   if(!menu)for(const t of d.traffic){
    if(d.follower&&t.synced===false)continue

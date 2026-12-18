@@ -1,4 +1,5 @@
 import {activeWing} from './aero.js'
+import {fitVinyl} from './wrap-fit.js'
 import {fitted} from './fitment.js'
 import {assemble} from './body-kit.js'
 import {pickup,pickupTrim,pickupWheel} from './pickup.js'
@@ -43,6 +44,7 @@ export async function readShell(i,lite=false){
   const plane=Y>Math.max(X,Z)?1:X>Z?2:0
   for(;start<end;start++)uv[start*2+1]=plane
  }
+ fitVinyl(i,profile[i],p,c,uv,n)
  const idx=new Uint16Array(buf.slice(o))
  return {p,n,c,uv,idx}
 }
@@ -146,7 +148,7 @@ export function buildHero(mat,shell,i,cfg,lite=false){
  if(!lite&&cfg.upgrades?.aero){activeWing(b,cfg.upgrades.aero,i,L,h);cfg={...cfg,wing:0}}
  if(fitted[i]){
   assemble(b,i,cfg,lite,rim)
-  return combine(b,mat,shell)
+  return combine(b,mat,shell,i)
  }
  const suv=i===3
  if(i!==15){
@@ -308,9 +310,10 @@ export function buildHero(mat,shell,i,cfg,lite=false){
   b.p[n+2]-=Math.sign(z)*(inset+bend*((z<0?front:rear)*(.63*u*u+.58*u**6)+.057*smooth((.44-y)/.26)))-(k===47||k===48||k===49||k===14?Math.sign(z)*.012:0)
   b.p[n+1]-=.079*smooth((u-.63)/.34)*bend*smooth((y-.39)/.33)
  }
- return combine(b,mat,shell)
+ return combine(b,mat,shell,i)
 }
-function combine(b,mat,shell){
+function combine(b,mat,shell,id){
+ fitVinyl(id,profile[id],b.p,b.c,b.uv)
  let g=b.mesh(mat),geom=g.geometry,combined=new T.BufferGeometry()
  for(const [key,field] of Object.entries({position:'p',normal:'n',shade:'c',uv:'uv'})){
   let base=shell[field],plus=geom.attributes[key],a=new Float32Array(base.length+plus.array.length)

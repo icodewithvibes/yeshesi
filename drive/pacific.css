@@ -171,37 +171,84 @@
 
 /* Artwork is printed on the panel. The existing badges remain on their own layer. */
 #custom .parts [hidden]{display:none!important}
-.parts>.printHead,.parts>.printActions,.printInks{display:flex;align-items:center;gap:4px}
-.parts>.printHead{padding:2px 0 9px}
-.parts>.printActions{padding:8px 0}
-.parts .printHead button,.printActions button,.printInks button,.printInks label{min-width:0;flex:auto;text-align:center;font:inherit;font-size:12px;background:#ffffff07;border:1px solid #ffffff10;border-radius:9px;padding:7px 4px;color:#c3c9d1}
-.parts .printHead button[aria-pressed=true],.printActions button[aria-pressed=true],.printInks button[aria-pressed=true]{background:#ffffff18;box-shadow:inset 0 1px #ffffff30;color:white}
+.parts>.printHead,.parts>.printCoverage,.parts>.inkTabs,.printActions,.printViews{display:flex;align-items:center;gap:5px}
+.parts>.printHead{padding:0 0 8px}
+.parts .printHead button,.printActions button,.inkTabs button,.printViews button,.printTint button{min-width:0;flex:auto;text-align:center;font:inherit;font-size:12px;background:#ffffff07;border:1px solid #ffffff10;border-radius:9px;padding:7px 4px;color:#c3c9d1}
+.parts .printHead button[aria-pressed=true],.printActions button[aria-pressed=true],.inkTabs button[aria-pressed=true],.printTint button[aria-pressed=true]{background:linear-gradient(155deg,#ffffff23,#e5edff0d);box-shadow:inset 0 1px #ffffff30;color:white}
 .printActions button:disabled{opacity:.45}
-.parts>.printShelf{display:grid;gap:6px;grid-template-columns:repeat(4,minmax(0,1fr));padding-block:10px}
-.parts .printShelf button{height:clamp(55px,8.5vh,85px);display:flex;flex-direction:column;justify-content:center;align-items:center;padding:2px 5px 5px;gap:2px;border:1px solid #ffffff14;border-radius:11px;box-shadow:0 2px 9px #0002;background:linear-gradient(164deg,#242830,#14161a 70%)}
-.parts .printShelf button[aria-pressed=true]{box-shadow:inset 0 0 13px #abc2ed30,0 0 6px #bcc8e214;border-color:#d2dfefc4}
-.printShelf img{width:100%;height:70%;min-height:0;object-fit:contain;transition:transform .38s var(--yta-ease)}
-.printShelf button:hover img,.printShelf button:focus-visible img{transform:scale(1.08)}
-.printShelf span{font-size:clamp(10px,.8vw,13px);color:#dde0e6;font-weight:450}
-.printTip{font-size:13px;color:var(--yta-muted,#c2c7cf);text-align:center}
-.parts>.printSize{display:grid;grid-template-columns:1fr 1fr;gap:7px 18px;padding:11px 2px}
-.printControl{display:grid;grid-template-columns:1fr auto;gap:5px;align-items:center;font-size:12px}
+.parts>.printCoverage{border-radius:11px;background:#080a0e77;border:1px solid #e2edff13;padding:3px;gap:3px}
+.parts .printCoverage button{width:33.33%;font-size:12px;color:#b4bac6;padding:6px 0;border-radius:8px;background:none;border:0;transition:background .22s var(--yta-ease),color .22s}
+.parts .printCoverage button[aria-pressed=true]{color:#14171c;background:linear-gradient(168deg,#fff,#dce4ef 70%,#adbbcd);box-shadow:0 2px 6px #0004,inset 0 1px #fff;font-weight:620}
+.parts>.inkTabs{gap:5px;padding-top:10px}
+.parts .inkTabs button{height:35px;display:flex;justify-content:center;align-items:center;gap:7px;font-size:13px}
+.parts .inkTabs button:first-child{padding:3px 7px 3px 4px;justify-content:flex-start;flex:1.6;min-width:34%}
+.inkTabs span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.inkTabs button:first-child:after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);flex:none;opacity:.72;margin:-3px 4px 0 auto}
+.inkTabs img{flex:none;height:25px;width:37px;object-fit:contain;border-radius:6px}
+.printShelf img.tile,.inkTabs img.tile{object-fit:cover}
+.printShelf img.pearl,.inkTabs img.pearl{background:linear-gradient(138deg,#778495,#f2f5f8 57%,#b4bfcb)}
+.inkTabs .inkDot{height:15px;width:15px;border-radius:50%;border:1px solid #fff7;box-shadow:inset 0 1px 4px #ffffff4d,0 2px 4px #0003}
+.inkDot.original{background:linear-gradient(134deg,#f6f9ff 3%,#8596ad 39%,#edf4ff 46%,#465166 77%,#edf3fb)}
+.inkTabs #removePrint{flex:0 0 35px}
+#removePrint svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+.parts .printSwitch{gap:4px;margin:7px 0 0;padding-bottom:3px}
+.parts .printSwitch button[data-shelf]{flex:auto;padding:7px 0;font-size:12px;letter-spacing:-.01em}
+.parts>.printShelf{display:grid;gap:6px;grid-template-columns:repeat(var(--columns),minmax(0,1fr));padding-block:7px}
+.parts .printShelf button{min-width:0;height:clamp(58px,9.6vh,95px);display:flex;flex-direction:column;justify-content:center;align-items:center;padding:4px 4px 5px;gap:4px;border:1px solid #ffffff14;border-radius:11px;box-shadow:0 2px 9px #0002;background:linear-gradient(164deg,#272d37,#171a20 70%);overflow:hidden}
+.parts .printShelf button[aria-pressed=true]{box-shadow:inset 0 0 13px #abc2ed30,0 0 6px #bcc8e214;border-color:#edf5ffcf}
+.printShelf img{width:100%;height:76%;min-height:0;object-fit:contain;border-radius:6px;transition:transform .38s var(--yta-ease)}
+.printShelf button:hover img,.printShelf button:focus-visible img{transform:scale(1.045)}
+.printShelf span{font-size:clamp(11px,.86vw,13px);color:#e4e8ef;font-weight:470}
+.printTip{font-size:13px;color:var(--yta-muted,#c2c7cf);text-align:center;margin:.66em 0 .4em}
+.parts>.printSize{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 18px;padding:11px 2px}
+/* Hold the coverage and color targets still when changing editors. */
+@media(min-aspect-ratio:6/5){
+ [data-part="Graphics"] #custom .parts:has(.inkTabs){height:clamp(343px,46vh,465px)}
+}
+.parts>.printFit{padding-block:18px}
+.printControl{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;font-size:12px;min-width:0}
 .printControl output{color:#f0f2f6;font-variant-numeric:tabular-nums}
 .printControl input{width:100%;grid-column:span 2;min-width:0;margin:0;accent-color:#ccd4df;cursor:pointer;height:16px}
-.printInks label,.printInks button{display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;height:33px}
-.printInks input{width:18px;height:18px;padding:0;border-radius:50%;overflow:hidden;cursor:pointer;border:none;background:none}
-.printInks input::-webkit-color-swatch-wrapper{padding:0}
-.printInks input::-webkit-color-swatch{border:1px solid #fff6;border-radius:50%}
+.parts>.printTint{display:flex;justify-content:space-between;align-items:center;padding:10px 0 6px}
+.printTint button{flex:none;padding:5px 12px}
+#printInk{background:none;border:0;font:540 12px Geist;letter-spacing:.04em;color:#eff2fa;width:72px;padding:4px;outline-offset:0;user-select:text}
+#printInk[aria-invalid]{outline:1px solid #de9b9b}
+.parts .inkPalette{grid-template-columns:repeat(10,1fr);gap:7px;margin:3px}
+.inkPalette button{height:clamp(22px,3.4vh,34px)}
+.parts>.inkPalette+.mixPaint{padding-top:9px}
+.inkPalette+.mixPaint #shadeField{height:clamp(44px,8.7vh,115px)}
+.inkPalette+.mixPaint #hue{margin:13px 0}
+.parts>.opacityOnly{display:block;padding:7px 0 3px}
+.opacityOnly .printControl{display:flex;gap:12px}
+.opacityOnly output{order:3;min-width:37px;text-align:right}
+.printViews{padding-block:9px 4px;border-top:1px solid #dbe7ff19}
+.printViews button{font-size:12px}
+.parts :is(.inkTabs,.printHead,.printViews,.printCoverage,.printTint,.printActions) button:hover:not(:disabled){filter:brightness(1.25)}
 .stripeDetails>div{padding-block:8px;border-bottom:1px solid #ffffff12;font-size:13px}
-@media(max-height:815px) and (min-width:900px){
- .parts .printShelf button{height:min(7.5vh,59px)}
- .parts>.printSize{gap:4px 16px;padding:7px 0}
- .parts>.printShelf{gap:4px;padding-block:5px}
- .parts>.printActions{padding:4px 0}
- .parts .printHead button,.printActions button{padding-block:5px}
+@media(max-height:800px),(max-width:1000px){
+ .parts>.printHead{padding-bottom:6px}
+ .parts>.inkTabs{padding-top:7px}
+ .parts .inkTabs button{height:31px}
+ .parts .printShelf button{height:min(8.65vh,66px)}
+ .parts>.printSize{gap:9px 16px;padding:7px 1px}
+ .parts>.printShelf{gap:4px;padding-block:6px}
+ .parts .printHead button,.printActions button,.printCoverage button,.printViews button{padding-block:5px}
+ .parts .printSwitch{margin-top:4px}
+ .parts .printSwitch button[data-shelf]{padding-block:5px}
+ .parts>.printTint{padding:6px 0 4px}
+ .inkPalette+.mixPaint #shadeField{height:clamp(37px,7.55vh,58px)}
+ .inkPalette+.mixPaint #hue{margin:10px 0}
+ .parts>.inkPalette+.mixPaint{padding-top:6px}
+ .printViews{margin-top:4px}
 }
-@media(max-width:650px){.parts>.printShelf{grid-template-columns:repeat(4,minmax(0,1fr))}.parts>.printSize{gap:6px}.printShelf span{font-size:10px}}
-@media(prefers-reduced-motion:reduce){.printShelf img{transition:none}}
+@media(max-width:1050px){
+ .printShelf span,.printViews button{font-size:11px}
+ .parts .printHead button,.parts .printSwitch button[data-shelf],.parts .printCoverage button,.parts .inkTabs button{font-size:11px}
+ .parts .inkTabs button{gap:4px}
+ .parts .printSize{gap:10px}
+ .inkTabs img{width:24px;max-height:22px}
+}
+@media(prefers-reduced-motion:reduce){.printShelf img,.parts .printCoverage button{transition:none}}
 
 @media(min-aspect-ratio:6/5){
  [data-part="Upgrades"] #custom .parts .upgradeList{grid-template-columns:repeat(3,minmax(0,1fr));padding:9px 0}
@@ -276,7 +323,7 @@
  .parts>.printSize{padding-block:5px}
  .parts .printShelf button{height:clamp(39px,7.25vh,49px)}
  .printControl{gap:2px}.printControl input{height:14px}
- .printInks :is(button,label){height:29px}
+ .inkPalette+.mixPaint #hue{margin:9px 0}
 }
 @media(max-aspect-ratio:6/5){
  [data-trim=yes] #custom{max-height:calc(36vh - 22px)}

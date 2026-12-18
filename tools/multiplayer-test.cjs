@@ -13,6 +13,7 @@ const output=process.env.PREVIEW
 // Optional mixed-version room. Keep the older client on an isolated
 // bench and verify it still receives the unchanged base graphic.
 const older=process.env.OLDER_BUILD?new URL(process.env.OLDER_BUILD):null
+const beforeRewards=older&&!process.env.HAS_REWARDS
 if(older)older.search=url.search
 if(output)fs.mkdirSync(output,{recursive:true})
 const photo=(page,name)=>output&&page.screenshot({path:path.join(output,name+'.jpg'),quality:94})
@@ -53,6 +54,8 @@ async function main(){
     setTimeout(()=>{if(r.links.has(link.c))receive(m,link)},20+Math.random()*53)
    }
    if(i===0||i===4)bench.cfg.graphics=[[i?16:9,100,0,0,0,100,-1,0],[0,100,0,0,0,100,-1,0]]
+   if(i===5)bench.cfg.graphics=[[21,94,10,-3,7,84,0x91c9ff,1,1],[20,62,1,3,0,92,-1,0]]
+   if(i===6)bench.cfg.graphics=[[26,120,0,1,-8,76,-1,0,2],[0,100,0,0,0,100,-1,0]]
    if(i===1){
     Object.assign(bench.cfg,{rimColor:0xff6529,caliper:0xfee431,wing:2,fiber:1,tint:0,logo:0x333333,insignia:2,
      graphics:[[4,106,-67,-5,0,100,-1,0],[1,115,0,0,32,84,0x95c8f3,0]]})
@@ -102,10 +105,17 @@ async function main(){
   for(const i of [0,2,3,4,5,6])assert.deepEqual(builds[i],[2,0xff6529,4,0x333333,2,0,0xfee431])
   const prints=await every(()=>Object.fromEntries(bench.d.remotes.map(o=>[o.name,o.graphics[0][0]])))
   for(const [i,ids] of prints.entries()){
-   if(i!==0)assert.equal(ids.Orbit,older&&i===3?0:9)
-   if(i!==4)assert.equal(ids.Aster,older&&i===3?0:16)
+   if(i!==0)assert.equal(ids.Orbit,beforeRewards&&i===3?0:9)
+   if(i!==4)assert.equal(ids.Aster,beforeRewards&&i===3?0:16)
+   if(i!==6)assert.equal(ids.Vector,older&&i===3?0:26)
+   if(i!==5)assert.equal(ids.Rook,older&&i===3?0:21)
   }
-  console.log('New vinyls on host and relay, legacy guest',!!older)
+  const wraps=await every(()=>bench.d.remotes.find(o=>o.name==='Rook')?.graphics)
+  for(const [i,wrap] of wraps.entries()){
+   if(i===5||older&&i===3)continue
+   assert.deepEqual(wrap,[[21,94,10,-3,7,84,0x91c9ff,1,1],[20,62,1,3,0,92,-1,0]])
+  }
+  console.log('Earned art, tinted full wrap and hood layer by relay, legacy guest',!!older)
   for(const p of pages)await p.keyboard.down('w')
   await host.waitForTimeout(1810)
   await sample()

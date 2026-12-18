@@ -1,4 +1,4 @@
-import {exclusive} from './prizes.js'
+import {extended} from './prizes.js'
 import {pictureId,validPicture} from './portraits.js'
 import {readWrap,validWrap} from './vinyl.js'
 import {chassis} from './contact.js'
@@ -33,20 +33,26 @@ export function validCard(a){
   integer(a[6],3)&&integer(a[7],5)&&integer(a[8],0xffffff)&&integer(a[9],9)&&integer(a[10],0xffffff)
 }
 // Older clients reject a whole room if a graphic id is unknown. Keep
-// their original array valid and send only the two new ids alongside it
+// their original array valid and send newer ids and wrap coverage alongside it
 // on admission / roster changes. Motion packets remain unchanged.
 export function sendCard(a){
- const art=a[11].map(layer=>exclusive(layer[0])?layer[0]:0)
+ const art=a[11].map(p=>p[8]?[p[0],p[8]]:extended(p[0])?p[0]:0)
  if(!art[0]&&!art[1])return {row:a}
  const row=a.slice()
- row[11]=a[11].map((layer,i)=>art[i]?[0,...layer.slice(1)]:layer)
+ row[11]=a[11].map((p,i)=>art[i]?[0,...p.slice(1,8)]:p)
  return {row,art}
 }
 export function receiveCard(row,art){
  if(!Array.isArray(art)||art.length!==2||!validCard(row))return row
  const full=row.slice()
- full[11]=row[11].map((p,i)=>!p[0]&&exclusive(art[i])?[art[i],...p.slice(1)]:p)
- return full
+ full[11]=row[11].map((p,i)=>{
+  if(p[0]||p.length!==8)return p
+  const entry=art[i]
+  if(extended(entry))return [entry,...p.slice(1)]
+  if(!i&&Array.isArray(entry)&&entry.length===2)return [entry[0],...p.slice(1),entry[1]]
+  return p
+ })
+ return validWrap(full[11])?full:row
 }
 export function actor(a){
  const [slot,id,color,driver,rank,name,light,finish,accent,design,flip,graphics,wrapScale]=a

@@ -34,6 +34,10 @@ The game uses an approximation of [Monza’s centerline](https://github.com/baci
 
 ## Customize and upgrade
 
+**Customize → Graphics → Body vinyl** adds animal, water and foil designs to the classic and earned collections. Choose **Sides**, **Full body** or **Rear fade**. All ten new designs are available from the start. Clear just one layer with × or set an independent print under **Hood**.
+
+**Tint** opens a color field directly in the game, including white, custom hex colors and opacity. Original restores the source art. **Fit** changes placement, size, angle and direction. Inspect the car from five angles or drag to orbit. Reset fit preserves your tint. **Revert** restores the look you entered Customize with.
+
 Filter by car class, top speed or name. Drag the garage view to orbit and scroll to zoom. **Interior** or **I** opens the seat and cockpit view on cars from the Trackhauk through the Tuatera. Choose upholstery, drag to look around and switch views with **C**. Select **Windshield** in Display to show speed on turns, always or never.
 
 Use **Customize** for paint, glass, carbon fiber, lamps, wings, rims, calipers, exhaust, backfire and tire smoke. Set a precise shade, enter a hex color or pick a white from the palette. Choose a finish and a second tone for color shift. Choose different artwork for the sides and hood, with position, rotation, tint, size, opacity and mirroring. The large signature graphics are exclusive to the Trackhauk and Hellcat.
@@ -96,5 +100,6 @@ Start the source with `python -m http.server 8239 --bind 127.0.0.1` and open [th
 - `node tools/part-sheet.cjs http://127.0.0.1:8241/` renders the workshop meshes for Rewards. Run again after changing part geometry.
 - `node tools/multiplayer-test.cjs http://127.0.0.1:8241/` runs seven isolated Chrome profiles and a guest who tries to enter the full room. This test needs the live signaling and relay services. It uses separate test rooms, forces two relay paths, delays updates and drops one pose in sixteen. Run it separately from frame measurements.
 - `node tools/separation-test.cjs http://127.0.0.1:8241/` checks long gaps, missing packets, independent pause, manual regroup and a room restart in Chrome. Set `RELAY=1` to force the slow guest onto the room relay. Set `TRAFFIC=1` to check occupied stretches of highway and the transition to solo play when the host leaves.
+- `node tools/vinyl-test.cjs http://127.0.0.1:8241/` checks all ten new vinyls, color controls, fit, layering and save restoration. Pass an offline HTML path to check the portable edition instead.
 - `node tools/benchmark.cjs http://127.0.0.1:8240/ http://127.0.0.1:8241/` compares two locally served revisions in Chrome with Playwright. It reports frame intervals, GPU queries where supported, scene geometry and render width. By default it pins both scenes to 1366 × 768. Set `AUTO_SCALE=1` for a separate adaptive-resolution test or `CPU=5` for Chrome's fivefold CPU slowdown. The harness blocks outside connections. Appending `?bench` to a development URL exposes the simulation and frame timings for tests.
 - `blender -b --factory-startup --python-exit-code 1 -P tools/coachwork.py` regenerates the 19 bodies, cabins and reduced traffic meshes. Tested with Blender 5.3. This replaces the generated Blender project and binaries. The game adds wheels, paint, accessories and upgrades at runtime. The single-seaters are built in `drive/single-seater.js`.

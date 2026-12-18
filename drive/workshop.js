@@ -32,61 +32,82 @@ export function toHSV(rgb,hue=0){
  const h=d?60*mod(v===r?(g-b)/d:v===g?2+(b-r)/d:4+(r-g)/d,6):hue
  return [h,v?d/v:0,v]
 }
+// The paint shop and the vinyl editor share an in-game picker. It works
+// in fullscreen, with touch and with a keyboard, without an OS color dialog.
+export const colorField='<div class="mixPaint"><div id="shadeField" role="group" aria-label="Drag to adjust saturation and brightness"><i></i></div><input aria-label="Hue" type="range" id="hue" min="0" max="359" step="1">'+
+ '<div class="fine"><label>Saturation <input id="sat" type="range" min="0" max="100" step="1"><output></output></label><label>Brightness <input id="val" type="range" min="0" max="100" step="1"><output></output></label></div></div>'
+export function mixColor(root,hex,initial,commit,ink=false){
+ const find=s=>root.querySelector(s)
+ const hue=find('#hue'),sat=find('#sat'),val=find('#val'),field=find('#shadeField')
+ let h=208,s=0,v=1
+ function sync(rgb){
+  root.style.setProperty('--hue',h)
+  root.style.setProperty('--sx',(s*100)+'%')
+  root.style.setProperty('--sy',((1-v)*100)+'%')
+  hex.value=css(rgb).slice(1).toUpperCase();hex.removeAttribute('aria-invalid')
+  hue.value=Math.round(h);sat.value=Math.round(s*100);val.value=Math.round(v*100)
+  for(const slider of [sat,val])slider.nextElementSibling.textContent=slider.value+'%'
+ }
+ function reset(rgb){[h,s,v]=toHSV(rgb,h);sync(rgb)}
+ function change(){const rgb=fromHSV(h,s,v);sync(rgb);commit(rgb)}
+ function parse(){
+  let raw=hex.value.trim().replace(/^#/,'')
+  if(/^[a-f\d]{3}$/i.test(raw))raw=Array.from(raw,x=>x+x).join('')
+  if(/^[a-f\d]{6}$/i.test(raw)){
+   const color=parseInt(raw,16);reset(color);commit(color);return true
+  }
+  hex.setAttribute('aria-invalid','true')
+ }
+ hex.onchange=parse
+ hex.onfocus=()=>hex.select()
+ hex.onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();e.stopPropagation();if(parse())hex.blur()}
+  if(e.key==='Escape'){e.stopPropagation();sync(fromHSV(h,s,v));hex.blur()}
+ }
+ const select=e=>{
+  const box=field.getBoundingClientRect()
+  s=clamp((e.clientX-box.left)/box.width);v=clamp(1-(e.clientY-box.top)/box.height)
+  change()
+ }
+ field.onpointerdown=e=>{if(e.isPrimary&&e.button===0){field.setPointerCapture(e.pointerId);select(e)}}
+ field.onpointermove=e=>{if(field.hasPointerCapture(e.pointerId))select(e)}
+ hue.oninput=()=>{
+  h=+hue.value
+  // A black or white cutout has no hue. Make the first hue drag visible.
+  if(ink&&(s<.015||v<.04)){s=.83;v=.94}
+  change()
+ }
+ sat.oninput=()=>{s=+sat.value/100;change()}
+ val.oninput=()=>{v=+val.value/100;change()}
+ reset(initial)
+ return reset
+}
 export function paintPanel(root,cfg,commit){
  root.innerHTML='<section class="finishes">'+finishes.map((label,i)=>'<button data-finish="'+i+'"><i></i>'+(i===1&&cfg.car===15?'Steel':label)+'</button>').join('')+'</section>'+
   '<div class="swatchTitle"><strong></strong><button id="switchCoat"></button><label><span>#</span><input id="hexPaint" spellcheck="false" maxlength="7" aria-label="Paint hex code" autocomplete="off"></label></div>'+
-  '<section class="factoryColors">'+paints.map(([name,c])=>'<button data-tint="'+c+'" title="'+name+'" aria-label="'+name+'" style="--tint:'+css(c)+'"></button>').join('')+'</section>'+
-  '<div class="mixPaint"><div id="shadeField" role="group" aria-label="Drag to adjust saturation and brightness"><i></i></div><input aria-label="Hue" type="range" id="hue" min="0" max="359" step="1">'+
-  '<div class="fine"><label>Saturation <input id="sat" type="range" min="0" max="100" step="1"><output></output></label><label>Brightness <input id="val" type="range" min="0" max="100" step="1"><output></output></label></div></div>'
+  '<section class="factoryColors">'+paints.map(([name,c])=>'<button data-tint="'+c+'" title="'+name+'" aria-label="'+name+'" style="--tint:'+css(c)+'"></button>').join('')+'</section>'+colorField
  const find=s=>root.querySelector(s)
  const tones=root.querySelectorAll('[data-tint]'),types=root.querySelectorAll('[data-finish]')
- const hex=find('#hexPaint'),hue=find('#hue'),sat=find('#sat'),val=find('#val'),field=find('#shadeField'),other=find('#switchCoat')
- let key='bodyColor',[h,s,v]=toHSV(cfg[key])
+ const other=find('#switchCoat')
+ let key='bodyColor'
+ const reset=mixColor(root,find('#hexPaint'),cfg[key],change)
  function sync(){
-  root.style.setProperty('--hue',h)
   root.style.setProperty('--tone',css(cfg.bodyColor))
   root.style.setProperty('--flip',css(cfg.flip))
-  root.style.setProperty('--sx',(s*100)+'%')
-  root.style.setProperty('--sy',((1-v)*100)+'%')
   find('.swatchTitle strong').textContent=paints.find(a=>cfg[key]===a[1])?.[0]||'Custom color'
-  hex.value=css(cfg[key]).slice(1).toUpperCase();hex.removeAttribute('aria-invalid')
-  hue.value=Math.round(h);sat.value=Math.round(s*100);val.value=Math.round(v*100)
-  for(const slider of [sat,val])slider.nextElementSibling.textContent=slider.value+'%'
   for(const t of tones)t.setAttribute('aria-pressed',String(+t.dataset.tint===cfg[key]))
   for(const t of types)t.setAttribute('aria-pressed',String(+t.dataset.finish===cfg.finish))
   other.hidden=cfg.finish!==5
   other.textContent=key==='bodyColor'?'Edit shift':'Edit base'
   other.style.setProperty('--second',css(key==='bodyColor'?cfg.flip:cfg.bodyColor))
  }
- function change(rgb=fromHSV(h,s,v)){
-  cfg[key]=rgb;cfg.paint=-1;sync();commit()
- }
- function load(rgb){[h,s,v]=toHSV(rgb,h);change(rgb)}
- for(const t of tones)t.onclick=()=>load(+t.dataset.tint)
+ function change(rgb){cfg[key]=rgb;cfg.paint=-1;sync();commit()}
+ for(const t of tones)t.onclick=()=>{reset(+t.dataset.tint);change(+t.dataset.tint)}
  for(const t of types)t.onclick=()=>{
   cfg.finish=+t.dataset.finish
-  key='bodyColor';[h,s,v]=toHSV(cfg[key],h);sync();commit()
+  key='bodyColor';reset(cfg[key]);sync();commit()
  }
- other.onclick=()=>{key=key==='bodyColor'?'flip':'bodyColor';[h,s,v]=toHSV(cfg[key],h);sync()}
- const parse=()=>{
-  let raw=hex.value.trim().replace(/^#/,'')
-  if(/^[a-f\d]{3}$/i.test(raw))raw=Array.from(raw,x=>x+x).join('')
-  if(/^[a-f\d]{6}$/i.test(raw)){load(parseInt(raw,16));return true}
-  hex.setAttribute('aria-invalid','true')
- }
- hex.onchange=parse
- hex.onfocus=()=>hex.select()
- hex.onkeydown=e=>{if(e.key==='Enter'&&parse())hex.blur()}
- const select=e=>{
-  const box=field.getBoundingClientRect()
-  s=clamp((e.clientX-box.left)/box.width);v=clamp(1-(e.clientY-box.top)/box.height)
-  change()
- }
- field.onpointerdown=e=>{field.setPointerCapture(e.pointerId);select(e)}
- field.onpointermove=e=>{if(field.hasPointerCapture(e.pointerId))select(e)}
- hue.oninput=()=>{h=+hue.value;change()}
- sat.oninput=()=>{s=+sat.value/100;change()}
- val.oninput=()=>{v=+val.value/100;change()}
+ other.onclick=()=>{key=key==='bodyColor'?'flip':'bodyColor';reset(cfg[key]);sync()}
  sync()
 }
 

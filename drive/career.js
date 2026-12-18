@@ -1,4 +1,4 @@
-import {grant,offer,restorePrizes,openPrints} from './prizes.js'
+import {grant,offer,restorePrizes,prints,exclusive} from './prizes.js'
 import {specs} from './sim.js'
 import {partKey,stage,price} from './upgrades.js'
 // Credits and progression live on this device. Peers can never write to the wallet.
@@ -70,7 +70,7 @@ export class Career{
   try{this.storage.setItem(key,JSON.stringify({driver,xp,credits,owned,boards,garage,goals,prizes,unseen}));this.temporary=false}catch{this.temporary=true}
  }
  hasPrint(id){
-  return id<=openPrints.length||this.prizes.some(p=>p.print===id)
+  return Number.isInteger(id)&&id>0&&id<=prints.length&&(!exclusive(id)||this.prizes.some(p=>p.print===id))
  }
  seen(){
   if(!this.unseen)return

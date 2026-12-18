@@ -85,7 +85,7 @@ const audioFixture=require('./music-fixture.cjs')
   await click('#fleet')
   await click('#styleTab')
   await click('[data-tint="16777215"]');await click('[data-finish="4"]')
-  await click('[data-page="1"]');await click('[data-print="2"]')
+  await click('[data-page="1"]');await click('[data-shelf="standard"]');await click('[data-print="2"]')
   await p.waitForFunction(()=>bench.road.vinyl.loaded.get(2)?.ready)
   await snapshot('paint')
   assert(await ev(()=>{

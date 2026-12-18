@@ -119,7 +119,7 @@ varying float bruise;
 uniform sampler2D tyre,forest,chip,panels,grainWall,grainRoad;
 uniform vec2 hubHeight;
 uniform float modelId,showLamps,seatCamera,customHide;
-uniform vec4 sideArt,sideTone,hoodArt,hoodTone,printFit,inspection;
+uniform vec4 sideArt,sideTone,hoodArt,hoodTone,printFit,printSheet,inspection;
 uniform vec3 bounds;
 uniform vec2 printAngle,roadParts;
 uniform vec4 seatPoint;
@@ -175,16 +175,22 @@ vec3 reflectedCar(vec4 lamp,vec3 nrm,vec3 ray){
 }
 // Vinyl is projected in body coordinates. Damage displaces the decorated
 // panels together. Premultiplied artwork preserves wisps at mip boundaries.
-vec4 printInk(sampler2D paper, vec2 p, vec4 art, vec4 tone, float angle, bool reverse){
+// Body coordinates are baked into the painted vertices. Decode the
+// hidden-in-cockpit flag without allocating another texture or varying.
+vec2 wrapUV(){
+ return vec2(4.*tc.x,2.*(tc.y< -3.?tc.y+6.:tc.y));
+}
+vec4 printInk(sampler2D paper, vec2 p, vec4 art, vec4 tone, float angle, bool reverse, float aspect){
  vec2 v=p-art.xy;
  float c=cos(angle),s=sin(angle);
  v=mat2(c,-s,s,c)*v;
- if(mod(abs(tone.a)-1.,2.)>.5||(reverse&&abs(tone.a)>2.5))v.x=-v.x;
- vec2 st=vec2(.5)+v*vec2(1.,3.41)/art.z;
+ if(mod(abs(tone.a)-1.,2.)>.5||(reverse&&abs(tone.a)==3.))v.x=-v.x;
+ vec2 st=vec2(.5)+v*vec2(1.,abs(aspect))/art.z;
  vec4 ink=texture2D(paper,st);
- float bounds=step(max(abs(st.x-.5),abs(st.y-.5)),.499);
+ float bounds=aspect>0.?1.:step(max(abs(st.x-.5),abs(st.y-.5)),.499);
  ink.rgb/=max(ink.a,.00392);
- if(tone.a>0.){
+ if(tone.a>4.5)ink.rgb=tone.rgb;
+ else if(tone.a>0.){
   float light=dot(ink.rgb,vec3(.26,.62,.12));
   ink.rgb=clamp(tone.rgb*(.248+1.35*light)+.24*pow(light,4.),0.,1.);
  }
@@ -636,6 +642,7 @@ void main(){
     col=mix(powder+.11*ridge*mirror,col,.08+.35*mirror);
    }
   }
+  vec3 vinylSpec=vec3(0.);
   if(customPaint&&!(pickupBody>.5&&finish==1.)){
    // Separate the colored substrate, metallic ground and colorless clear
    // layer. Keep highlights directional even in the dark inspection bay.
@@ -654,6 +661,7 @@ void main(){
    vec3 baseCoat=coatColor*(.57*grad+.41*face+.098*soft)*colorKey;
    vec3 specular=env*wetGloss+key*gloss*(strip*.175+sheen*.088+halo*.068+spot*.143);
    specular+=inStudio*gloss*vec3(.904,.95,1.)*(rib*.214+panel*.062+gate*.019);
+   vinylSpec=specular;
    if(finish==2.){
     vec3 alloy=mix(1.26*env,env*base*1.36,.38);
     baseCoat=mix(baseCoat,alloy,.73)+gate*base*.14;
@@ -678,7 +686,7 @@ void main(){
    vec3 peak=max(litPaint-.79,vec3(0.));
    litPaint=min(litPaint,vec3(.79))+peak/(1.+peak*4.55);
    col=mix(col,litPaint,inStudio>.5?1.:.84);
-  }
+  }else if(customPaint)vinylSpec=env*(.095+.22*fres)+vec3(.037*spot+.055*sheen+.041*line+.073*strip);
   bool factoryCarbon=k==63&&albedo.r<.24;
   if(hero>.5&&(factoryCarbon||fiber>.5&&(k==10||k==63))){
    bool hood=local.z< -1.065&&abs(local.x)<.69&&N.y>.47&&local.y>.46;
@@ -709,16 +717,17 @@ void main(){
    }
   }
   if(customPaint&&(sideArt.w>0.||hoodArt.w>0.)){
-   vec4 ink=vec4(0.);
-   if(sideArt.w>0.&&abs(local.x)>printFit.z&&abs(bodyNormal.x)>.32&&local.y>.12){
-    ink=printInk(tree,local.zy-printFit.xy,sideArt,sideTone,printAngle.x,local.x>0.);
+   bool full=printSheet.z>.5;
+   if(sideArt.w>0.&&(full||(abs(local.x)>printFit.z&&abs(bodyNormal.x)>.32&&local.y>.12))){
+    vec2 panel=full?wrapUV():local.zy-printFit.xy;
+    vec4 ink=printInk(tree,panel,sideArt,sideTone,printAngle.x,!full&&local.x>0.,printSheet.x);
+    if(printSheet.z>1.5)ink.a*=smoothstep(-1.18,1.16,local.z-sideArt.x);
+    col=mix(col,ink.rgb*(.51+.49*grad)*key+vinylSpec,ink.a);
    }
    if(hoodArt.w>0.&&abs(bodyNormal.y)>.44&&local.z<-.67&&local.y>.37){
-    ink=printInk(grainWall,vec2(-local.x,local.z-printFit.w),hoodArt,hoodTone,printAngle.y,false);
+    vec4 ink=printInk(grainWall,vec2(-local.x,local.z-printFit.w),hoodArt,hoodTone,printAngle.y,false,printSheet.y);
+    col=mix(col,ink.rgb*(.51+.49*grad)*key+vinylSpec,ink.a);
    }
-   vec3 dye=ink.rgb*(.51+.49*grad)*key;
-   dye+=env*(.069+.19*fres)+vec3(.037*spot+.055*sheen+.041*line+.073*strip);
-   col=mix(col,dye,ink.a);
   }
   if(k==11){
    float g=hero>.5?glassTint:1.;

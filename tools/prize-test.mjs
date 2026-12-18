@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import {Career} from '../drive/career.js'
 import {specs} from '../drive/sim.js'
 import {partKey,partsCatalog,price} from '../drive/upgrades.js'
-import {capacity,prizeKey,prizeName,prizeDetail,openPrints,prints} from '../drive/prizes.js'
+import {capacity,prizeKey,prizeName,prizeDetail,openPrints,earnedPrints,prints} from '../drive/prizes.js'
 import {card,sendCard,receiveCard,validCard} from '../drive/replication.js'
-import {readWrap} from '../drive/vinyl.js'
+import {readWrap,validWrap} from '../drive/vinyl.js'
 import {existsSync} from 'node:fs'
 
 const oldNow=Date.now
@@ -76,7 +76,7 @@ try{
  // Winning a part from a race first must not steal a different
  // goal's advertised item when several daily rewards use the same pool.
  {
-  const prizes=prints.slice(openPrints.length).map((_,j)=>({day:day-10+j,goal:0,print:j+openPrints.length+1}))
+  const prizes=earnedPrints.map((_,j)=>({day:day-10+j,goal:0,print:j+openPrints.length+1}))
   const c=driver({prizes})()
   const build=c.build(9)
   for(const p of partsCatalog)build.owned[p.key]=3
@@ -94,7 +94,7 @@ try{
  assert.equal(last.won[0].goal,2)
  last.racePay(2,2,2,0,10);assert.equal(last.won.length,0)
  const load=driver()
- const all=new Set(),vinyls=prints.length-openPrints.length
+ const all=new Set(),vinyls=earnedPrints.length
  let carried=0
  for(let i=0;i<Math.ceil(capacity()/3)+1;i++,day++){
   const c=load()
@@ -119,7 +119,11 @@ try{
  assert.equal(full.daily(9)[0].prize.extra,400)
  // Unknown ids never break a legacy admission, and malformed metadata
  // can't create new prints or smuggle markup into saved rows.
+ const newPlayer=driver()()
+ assert.equal(capacity(),692)
+ assert.deepEqual(prints.slice(16),['Leopard','Tiger','Razorthorn','Koi','Zebra','Viper','Ripple','Breaker','Prism','Diamond'])
  for(let id=1;id<=prints.length;id++){
+  assert.equal(newPlayer.hasPrint(id),id<=8||id>=17)
   const graphics=readWrap()
   graphics[0][0]=id;graphics[1][0]=prints.length
   assert(existsSync(new URL('../drive/print'+id+'.webp',import.meta.url)))
@@ -128,6 +132,18 @@ try{
   assert(validCard(row));assert(row[11].every(p=>p[0]<=8))
   assert.deepEqual(receiveCard(row,art),source)
   assert.deepEqual(receiveCard(row,[999,'x']),row)
+  for(const mode of [1,2]){
+   graphics[0]=[id,95,17,-22,45,81,0xa4b6c7,1,mode]
+   const a=card(0,{car:10,bodyColor:0,graphics},['driver01',1,'Driver01',2])
+   const packet=sendCard(a)
+   assert.deepEqual(a[11],graphics)
+   assert(validCard(packet.row)&&packet.row[11].every(p=>p.length===8&&p[0]<=8))
+   assert.deepEqual(receiveCard(packet.row,packet.art),a)
+   for(const bad of [[id,3],[id,'1'],[id,0],[id,1,1],[0,2],[200,1],[-1,1],null]){
+    assert.deepEqual(receiveCard(packet.row,[bad,[17,1]]),packet.row)
+   }
+  }
+  assert(!validWrap([graphics[1],graphics[0]]))
  }
  const corrupt=driver({prizes:[null,{day,goal:1,key:'<script>',level:1,car:1},{day,goal:0,print:99},{day,goal:0,print:2},{day,goal:0,print:9},{day,goal:1,print:9},{day,goal:0,print:10}]})()
  assert.deepEqual(corrupt.prizes,[{day,goal:0,print:9}])

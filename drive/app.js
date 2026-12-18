@@ -367,8 +367,18 @@ function trim(show,prize){
   }
  }
  if(group===1){
-  wrapPanel(target,cfg,save,index=>{
-   road.aimView=index===1?{angle:3.14,zoom:.425,lift:2.57,bonnet:true}:index===2?{angle:1.49,zoom:1.08,lift:.01}:{angle:1.57,zoom:.933,lift:-.31}
+  const views=[
+   {angle:2.51,zoom:.95,lift:1.23},
+   {angle:1.57,zoom:.933,lift:-.22},
+   {angle:1.57,zoom:.129,lift:cfg.car===15?8.16:6.62},
+   {angle:.54,zoom:.923,lift:1.04},
+   {angle:-1.57,zoom:.933,lift:-.22}
+  ]
+  wrapPanel(target,cfg,save,(index,coverage,view)=>{
+   focusWheel(false)
+   const aim=views[view]||(index===1?{angle:3.14,zoom:.425,lift:2.57,bonnet:true}:index===2?views[1]:coverage===2?views[3]:views[coverage?0:1])
+   road.aimView=aim
+   if(matchMedia('(prefers-reduced-motion: reduce)').matches)Object.assign(road,{angle:aim.angle,zoom:aim.zoom,lift:aim.lift})
   },details=>list.forEach(key=>control(key,details)),career)
  }else list.forEach(key=>control(key))
  if(group===3)target.insertAdjacentHTML('beforeend',specs[cfg.car].ev?'<small>Electric drive. Tire smoke appears under hard braking or when sliding.</small>':'<small>Hard braking and slides make smoke. Shift or lift at high RPM for flames.</small>')
@@ -632,15 +642,15 @@ function registration(){
 }
 let newsTimer
 function preview(manual){
- const key='yeshesi.notes.21'
+ const key='yeshesi.notes.22'
  if(!manual){
   try{if(storage?.getItem(key))return;storage?.setItem(key,'seen')}catch{}
  }
  const box=$('preview')
  const updates=[
+  ['vinyl22.jpg','Wrap the whole car','Ten new designs in Customize → Graphics.','Pick a vinyl, then choose Sides, Full body or Rear fade. Use Tint for color and Fit to inspect every angle. Add a separate design on the hood.'],
   ['prize21.jpg','Earn gear as you drive','Daily goals unlock new vinyls and parts.','Open your balance to track goals. Each one unlocks something you don’t own, plus credits.'],
-  ['over21.jpg','See the next opening','Press C to cycle to Overlook.','Look over traffic from a higher chase camera. The radar now follows the same positions as the cars.'],
-  ['crew21.jpg','Drive at your own pace','Stay on your stretch of highway.','Pull ahead or fall back as far as you like. Guests can press R to regroup near the host. Only the host can restart everyone.'],
+  ['crew21.jpg','Drive at your own pace','Traffic follows every driver.','Pull ahead or fall back as far as you like. Guests can press R to regroup near the host. Only the host can restart everyone.'],
   ['build21.jpg','Fit your upgrades','Watch each part go in.','Preview a part up close. Fit earned stages for free and hold Shift to use installed nitrous.'],
   ['dash21.jpg','Take your music with you','Save a copy with your music.','In Music, add your own files once and choose Save game with music. The copy includes your tracks, covers and timed lyrics.']
  ]

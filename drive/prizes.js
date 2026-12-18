@@ -3,13 +3,15 @@ import {specs} from './sim.js'
 
 // Permanent inventory ids. Add new vinyls at the end, never renumber a print.
 export const openPrints=['Silver ryū','Undertow','Sakura','Wildfire','Club 07','Ridgeline','Quicksilver','Blue hour']
-export const prints=[...openPrints,'Snowblind','Sunfall','Circuitry','Slipstream','Sidewinder','Redline','High tide','Night run']
+export const earnedPrints=['Snowblind','Sunfall','Circuitry','Slipstream','Sidewinder','Redline','High tide','Night run']
+export const prints=[...openPrints,...earnedPrints,'Leopard','Tiger','Razorthorn','Koi','Zebra','Viper','Ripple','Breaker','Prism','Diamond']
 const handling=['tire','brake','susp','diff','aero','light']
 const power=['turbo','boost','power','gear','cool','clutch']
 const whole=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max
 const carIndex=n=>whole(n,specs.length-1)
 const levels=['Stock','I','II','III']
-export const exclusive=id=>Number.isInteger(id)&&id>openPrints.length&&id<=prints.length
+export const extended=id=>Number.isInteger(id)&&id>openPrints.length&&id<=prints.length
+export const exclusive=id=>extended(id)&&id<=openPrints.length+earnedPrints.length
 export const prizeKey=p=>p.print?'v'+p.print:p.key?p.car+'-'+p.key+'-'+p.level:'credits'
 export const prizeName=p=>{
  if(p.print)return prints[p.print-1]
@@ -18,7 +20,7 @@ export const prizeName=p=>{
  return (specs[p.car].ev&&part.electric||part.name)+' '+levels[p.level]
 }
 export const prizeDetail=p=>p.print?'Vinyl · All cars':p.extra?'Collection complete':specs[p.car].name
-export const capacity=()=>prints.length-openPrints.length+specs.length*partsCatalog.length*3
+export const capacity=()=>earnedPrints.length+specs.length*partsCatalog.length*3
 
 // Restore the album only from real inventory. A forged or obsolete history
 // entry can't upgrade a car, spend credits or supply HTML for a reward.
@@ -49,7 +51,7 @@ export function offer(c,goal,car,reserved=[]){
  const base={day,goal}
  const avoid=new Set(reserved.map(prizeKey))
  const print=()=>{
-  for(let id=openPrints.length+1;id<=prints.length;id++)
+  for(let id=openPrints.length+1;exclusive(id);id++)
    if(!avoid.has('v'+id)&&!c.hasPrint(id))return {...base,print:id}
  }
  if(!goal){
