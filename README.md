@@ -2,7 +2,7 @@
 
 [Play YesHesi](https://icodewithvibes.github.io/yeshesi/) · [Game menu](https://icodewithvibes.github.io/) · [Design and references](DESIGN.md)
 
-An original WebGL 2 driving game. Pick a nickname, choose one of 19 road cars in **My cars** and press **Drive**. Use **Race** to take one of four single-seaters to Monza. The garage has a short before-and-after film and a **What’s new** preview.
+An original WebGL 2 driving game. Pick a nickname, choose one of 19 road cars in **My cars** and press **Drive**. Use **Race** to take one of four single-seaters to Monza. The garage has a short before-and-after film and a **What’s new** preview. Press **U** in the garage for the full notes and a shortcut to Rewards.
 
 ## Pacific Loop
 
@@ -84,7 +84,7 @@ For a music-only backup, use **Music → My files → Move music to another devi
 
 ## Performance and local builds
 
-ChromeOS starts with the **Chromebook** preset. Set it in **Settings → Display → Graphics**. It keeps gauges and the cockpit sharp, caps the main display buffer at 1366 pixels wide and reduces secondary views before scaling the 3D scene. Adaptive uses more detail when headroom allows. High uses a fixed scale. The frame counter is in Display. Hardware-accelerated WebGL 2 is recommended.
+ChromeOS starts with the **Chromebook** preset. After several consistently slow seconds, a similar-sized window can start the next drive at a lighter setting. The game keeps testing for a return to full detail. Set it in **Settings → Display → Graphics**. It keeps gauges and the cockpit sharp, caps the main display buffer at 1366 pixels wide and reduces secondary views before scaling the 3D scene. Adaptive uses more detail when headroom allows. High uses a fixed scale. The frame counter is in Display. Hardware-accelerated WebGL 2 is recommended.
 
 Start the source with `python -m http.server 8239 --bind 127.0.0.1` and open [the local game](http://127.0.0.1:8239/). Use Node 22.18+ and run `node tools/package.cjs YesHesi.html` for the standalone edition. The Python entry point `python tools/package.py YesHesi.html` also requires Node. Run `node tools/package.cjs --catalog` when adding or removing runtime files. For a private build with your own music, use `node tools/package.cjs ../YesHesi-Private.html ../YesHesi-Music.yhm` outside the published directory. Solo driving and circuit races work offline. Use the hosted site for multiplayer.
 

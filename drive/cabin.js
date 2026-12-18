@@ -71,23 +71,21 @@ function batch(group,indexed=false,shadeFootwell=false,surface=null){
  }
 }
 function display(w,h,stream=0){
- if(stream){
-  // Keep the dashboard on the compositor. Reading the entire canvas
-  // back to JavaScript stalls the frame that updates a gauge.
-  const canvas=document.createElement('canvas')
-  canvas.width=Math.round(w*stream);canvas.height=Math.round(h*stream)
-  const g=canvas.getContext('2d',{alpha:false})
-  const map=new T.CanvasTexture(canvas)
-  map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false
-  map.minFilter=map.magFilter=T.LinearFilter
-  function upload(){map.needsUpdate=true}
-  g.scale(canvas.width/w,canvas.height/h)
-  return {g,map,upload,material:new T.MeshBasicMaterial({map})}
+ const canvas=document.createElement('canvas'),scale=stream||1
+ canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)
+ const g=canvas.getContext('2d',{alpha:!stream})
+ const map=new T.CanvasTexture(canvas)
+ map.generateMipmaps=false;map.minFilter=map.magFilter=T.LinearFilter
+ const material=new T.MeshBasicMaterial({map})
+ // The instruments already hold display-encoded pixels and draw after the
+ // lens, directly into the display. Decoding to linear and re-encoding on
+ // every refresh forced a slow sRGB canvas upload on integrated graphics.
+ material.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <colorspace_fragment>','')
  }
- const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
- const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
- map.generateMipmaps=false;map.minFilter=T.LinearFilter
- return {g:canvas.getContext('2d'),map,material:new T.MeshBasicMaterial({map})}
+ material.customProgramCacheKey=()=> 'yeshesi-display'
+ g.scale(canvas.width/w,canvas.height/h)
+ return {g,map,material,upload:stream?()=>{map.needsUpdate=true}:null}
 }
 // Bake the weave, perforations and brushed alloy once. Mipmaps keep them
 // stable around the steering rim when the driver's head moves.
@@ -143,11 +141,11 @@ function dial(mph,rpm,classic,sport){
 // A collimated speed readout sits just above the lower driver-side glass.
 // In automatic mode it appears before a steering spoke crosses the gauges
 // and stays through a direction change. No texture upload while it is hidden.
-function speedGlass(pane,d,dt){
+function speedGlass(pane,d,dt,angle){
  const option=d.cfg.projection
  if(d.age<pane.clock||d.parked){pane.until=-1;pane.opacity=0}
  pane.clock=d.age
- if(Math.abs(d.steer)>.27&&d.v>3)pane.until=d.age+.8
+ if(Math.abs(angle)>.278&&d.v>3)pane.until=d.age+.8
  const wanted=!d.parked&&(option===1||(!option&&d.age<pane.until))
  const amount=option===2?0:approach(pane.opacity,+wanted,wanted?24:7,dt)
  const on=pane.mesh.visible=amount>.018
@@ -473,14 +471,11 @@ export class Cabin{
     }
    }
   }
-  this.projection=null
-  if(coachbuilt){
-   const pane=this.projection=display(360,126)
-   pane.material.transparent=true;pane.material.depthWrite=false
-   pane.mesh=mesh(scene,new T.PlaneGeometry(.249,.087),pane.material,-.373,-.136,-1.37)
-   pane.mesh.visible=false
-   Object.assign(pane,{until:-1,opacity:0,clock:-1})
-  }
+  const pane=this.projection=display(360,126)
+  pane.material.transparent=true;pane.material.depthWrite=false
+  pane.mesh=mesh(scene,new T.PlaneGeometry(.249,.087),pane.material,-.373,-.136,-1.37)
+  pane.mesh.visible=false
+  Object.assign(pane,{until:-1,opacity:0,clock:-1})
   this.sky=new T.HemisphereLight(0xd2e6ff,0x9299b7,1.25)
   this.key=new T.DirectionalLight(0xffebdc,2);this.key.position.set(-1,2,1)
   scene.add(this.sky,this.key)
@@ -590,7 +585,7 @@ export class Cabin{
   }
   if(cockpit)this.instruments(d)
   if(this.projection){
-   if(cockpit)speedGlass(this.projection,d,dt)
+   if(cockpit)speedGlass(this.projection,d,dt,this.wheel.rotation.z)
    else this.projection.mesh.visible=false
   }
   r.autoClear=false

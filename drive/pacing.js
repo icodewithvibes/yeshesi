@@ -1,14 +1,64 @@
 import {showContact} from './contact.js'
-// Expensive auxiliary views go first. Keep the car instruments and the
-// final composite at screen resolution, even on a sustained slowdown.
+const hintKey='yeshesi.frameBudget.1'
+const week=7*24*60*60*1000
+// Shed auxiliary views first. Keep the HUD independent of the scene scale.
 export class Budget{
  constructor(){this.reset()}
- reset(){this.slow=0;this.fast=0;this.penalty=0;this.window=0}
+ reset(){
+  this.slow=0;this.fast=0;this.penalty=0;this.window=0
+  this.samples=0;this.late=0;this.settled=0;this.recovering=false
+  this.hint=false;this.store=null;this.area=0
+ }
+ start(target,quality,storage){
+  this.reset()
+  if(quality!==1||!storage)return
+  // Remember only a proven performance constraint on a similar sized
+  // display, never a player's identity, hardware or individual frame data.
+  this.area=target.canvasWidth*target.canvasHeight
+  if(!(this.area>0))return
+  this.store=storage
+  try{
+   const h=JSON.parse(storage.getItem(hintKey))
+   if(!h||!Number.isFinite(h.pixels)||!Number.isFinite(h.time))return
+   const age=Date.now()-h.time,ratio=this.area/h.pixels
+   if(age<0||age>=week||ratio<.88||ratio>1.17)return
+   this.hint=this.recovering=target.economy=true
+   target.scale=Math.min(.75,target.scale??1)
+  }catch{}
+ }
+ opening(target,quality,ms){
+  // Never respond to a slow program link or a single dropped frame. Count
+  // late intervals separately, without letting a long stall skew the mean.
+  if(quality!==1||this.window||target.scale<=.75||ms<=0||ms>100)return
+  this.samples++
+  if(ms>=30)this.late++
+  if(this.samples>=10&&this.late*5>=this.samples*4){
+   target.economy=this.recovering=true
+   target.scale=.75
+  }
+ }
+ remember(target,hz){
+  if(!this.store)return
+  if(hz<42&&target.scale<=.75){
+   if(++this.settled>=4&&!this.hint){
+    try{this.store.setItem(hintKey,JSON.stringify({pixels:this.area,time:Date.now()}))}catch{}
+    this.hint=true
+   }
+  }else{
+   this.settled=0
+   if(this.hint&&hz>=58&&target.scale>=.9375){
+    try{this.store.removeItem(hintKey)}catch{}
+    this.hint=false
+   }
+  }
+ }
  observe(target,quality,hz){
   if(quality===2){target.scale=1;target.economy=false;return}
   const low=quality===1
   this.window++
+  if(low)this.remember(target,hz)
   if(hz<(low?54:51)){
+   if(target.scale>.75)this.recovering=false
    this.slow++;this.fast=0
    if(!target.economy){target.economy=true;if(hz>=41)return}
    if(this.slow<2&&hz>=42)return
@@ -17,9 +67,10 @@ export class Budget{
    this.penalty=Math.min(8,this.penalty+1)
   }else if(hz>=58){
    this.slow=0
-   if(++this.fast>=6+this.penalty){
+   if(++this.fast>=(this.recovering?2:6+this.penalty)){
     if(target.scale>=1)target.economy=false
     else target.scale=Math.min(1,target.scale+.0625)
+    if(target.scale>=1)this.recovering=false
     this.fast=0;this.penalty=Math.max(0,this.penalty-1)
    }
   }else this.slow=this.fast=0

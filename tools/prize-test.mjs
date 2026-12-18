@@ -73,6 +73,20 @@ try{
   assert.equal(fresh.credits,credits)
   for(const p of load().prizes)if(p.key)assert.equal(load().build(id).fitted[p.key],p.level)
  }
+ // Winning a part from a race first must not steal a different
+ // goal's advertised item when several daily rewards use the same pool.
+ {
+  const prizes=prints.slice(openPrints.length).map((_,j)=>({day:day-10+j,goal:0,print:j+openPrints.length+1}))
+  const c=driver({prizes})()
+  const build=c.build(9)
+  for(const p of partsCatalog)build.owned[p.key]=3
+  for(const k of ['susp','power','brake'])build.owned[k]=2
+  const list=c.daily(9).map(goal=>prizeKey(goal.prize))
+  c.racePay(1,1,2,0,9)
+  assert.deepEqual(c.won.map(prizeKey),[list[2]])
+  won(c,9)
+  assert.deepEqual(c.daily(9).map(goal=>prizeKey(goal.prize)),list)
+ }
  const last=driver({goals:{day:day-1,paid:7}})()
  last.catchUp(0);assert.equal(last.prizes.length,0)
  last.racePay(1,1,2,0,14)

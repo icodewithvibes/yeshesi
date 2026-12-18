@@ -49,9 +49,18 @@ const shutter=`${passing}
    mediump vec3 c=texture2D(pic,tc+m).rgb,d=texture2D(pic,tc-m).rgb;
    mean=(a+b+c+d)*.25;
    mediump float diff=dot(abs(a-b)+abs(c-d),vec3(.42,.86,.36));
-   mediump float aa=smoothstep(.164,.861,diff);
-   col+=clamp((col-mean)*resolve*(1.-aa),-.042,.044);
-   col=mix(col,mean,.026+(.38+.157*nearCar)*aa);
+   mediump float aa=smoothstep(.096,.697,diff);
+   mediump vec3 clean=mean;
+   // Spend two extra taps only on the local silhouette. Follow the
+   // tangent to soften stepped glass and mirrors without blurring paint.
+   if(nearCar>.06&&diff>.14){
+    mediump vec3 w=vec3(.26,.62,.12);
+    mediump vec2 g=vec2(dot(a+d-b-c,w),dot(a+c-b-d,w));
+    vec2 along=vec2(-g.y,g.x)*px/(max(abs(g.x),abs(g.y))+.033);
+    clean=mix(mean,(texture2D(pic,tc+along).rgb+texture2D(pic,tc-along).rgb)*.5,.68);
+   }
+   col+=clamp((col-mean)*resolve*(.81-.32*nearCar)*(1.-aa),-.023,.031);
+   col=mix(col,clean,.026+(.394+.261*nearCar)*aa);
   }
   mediump float lum=dot(col,vec3(.2126,.7152,.0722));
   mediump float chroma=max(max(col.r,col.g),col.b)-min(min(col.r,col.g),col.b);

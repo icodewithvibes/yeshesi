@@ -452,7 +452,7 @@ function drive(restart=true,remote=false){
  if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
  road.previewSmoke=false;road.aimView=null
  if(restart){record();career.start(cfg.mode,duo.active||!!duo.saved||!!restoreRoad);d.reset();if(cfg.launch&&!duo.active&&cfg.mode===0)Object.assign(d,{v:0,peak:0,gear:1,rpm:d.car.ev?0:940});popUntil=0;road.follow=0;showHint=shownKeys?0:2.4;shownKeys=true}
- audio.start();state('run');updateMenu();last=performance.now();timer=0;frames=0;worst=0;frameTimes=[];budget.reset()
+ audio.start();state('run');updateMenu();last=performance.now();timer=0;frames=0;worst=0;frameTimes=[];budget.start(road,cfg.quality,storage)
  $('notes').textContent='WASD    Drive     /     C    Camera     /     '+(d.kit.tank?'Shift    Boost':'L    Lights')+'     /     H    Flash     /     Esc    Pause'
 }
 function stats(){
@@ -633,21 +633,36 @@ function registration(){
 }
 let newsTimer
 function preview(manual){
- const key='yeshesi.notes.20'
+ const key='yeshesi.notes.21'
  if(!manual){
   try{if(storage?.getItem(key))return;storage?.setItem(key,'seen')}catch{}
  }
  const box=$('preview')
  const updates=[
-  ['drive20.jpg','Bring six friends','Find match can ask a solo driver to let you in.'],
-  ['build20.jpg','Open the hood','Spend credits on 12 upgrades. Hold Shift for boost.'],
-  ['formula1.jpg','Race at Monza','Four Formula cars. You steer every turn.'],
-  ['wrap20.jpg','Make it yours','Eight new prints for the doors and hood.']
+  ['prize21.jpg','Earn gear as you drive','Daily goals unlock new vinyls and parts.','Open your balance to track goals. Each one unlocks something you don’t own, plus credits.'],
+  ['over21.jpg','See the next opening','Press C to cycle to Overlook.','Look over traffic from a higher chase camera. The radar now follows the same positions as the cars.'],
+  ['crew21.jpg','Ride with six friends','Smoother passes and new impact sounds.','Find match can ask a solo driver to let you in. Fast passes blur and impacts depend on where you hit.'],
+  ['build21.jpg','Fit your upgrades','Watch each part go in.','Preview a part up close. Fit earned stages for free and hold Shift to use installed nitrous.'],
+  ['dash21.jpg','Take your music with you','Save a copy with your music.','In Music, add your own files once and choose Save game with music. The copy includes your tracks, covers and timed lyrics.']
  ]
+ if(manual){
+  clearTimeout(newsTimer);box.hidden=true
+  section='choice'
+  dialog('<div class="updateTitle"><h2>What’s new</h2><button id="closeNews">Done</button></div><div class="updateList">'+updates.map(([,name,,detail])=>
+   '<article><img alt=""><div><b>'+name+'</b><p>'+detail+'</p></div></article>').join('')+
+   '</div><button id="openPrizes" class="wide primary">View rewards</button>')
+  panel.querySelectorAll('.updateList img').forEach((img,i)=>{
+   const url='drive/'+updates[i][0]
+   img.src=window.media?.[url]||url
+  })
+  $('closeNews').onclick=back
+  $('openPrizes').onclick=()=>{back();$('balance').click()}
+  return
+ }
  let i=0
  const next=()=>{
   clearTimeout(newsTimer)
-  if(i===updates.length||phase!=='menu'){box.hidden=true;return}
+  if(i===3||phase!=='menu'||panel.open){box.hidden=true;return}
   const [image,title,detail]=updates[i++],url='drive/'+image
   box.hidden=false;box.innerHTML='<img alt=""><span><b>'+title+'</b><small>'+detail+'</small></span><button aria-label="Skip updates">×</button><i></i>'
   box.firstChild.src=window.media?.[url]||url
@@ -973,6 +988,7 @@ function loop(t){
   // Use the actual RAF intervals for both counters. The first timestamp
   // can precede the click that opened this run.
   timer+=elapsed;worst=Math.max(worst,elapsed);frames++
+  if(!budget.window)budget.opening(road,cfg.quality,elapsed)
   if(measuredWindow(frames,timer,worst)){
    fps=Math.round(frames*1000/timer)
    budget.observe(road,cfg.quality,sustainedRate(frames,timer,worst))
@@ -995,7 +1011,14 @@ async function boot(){
   })
   d=new Drive(cfg,event);await road.ready
   window.addEventListener('contextmenu',e=>{if(e.target===$('game'))e.preventDefault()})
-  addEventListener('resize',()=>{road.resize();if(phase==='menu')centerCar()})
+  addEventListener('resize',()=>{
+   road.resize()
+   if(phase==='menu')centerCar()
+   if(phase==='run'){
+    timer=frames=worst=0
+    budget.start(road,cfg.quality,storage)
+   }
+  })
   road.cabin.rain=storm
   road.cabin.build(d)
   road.primeCockpit()

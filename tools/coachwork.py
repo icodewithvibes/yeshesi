@@ -14,7 +14,7 @@ export_specs(base)
 selection=next((set(map(int,arg[9:].split(','))) for arg in sys.argv if arg.startswith('--models=')),None)
 if '--truck-only' in sys.argv:selection={15}
 lens=(27,0xc1ddff)
-kinds={63:('Woven carbon',0x272930),89:('Horizontal seat pad',0x383942),87:('Grained leather',0x292a2c),88:('Double topstitch',0x939cab),85:('Intake mesh',0x17191d),86:('Perforated hide',0x4b4b51),27:('Polycarbonate lens',0xbcd9ec),10:('Enamel',0x699dce),11:('Privacy glass',0x162535),12:('LED',0xffffff),13:('Composite',0x202227),16:('Rear lens',0xff2010),25:('Brightwork',0xa5b0bc),26:('Brake',0xff3312)}
+kinds={93:('Cargo shutter',0x333940),63:('Woven carbon',0x272930),89:('Horizontal seat pad',0x383942),87:('Grained leather',0x292a2c),88:('Double topstitch',0x939cab),85:('Intake mesh',0x17191d),86:('Perforated hide',0x4b4b51),27:('Polycarbonate lens',0xbcd9ec),10:('Enamel',0x699dce),11:('Privacy glass',0x162535),12:('LED',0xffffff),13:('Composite',0x202227),16:('Rear lens',0xff2010),25:('Brightwork',0xa5b0bc),26:('Brake',0xff3312)}
 slots={}
 for k,(name,v) in kinds.items():
  m=bpy.data.materials.new(name)

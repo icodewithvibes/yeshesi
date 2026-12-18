@@ -74,7 +74,14 @@ export function offer(c,goal,car,reserved=[]){
  return print()||{...base,extra:400}
 }
 export function grant(c,goal,car){
- const p=offer(c,goal,car)
+ // Finish goals in any order. Protect prizes shown against earlier
+ // unfinished goals even if the driver runs a Formula race first.
+ const reserved=[]
+ for(let i=0;i<goal;i++)if(!(c.goals.paid&(1<<i)))reserved.push(offer(c,i,car,reserved))
+ let p=offer(c,goal,car,reserved)
+ // At the end of the collection the only options may be stages of a
+ // single part. Give the next real stage before any overflow credits.
+ if(p.extra||p.key&&p.level>(c.garage[p.car]?.owned[p.key]||0)+1)p=offer(c,goal,car)
  if(p.key)c.build(p.car).owned[p.key]=p.level
  // Don't change fitted stages, the live physics or an existing paint job.
  c.prizes.push(p)

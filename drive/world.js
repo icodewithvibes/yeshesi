@@ -15,7 +15,7 @@ import {studio} from './studio.js'
 import {background,block,towerAds} from './city.js'
 import {Installation} from './installation.js'
 import {VinylShelf} from './vinyl.js'
-import {readShell,buildHero,profile,outlets} from './garage.js'
+import {readShell,buildHero,chaseOrder,profile,outlets} from './garage.js'
 import * as T from './three.js'
 import {Batch,palette} from './mesh.js'
 import {mod,zone,random,clamp,approach} from './sim.js'
@@ -428,7 +428,7 @@ export class Road {
    this.recentShells.push(c.car)
   }
   // In the chase view the body covers the wheel faces and the front fascia.
-  this.chaseGeo=buildHero(this.mat,this.lowShells[c.car],c.car,{...c,rolling:true})
+  this.chaseGeo=chaseOrder(buildHero(this.mat,this.lowShells[c.car],c.car,{...c,rolling:true}))
   this.lastCapture=-10
   this.primeCockpit()
  }

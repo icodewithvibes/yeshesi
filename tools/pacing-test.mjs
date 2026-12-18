@@ -31,6 +31,50 @@ for(const [mode,min] of [[1,.6875],[0,.625]]){
  assert.deepEqual(road,{scale:1,economy:false})
 }
 
+// An occasional long frame, a shader compile and jitter must not activate
+// the quick start. Only repeated misses in Chromebook mode can save a hint.
+{
+ const b=new Budget(),road=()=>({canvasWidth:1366,canvasHeight:768,scale:1,economy:false})
+ let data=null,writes=0,record
+ const store={getItem:()=>data,setItem:(k,v)=>{data=v;writes++},removeItem:()=>{data=null}}
+ for(const [mode,times] of [[1,[1800,105,90,85,34,...Array(15).fill(17)]],[1,Array(9).fill(45)],[1,Array(8).fill(120)],[1,Array.from({length:45},(_,i)=>i%3?33:16)],[2,Array(22).fill(44)],[0,Array(22).fill(44)]]){
+  const r=road()
+  b.start(r,mode,store)
+  for(const t of times)b.opening(r,mode,t)
+  assert.deepEqual(r,road())
+ }
+ for(const hz of [18,23,25,30]){
+  const r=road()
+  b.start(r,1,store)
+  for(let i=0;i<10;i++)b.opening(r,1,1000/hz)
+  approx(r.scale,.75);assert(r.economy)
+  for(let k=0;k<3;k++)b.observe(r,1,hz)
+  assert.equal(data,null)
+  b.observe(r,1,60) // break the streak
+  for(let k=0;k<8;k++)b.observe(r,1,hz)
+  approx(r.scale,.6875)
+  assert.equal(writes,1)
+  record=JSON.parse(data)
+  assert.equal(record.pixels,1366*768)
+  const next=road()
+  b.start(next,1,store);approx(next.scale,.75)
+  for(let n=0;n<8;n++)b.observe(next,1,60)
+  approx(next.scale,1)
+  assert.equal(data,null);writes=0
+ }
+ for(const [mode,hint] of [[2,record],[0,record],[1,{...record,pixels:700000}],[1,{...record,time:Date.now()-8*86400000}],[1,{time:'broken'}],[1,null]]){
+  data=JSON.stringify(hint)
+  const r=road()
+  b.start(r,mode,store);assert.deepEqual(r,road())
+ }
+ const r=road()
+ b.start(r,1,{getItem:()=>{throw Error('disabled')},setItem:()=>{throw Error('full')}})
+ for(let n=0;n<20;n++)b.observe(r,1,25)
+ approx(r.scale,.6875)
+ for(let n=0;n<250;n++)b.observe(r,1,60)
+ assert.deepEqual(r,road())
+}
+
 // Real camera time drives both reflection clocks. A missed deadline may
 // delay one view, never force two more scene renders on the same frame.
 for(const pair of [[31,30],[31,57],[23,17],[23,32],[57,58],[57,57]]){

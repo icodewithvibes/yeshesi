@@ -50,7 +50,7 @@ void main(){
    c=pigment*tint*a+image*(.12+.39*gloss+.11*g)+.12*band;
    c+=max(.0,1.-abs(R.y-.281)*8.)*lamp*vec3(.08,.105,.138);
   }
- }else if(k==13)c*=tint*(.571+.205*lamp+.201*day);
+ }else if(k==13||k==93)c*=tint*(.571+.205*lamp+.201*day);
  else if(k==16||k==15)c=albedo*1.17+vec3(.188,.058,.035)+stopLight*vec3(.51,.342,.27);
  else if(k==14)c=vec3(.59,.65,.697);
  else if(k==17||k==18)c*=k==17?step(.5,-turn):step(.5,turn);

@@ -150,7 +150,7 @@ export function roadCabin(c,id,cfg,tools){
 
  function rimCluster(){
   const cx=-.047,cy=ev?-.234:classic||id===7?-.239:-.233,cz=-.686
-  const w=ev?.366:id===8?.395:id===10||id===13?.364:classic||id===7?.353:.388,h=classic||id===7?.135:.151
+  const w=ev?.366:id===8?.395:id===10||id===13||id===16?.364:classic||id===7?.353:.388,h=classic||id===7?.135:.151
   const single=id===13||id===10||id===16
   const brow=range(54,t=>{
    const u=Math.cos(t*Math.PI)
@@ -528,9 +528,9 @@ export function roadCabin(c,id,cfg,tools){
     }
    }
    if(!ev){
-    block(wheel,metal,.145*sign,.019,-.034,.033,.112,.013,.014).rotation.z=-sign*.333
-    block(wheel,black,.137*sign,.055,-.025,.015,.003,.004,0)
-    if(sign>0)block(wheel,black,.126,.078,-.025,.003,.015,.004,0)
+    block(wheel,metal,.147*sign,.005,-.034,.031,.088,.013,.012).rotation.z=-sign*.333
+    block(wheel,black,.138*sign,.032,-.025,.015,.003,.004,0)
+    if(sign>0)block(wheel,black,.138,.032,-.025,.003,.015,.004,0)
    }
    const lower=range(9,t=>{
     const x=sign*(.064-.035*t),y=-.035-t*(ev?.081:.108),z=.016-.009*t

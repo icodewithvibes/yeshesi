@@ -4,6 +4,16 @@
 
 The [player guide](README.md) covers the current roster, settings and controls. The earlier build notes below document the changes that led here.
 
+### Garage rewards and mobile performance
+
+Daily goals reserve an unowned item from the current garage. An early Formula finish checks other offers before it issues the power upgrade. The game records the goal, the item and the credits together. The collection retains each award across daily resets. Run `node tools/prize-test.mjs` to exercise each previous save state and exhaust the collection.
+
+The Chromebook setting looks for eight late frames out of ten usable intervals before its first one-second review. Four consecutive slow review periods at a reduced resolution can save one local hint containing the canvas area and timestamp. It expires after a week, only applies to similar canvas sizes and clears when the view can again sustain a sharp picture. Steering and physics use the original clock.
+
+The player’s chase mesh submits solid triangles in depth order before transparent surfaces. The glass, badges, grille and lights retain their relative order. The pickup uses a folded 35-slat cargo shutter in the garage. A filtered representation keeps the seals from flashing as the camera moves. The instrument displays use their original display colors without making the GPU convert a changing canvas twice. This applies to the unlit screens and projected speed readout. The lighting on the dashboard, wheel and seats is independent.
+
+For a paired stress run, set `QUALITY=1`, `LIVE_DIALS=1` and `WORLD_SCALE=0.6875` before running `node tools/benchmark.cjs` against two localhost URLs. Use `REPLAY_HEIGHT=610` or `768` for the two 1366-wide test windows. The results distinguish rendering cost, CPU submission time and display intervals. These numbers do not predict the frame rate of a different device.
+
 ### Night lighting
 
 The road and car shaders share a metric lamp layout. Window brightness comes from each elevation. Cold office glass can reflect the moving sky while warm interior lights illuminate the façades. Streetlight reflections use the height and spacing of the actual fixture rows. The hood transitions through the same tunnel entrances as the environment. Lamps on passing vehicles add color to the body. Taillight streaks respond to surface water and brake pressure. Contact, light pools and spray are instanced together.

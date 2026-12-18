@@ -215,12 +215,18 @@ def pickup(lite, pts, faces, styles, solid, tube):
             folded([lip(z1),lip(z2)],[PANEL,RUBBER,BLACK])
     def bed(z,h):return [(s*.773,height(z)-.025+h,z) for s in (-1,1)]
     paths(line(.943,.052),bed(.943,0),BLACK)
-    steps=17 if lite else 35
-    for j in range(steps):
-        a=.943+1.633*j/steps
-        b=.943+1.633*(j+1)/steps
-        paths(bed(a,0),bed(b-.007,0),TRIM)
-        paths(bed(b-.007,0),bed(b,0),BLACK)
+    # 35 ribs with a recessed seal. At chase distance a 7 mm gap is
+    # subpixel, so retain its actual coverage in the shutter material.
+    shutter=(93,0x333940)
+    if lite:
+        paths(bed(.943,0),bed(2.576,0),shutter)
+    else:
+        for j in range(35):
+            a=.943+1.633*j/35
+            b=.943+1.633*(j+1)/35
+            paths(bed(a,0),bed(a+.004,.0015),shutter)
+            paths(bed(a+.004,.0015),bed(b-.004,.0015),shutter)
+            paths(bed(b-.004,.0015),bed(b,0),shutter)
     paths(bed(2.576,0),bed(2.583,.017),BLACK)
     paths(bed(2.583,.017),line(TAIL,.198),RUBBER)
     # Rear header closes the passenger cell, including the shortened driving mesh.

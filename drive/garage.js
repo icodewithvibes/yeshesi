@@ -324,3 +324,33 @@ function combine(b,mat,shell){
  combined.setIndex(new T.BufferAttribute(idx,1))
  geom.dispose();return combined
 }
+
+// In chase and Overlook, deep body layers are behind the trunk, roof and
+// rear fascia. Submit nearer solid triangles first so the depth buffer can
+// reject hidden paint before the expensive clear-coat and reflection work.
+// This edits only the player's driving index buffer, once per rebuild. Keep
+// the original order within each slice and among all the blended layers.
+const blended=new Uint8Array(128)
+for(const k of [11,19,20,27,47,48,49,62,64,90])blended[k]=1
+export function chaseOrder(geometry){
+ const {position,shade}=geometry.attributes,p=position.array,c=shade.array
+ const src=geometry.index.array,sorted=new src.constructor(src.length)
+ const bucket=new Uint8Array(src.length/3),start=new Uint32Array(50)
+ for(let n=0,i=0;i<src.length;n++,i+=3){
+  const a=src[i]*3,b=src[i+1]*3,e=src[i+2]*3
+  const depth=p[a+2]+p[b+2]+p[e+2]+.156*(p[a+1]+p[b+1]+p[e+1])
+  const k=blended[c[src[i]*4+3]]?49:Math.max(0,Math.min(48,24-Math.round(depth*2.45)))
+  bucket[n]=k;start[k]+=3
+ }
+ for(let k=0,at=0;k<start.length;k++){
+  const count=start[k]
+  start[k]=at;at+=count
+ }
+ for(let n=0,i=0;i<src.length;n++,i+=3){
+  const k=bucket[n],j=start[k]
+  sorted[j]=src[i];sorted[j+1]=src[i+1];sorted[j+2]=src[i+2]
+  start[k]+=3
+ }
+ src.set(sorted)
+ return geometry
+}

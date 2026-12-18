@@ -52,9 +52,9 @@ export function makeCluster(cabin,id,display,metric){
   face(g,id,661,161,144,top,metric?9:11,metric?'KM/H':'MPH')
  }else if(type==='single'){
   face(g,id,414,159,155,id===13?top:8,id===13?10:8,id===13?(metric?'KM/H':'MPH'):'RPM')
-  for(const x of [116,712]){
-   ticks(g,x,159,98,.71*Math.PI,2.29*Math.PI,'#576071',4)
-   ticks(g,x,159,89,.71*Math.PI,2.29*Math.PI,'#222d39',8)
+  for(const x of [157,671]){
+   ticks(g,x,159,90,.71*Math.PI,2.29*Math.PI,'#576071',4)
+   ticks(g,x,159,81,.71*Math.PI,2.29*Math.PI,'#222d39',8)
   }
  }else if(type==='display'){
   const r=134,x=id===8?295:412
@@ -69,13 +69,13 @@ export function makeCluster(cabin,id,display,metric){
    stroke(g,469,67,469,251,'#43546c',2)
    label(g,'DRIVE',528,108,20,muted)
   }else{
-   label(g,'DRIVE',128,98,20,muted)
-   label(g,'POWER',704,98,20,muted)
+   label(g,'DRIVE',197,98,20,muted)
+   label(g,'POWER',631,98,20,muted)
   }
  }else{
   gradient(g,828,318,'#182534','#050a12')
   label(g,'P O W E R',685,116,21,muted)
-  label(g,'M O D U L   S',148,92,23,ice)
+  label(g,'M O D U L   S',177,92,23,ice)
  }
  const cast=g.createLinearGradient(125,0,438,318)
  cast.addColorStop(0,'#9aaec313');cast.addColorStop(.57,'#e7f0fc08');cast.addColorStop(.58,'#e7f0fc00')
@@ -114,11 +114,11 @@ function instruments(cabin,d,v){
   const t=id===13?v/top:rpm
   needle(g,414,159,155,t)
   label(g,gear,414,292,30,white)
-  label(g,v,116,179,68,white,590,152);label(g,unit,116,214,20,muted)
-  label(g,id===13?Math.round(d.rpm/10)*10:gear,712,175,48,color,590,144)
-  label(g,id===13?'RPM':'DRIVE',712,211,19,muted)
-  ticks(g,116,159,89,.71*Math.PI,.71*Math.PI+4.96*clamp(v/top),ice,7)
-  ticks(g,712,159,89,.71*Math.PI,.71*Math.PI+4.96*clamp(rpm),'#f46c58',7)
+  label(g,v,157,172,64,white,625,135);label(g,unit,157,207,20,muted)
+  label(g,id===13?Math.round(d.rpm/10)*10:gear,671,175,47,color,590,129)
+  label(g,id===13?'RPM':'DRIVE',671,211,19,muted)
+  ticks(g,157,159,81,.71*Math.PI,.71*Math.PI+4.96*clamp(v/top),ice,7)
+  ticks(g,671,159,81,.71*Math.PI,.71*Math.PI+4.96*clamp(rpm),'#f46c58',7)
  }else if(type==='display'){
   const x=id===8?295:412
   ticks(g,x,162,111,2.49,2.49+4.56*clamp(rpm),rpm>.86?'#fe4f3e':color,12)
@@ -129,14 +129,14 @@ function instruments(cabin,d,v){
    label(g,Math.round(d.rpm/10)*10,677,177,44,white)
    fill(502,222,238,rpm,ice)
   }else{
-   label(g,gear,128,186,63,white)
-   label(g,Math.round(d.load*100)+'%',704,181,40,color)
-   fill(633,212,143,d.load,ice)
+   label(g,gear,197,186,61,white)
+   label(g,Math.round(d.load*100)+'%',631,181,40,color)
+   fill(567,212,128,d.load,ice)
   }
  }else{
-  label(g,v,148,186,84,white,570,203);label(g,unit,148,224,22,muted)
+  label(g,v,177,186,78,white,570,203);label(g,unit,177,224,22,muted)
   laneScreen(g,d,283,9,288,302)
-  label(g,gear,75,152,24,muted)
+  label(g,gear,65,152,24,muted)
   label(g,kW+' kW',685,183,43,white,540,190)
   fill(593,220,184,(kW/761+.17)/1.17,ice)
  }

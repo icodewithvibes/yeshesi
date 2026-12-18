@@ -453,3 +453,22 @@ header nav .chosen,#events #drive,#dock button:is(:hover,:focus-visible),[data-f
 }
 @keyframes newsEntry{from{opacity:0;transform:translateY(5px)}}
 @keyframes newsClock{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* Full notes use the same small stills as the garage preview. */
+#panel:has(.updateList){width:min(570px,94vw);padding:clamp(15px,3vh,28px)}
+.updateTitle,.updateList article{display:flex;align-items:center;gap:16px}
+.updateTitle{justify-content:space-between;margin-bottom:6px}
+#panel .updateTitle h2{margin:0;font-size:clamp(24px,4vh,34px)}
+#panel .updateTitle button{padding:8px 14px;font-size:13px;min-height:34px}
+.updateList article{padding:clamp(8px,1.55vh,16px) 0;border-top:1px solid #d3dce91f}
+.updateList article:first-child{border:0}
+.updateList img{width:24%;aspect-ratio:1.915;object-fit:cover;border-radius:10px;box-shadow:0 1px #ffffff20}
+.updateList b{font:580 15px/1.2 Geist,sans-serif;letter-spacing:-.02em;color:#ededef}
+#panel .updateList p{margin:4px 0 0;color:#bec4ce;font:440 13px/1.36 Geist,sans-serif;text-align:left}
+@media(prefers-reduced-motion:no-preference){
+ .updateList article{animation:newsEntry .35s var(--yta-ease) both}
+ .updateList article:nth-child(2){animation-delay:60ms}
+ .updateList article:nth-child(3){animation-delay:120ms}
+ .updateList article:nth-child(4){animation-delay:180ms}
+ .updateList article:nth-child(5){animation-delay:240ms}
+}

@@ -76,7 +76,7 @@ void main(){
  // Deform in chassis space so panels, trim and lamp housings fold together.
  // Wheel and suspension vertices are tagged with axle coordinates in the UVs.
  bruise=0.;
- if(damaged>.5&&uv.x<=3.&&(shade.w<58.||shade.w==85.||shade.w==90.||shade.w==91.||shade.w==92.||shade.w==63.)){
+ if(damaged>.5&&uv.x<=3.&&(shade.w<58.||shade.w==85.||shade.w==90.||shade.w==91.||shade.w==92.||shade.w==93.||shade.w==63.)){
   float across=smoothstep(-.55,.55,at.x);
   vec2 caps=at.z<0.?endDents.xy:endDents.zw;
   vec2 flank=at.x<0.?doorDents.xy:doorDents.zw;
@@ -998,7 +998,23 @@ void main(){
    }
   }
   col*=mix(tint,vec3(1.,.99,.974),.86*inStudio);
- }else if(k==26){col=(hero>.5?caliper:vec3(.28,.29,.31))*(.82+.22*abs(N.x));}else if(k==13){
+ }else if(k==26){col=(hero>.5?caliper:vec3(.28,.29,.31))*(.82+.22*abs(N.x));}else if(k==13||k==93){
+  if(k==93){
+   // Filter the 7 mm seals by the pixel's footprint on the sloping cover.
+   // Even the light mesh keeps the same rib spacing as the garage model.
+   float u=(local.z-.943)*(35./1.633);
+   float span=fwidth(u);
+   float width=clamp(span,.03,.67);
+   float seam=abs(fract(u+.5)-.5);
+   float shadow=clamp((.075+.5*width-seam)/width,0.,min(1.,.15/width));
+   float resolved=1.-smoothstep(.55,1.13,span);
+   shadow=mix(.15,shadow,resolved);
+   float highlight=1.-smoothstep(.009,.045+.27*width,abs(seam-.172));
+   float edge=smoothstep(.683,.772,abs(local.x));
+   float satin=1./(1.+sq(5.*(reflect(dir,N).x+.13*local.x)));
+   col*=1.-.81*shadow+.13*highlight*resolved-.28*edge;
+   col+=vec3(.013,.019,.027)*satin*(.44+.43*lit);
+  }
   col*=tint*(lux+.29*head+.17*max(0.,N.y)+inStudio*.205);
   if(hero>.5)col*=.73+.66*texture2D(wall,vec2(local.x+local.z,local.y)*3.).r;
   if(modelId>5.5){
@@ -1096,7 +1112,7 @@ void main(){
  }
 #ifdef VEHICLE
  if(bruise>.025){
-  if(k==10||k==63||k==27||k==25||k==13||k==14||k==15||k==16||k==12){
+  if(k==10||k==63||k==27||k==25||k==13||k==93||k==14||k==15||k==16||k==12){
    // Fine bright gouges, rough exposed steel and a darker rim on the torn paint.
    float u=local.x+local.z*.86;
    vec2 uv=vec2(u,local.y+.052*sin(u*4.)+.027*u);

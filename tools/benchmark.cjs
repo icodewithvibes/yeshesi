@@ -9,9 +9,15 @@ const targets=process.argv.slice(2)
 const repeats=+(process.env.REPEATS||3),windowMs=+(process.env.MEASURE||5900)
 const modes=(process.env.QUALITY||'1,0,2').split(',').map(Number)
 const cpu=+(process.env.CPU||1)
-const nativeSize=process.env.AUTO_SCALE!=='1'
+// A fixed scale tests the minimum Chromebook setting separately from
+// adaptation. The view and HUD still target the full window. LIVE_DIALS
+// advances the dashboard on the actual display clock as speed changes.
+const fixed=Number(process.env.WORLD_SCALE||1)
+assert(fixed>=.625&&fixed<=1)
+const nativeSize=process.env.AUTO_SCALE!=='1',live=process.env.LIVE_DIALS==='1'
 const software=process.env.SOFTWARE==='1'
-const size=[1366,768]
+const size=[1366,Number(process.env.REPLAY_HEIGHT||768)]
+assert([610,768].includes(size[1]))
 const summary=items=>{
  const values=items.filter(Number.isFinite).sort((a,b)=>a-b)
  return values.length?[values.reduce((a,b)=>a+b)/values.length,...[.5,.95,.99].map(p=>values[Math.floor(p*values.length)])].map(n=>+n.toFixed(4)):null
@@ -23,7 +29,7 @@ async function collect(page,quality){
   road.scale=1;road.economy=false;road.resize()
  },quality)
  await page.click('#drive')
- const data=await page.evaluate(async ({ms,nativeSize})=>{
+ const data=await page.evaluate(async ({ms,nativeSize,fixed,live})=>{
   const {road:r,d,cfg}=bench,gl=r.r.getContext(),render=r.render.bind(r)
   const timer=gl.getExtension('EXT_disjoint_timer_query_webgl2')
   const dbg=gl.getExtension('WEBGL_debug_renderer_info')
@@ -46,14 +52,19 @@ async function collect(page,quality){
    // Use identical resolution in both builds, including the earlier
    // implementation which resized the entire drawing buffer. AUTO_SCALE=1
    // is a separate check of the real adaptive behaviour.
-   if(nativeSize&&(r.scale!==1||r.economy)){
-    r.scale=1;r.economy=false
-    if(r.r.domElement.width!==innerWidth)r.resize()
+   if(nativeSize&&(r.scale!==fixed||!!r.economy!==(fixed<1))){
+    r.scale=fixed;r.economy=fixed<1
+    if(fixed===1&&r.r.domElement.width!==innerWidth)r.resize()
    }
    collect()
    const t=performance.now()
    const s=94+Math.max(0,Math.min(1,(t-start)/ms))*128
    Object.assign(d,{s,x:-1.99,v:61,steer:0,yaw:0,age:211+(s-94)*.018,shake:0,impact:0,hits:0,spin:0,wallTime:0,lat:0,brake:0})
+   if(live){
+    const sec=Math.max(0,(t-start)*.001)
+    d.v=50+10*Math.sin(.9*sec);d.age=211+sec
+    d.load=Math.abs(Math.cos(.9*sec));d.rpm=1800+d.v*58
+   }
    d.traffic.forEach((car,i)=>{
     const l=[0,2,1,3,2,0,1,2,3,1][i%10]
     Object.assign(car,{x:(l-1.5)*3.98,l,to:l,s:s+([9,24,31,40,51,63,88,110,156][i]||i*23),v:34,cruise:34,next:9999,
@@ -70,7 +81,7 @@ async function collect(page,quality){
    const submit=performance.now()-before
    if(q)gl.endQuery(timer.TIME_ELAPSED_EXT)
    const now=r.r.info.render
-   const rec=[t-last,submit,null,now.triangles,now.calls,r.lens.target.width]
+   const rec=[t-last,submit,null,now.triangles,now.calls,r.lens.target.width,r.lens.target.height,r.r.domElement.width,r.r.domElement.height]
    if(q)pending.push([q,rec])
    records.push(rec);last=t
   }
@@ -86,11 +97,11 @@ async function collect(page,quality){
   r.render=render
   for(let k=0;k<8&&pending.length;k++){collect();await wait(50)}
   return {gpu,views,opening:bench.frameTimes().slice(0,24)}
- },{ms:windowMs,nativeSize})
+ },{ms:windowMs,nativeSize,fixed,live})
  return {gpu:data.gpu,openingMs:data.opening.map(x=>+x.toFixed(2)),views:data.views.map((rows,view)=>{
   const values=i=>summary(rows.map(r=>r[i]))
   const fps=Number((1000/values(0)[0]).toFixed(1))
-  return {view,frames:rows.length,fps,interval:values(0),submit:values(1),gpuMs:values(2),triangles:values(3),draws:values(4),width:values(5),minWidth:Math.min(...rows.map(row=>row[5]))}
+  return {view,frames:rows.length,fps,interval:values(0),submit:values(1),gpuMs:values(2),triangles:values(3),draws:values(4),width:values(5),height:values(6),composite:[values(7)[0],values(8)[0]],minWidth:Math.min(...rows.map(row=>row[5]))}
  })}
 }
 ;(async()=>{
@@ -103,7 +114,7 @@ async function collect(page,quality){
   args.push('--enable-gpu','--use-gl=angle','--use-angle=d3d11','--use-adapter-luid='+process.env.ADAPTER)
  }
  const b=await chromium.launch({channel:'chrome',args})
- const report={chrome:b.version(),size,cpu,repeats,windowMs,nativeSize,results:[]}
+ const report={chrome:b.version(),size,cpu,repeats,windowMs,nativeSize,fixed,live,results:[]}
  try{
   for(let k=0;k<repeats;k++){
    const order=k%2?targets.slice().reverse():targets
@@ -124,7 +135,7 @@ async function collect(page,quality){
      const sample=await collect(p,quality)
      await p.close()
      assert.deepEqual(errors,[])
-     if(nativeSize)for(const v of sample.views)assert(v.minWidth===size[0]&&v.width[0]===size[0],'scene resolution')
+     if(nativeSize)for(const v of sample.views)assert(v.minWidth===Math.round(size[0]*fixed)&&v.width[0]===v.minWidth,'scene resolution')
      report.results.push({pass:k,url,quality,...sample})
      if(process.env.REPORT)fs.writeFileSync(process.env.REPORT,JSON.stringify(report,null,1))
      console.log(k,url,quality,sample.views.map(t=>[t.fps,t.gpuMs?.[0],t.gpuMs?.[2],Math.round(t.triangles[0]),t.width[0]]))
