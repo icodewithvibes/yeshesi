@@ -323,12 +323,23 @@ void main(){
    float water=wet*(1.-inside)*(1.-smoothstep(64.,149.,dist));
    float channel=mix(.793,1.035,tracks);
    water*=channel;
-   vec3 waterKey=mix(vec3(.925,.937,.969),vec3(.923,.916,.872),direct);
-   col=col*(1.-water*.48)+refl*water*waterKey*(.381+.322*puddleMask)*(.432+.713*fresnel);
-   vec3 tails=texture2D(puddles,st+vec2(grain*.67,grain*4.2-.029)).rgb;
-   vec3 stretch=texture2D(puddles,st+vec2(.42*grain,grain*6.8+.058)).rgb;
-   col+=.72*water*max(refl-.393,0.)+.52*water*max(tails-.486,0.);
-   col+=water*(.104*stretch+.54*max(stretch-.49,0.))*(.37+puddleMask);
+   if(sun>0.){
+    // Sky and sunlit facades are broad daylight sources. Feeding them
+    // through the nighttime lamp threshold causes a glowing blue road.
+    // Preserve lane paint and let the dark aggregate show between pools.
+    float mirrorWeight=water*(.17+.45*fresnel)*(.48+.55*puddleMask)*(1.-.41*stripe);
+    float luminance=dot(refl,vec3(.2126,.7152,.0722));
+    vec3 ambient=mix(refl,vec3(luminance),.278)*vec3(.916,.909,.893);
+    col=mix(col,ambient,mirrorWeight);
+    col+=water*max(refl-.85,vec3(0.))*.33;
+   }else{
+    vec3 waterKey=vec3(.925,.937,.969);
+    col=col*(1.-water*.48)+refl*water*waterKey*(.381+.322*puddleMask)*(.432+.713*fresnel);
+    vec3 tails=texture2D(puddles,st+vec2(grain*.67,grain*4.2-.029)).rgb;
+    vec3 stretch=texture2D(puddles,st+vec2(.42*grain,grain*6.8+.058)).rgb;
+    col+=.72*water*max(refl-.393,0.)+.52*water*max(tails-.486,0.);
+    col+=water*(.104*stretch+.54*max(stretch-.49,0.))*(.37+puddleMask);
+   }
    // Screen-space mirror supplies broad light. A long streak is evaluated
    // analytically at the reflected lamp for a bright core even on low.
    float eyeY=max(cameraPosition.y,.43);
