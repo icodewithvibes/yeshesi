@@ -396,31 +396,52 @@ header nav .chosen,#events #drive,#dock button:is(:hover,:focus-visible),[data-f
 /* The startup photograph is a local garage capture, visible before WebGL opens. */
 [data-state=load] #loading{
  display:flex;justify-content:center;flex-direction:column;position:fixed;z-index:4;inset:0;
- padding:0 8vw;background:var(--yta-bg);isolation:isolate;overflow:hidden
+ padding:0 6vw;background:var(--yta-bg);isolation:isolate;overflow:hidden;--meter:.1
 }
 #loading img,#loading:before{position:absolute;inset:0;width:100%;height:100%;z-index:-2}
-#loading img{object-fit:cover;object-position:65% 55%;filter:saturate(.79)}
-#loading:before{content:"";background:linear-gradient(90deg,#060709f5 0%,#090a0ca9 28%,transparent 63%),linear-gradient(#05070bd4,transparent 38%,transparent 65%,#050609ed);z-index:-1}
-#loading .brand{gap:.2em;font-size:clamp(46px,6.9vw,131px);line-height:1.18;width:max-content}
-#loading .brand svg{width:1.09em;fill:#d6dce5}
-#loading .loopLine{display:flex;align-items:center;gap:1.15em;font-size:clamp(11px,1vw,18px);letter-spacing:.34em;text-transform:uppercase;color:var(--yta-silver);font-weight:500;margin:.62em .25em}
+#loading img{object-fit:cover;object-position:62% 55%}
+#loading:before{content:"";background:linear-gradient(90deg,#05070c96,transparent 55%),linear-gradient(#05070b40,transparent 27%,transparent 72%,#03050ae0);z-index:-1}
+#loading .brand{gap:.2em;font-size:clamp(46px,6.48vw,131px);line-height:1.18;width:max-content}
+#loading .brand svg{display:none}
+#loading .loopLine{display:flex;align-items:center;gap:1.15em;font-size:clamp(11px,1vw,18px);letter-spacing:.38em;text-transform:uppercase;color:var(--yta-silver);font-weight:500;margin:.62em .25em}
 #loading .loopLine:before{content:"";height:1px;background:linear-gradient(90deg,#bacce883,#e0eaf9);width:7.4vw}
-#loadStatus{position:absolute;bottom:9.5%;font-size:clamp(13px,1.1vw,18px);color:var(--yta-silver);min-width:min(264px,84vw);max-width:84vw;border-bottom:1px solid #e0ebfa34;padding:10px 0;overflow:hidden}
-#loadStatus:not(.failed):after{content:"";position:absolute;height:2px;bottom:0;left:0;width:61%;background:linear-gradient(90deg,transparent,#eff6ff,transparent);filter:drop-shadow(0 -2px 3px #d9edff7c)}
-#loadStatus.failed{border:0;color:var(--yta-ink)}
-#loadStatus button{margin-left:12px;padding:6px 17px}
-@media(max-aspect-ratio:11/10){
- #loading img{object-position:70% 60%;height:76%;top:14%;mask-image:linear-gradient(transparent,#000 22%,#000 79%,transparent)}
- #loading:before{background:linear-gradient(180deg,#09090a 8%,#09090aab 26%,transparent 51%,transparent 63%,#09090a 90%)}
- [data-state=load] #loading{justify-content:flex-start;padding-top:15vh}
- #loading .brand{font-size:clamp(45px,11vw,104px)}
- #loadStatus{width:84vw}
+.bootTrack{position:absolute;bottom:9%;width:clamp(240px,27vw,526px)}
+.openingLabel{display:flex;justify-content:space-between;align-items:center;font-size:clamp(13px,1.19vw,20px);font-weight:450;color:var(--yta-silver);margin-bottom:14px;letter-spacing:-.013em;line-height:1.6}
+.bootIndex{font-variant-numeric:tabular-nums;letter-spacing:.04em;white-space:nowrap}
+.bootIndex i{font-style:normal;opacity:.57;font-size:.86em}
+.bootBar{height:2px;background:#d5e1f643}
+.bootBar i{position:relative;display:block;height:100%;background:linear-gradient(to right,#8795a8,#ecf5ff);transform-origin:left;transform:scaleX(var(--meter))}
+.bootBar i:after{content:"";position:absolute;inset:0 0 0 auto;width:12%;background:white;box-shadow:0 0 9px 1px #ccdfff9e}
+#loadStatus button{margin-left:9px;padding:6px 17px}
+
+.bootIndex b{font-weight:inherit}
+#loading .brand span{padding-right:.235em}
+#loadStatus.failed{color:var(--yta-ink)}
+#loading:has(.failed) .bootTrack{width:min(88vw,580px)}
+#loading:has(.failed) :is(.bootIndex,.bootBar){display:none}
+@media(max-aspect-ratio:1/1){
+ #loading img{object-position:74% 62%;height:75%;top:11%;mask-image:linear-gradient(transparent,#000 23%,#000 80%,transparent)}
+ #loading:before{background:linear-gradient(#080a12 0%,#080a1277 26%,transparent 48%,transparent 63%,#090a11 88%)}
+ [data-state=load] #loading{justify-content:flex-start;padding-top:13vh}
+ #loading .brand{font-size:clamp(45px,12vw,100px)}
+ #loading .loopLine{font-size:clamp(10px,2.14vw,16px)}
+ .bootTrack{width:88vw}
 }
+@media(min-aspect-ratio:21/9){
+ #loading img{object-position:61% 62%}
+ #loading .brand{font-size:15.4vh}
+}
+@media(max-height:430px){.openingLabel{margin-bottom:6px}.bootTrack{bottom:6%}}
 @media(prefers-reduced-motion:no-preference){
- #loading img{animation:arrive 11s var(--yta-ease) both}
- @keyframes arrive{from{transform:scale(1.045)}to{transform:scale(1)}}
- #loadStatus:not(.failed):after{animation:runningLight 1.52s ease-in-out infinite}
- @keyframes runningLight{from{transform:translateX(-105%)}to{transform:translateX(172%)}}
+ [data-state=load] #loading img{animation:arrive 13s ease-out both;transform-origin:70% 53%}
+ @keyframes arrive{from{transform:scale(1.046)}to{transform:scale(1)}}
+ .bootBar i{transition:transform .41s var(--yta-ease)}
+ .bootBar{position:relative;overflow:hidden}
+ .bootBar:after{content:"";position:absolute;inset:0 auto 0 0;width:38%;background:linear-gradient(90deg,transparent,#f4f8ffce,transparent);animation:openingSweep 2.4s ease-in-out infinite}
+ @keyframes openingSweep{from{transform:translateX(-115%)}to{transform:translateX(300%)}}
+ #loading .brand{animation:bootIn .64s var(--yta-ease) both}
+ #loading .loopLine{animation:bootIn .75s .07s var(--yta-ease) both}
+ @keyframes bootIn{from{transform:translateY(.48vw);opacity:.54;filter:blur(3px)}}
 }
 /* New-build highlights. Keep the progress line inside the glass. */
 #preview{overflow:hidden;max-width:min(407px,calc(100vw - 2 * var(--g)))}

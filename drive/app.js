@@ -921,7 +921,13 @@ function loop(t){
 async function boot(){
  try{
   if(!presets[cfg.car]&&cfg.car>=6&&cfg.car!==15&&cfg.rims===defaults.rims)cfg.rims=6
-  road=new Road($('game'),cfg,text=>$('loadStatus').textContent=text)
+  let step=1
+  road=new Road($('game'),cfg,text=>{
+   $('loadStatus').textContent=text
+   const marker=document.querySelector('.bootIndex b')
+   if(marker)marker.textContent=String(++step).padStart(2,'0')
+   $('loading').style.setProperty('--meter',[0,.1,.29,.66,.95][step]||1)
+  })
   d=new Drive(cfg,event);await road.ready
   window.addEventListener('contextmenu',e=>{if(e.target===$('game'))e.preventDefault()})
   addEventListener('resize',()=>{road.resize();if(phase==='menu')centerCar()})
@@ -953,7 +959,7 @@ async function boot(){
   })
   addEventListener('pagehide',()=>{stopSearch();duo.close()})
   if(location.search.includes('bench'))window.bench={requests,get race(){return race},live,career,duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio,playerState}
-  road.render(d,cfg.camera,true,0,0);state('menu');updateMenu();requestAnimationFrame(loop)
+  road.render(d,cfg.camera,true,0,0);$('loading').style.setProperty('--meter',1);state('menu');updateMenu();requestAnimationFrame(loop)
   if(cfg.volume>0)audio.prepare()
   document.fonts.ready.then(primeInstruments)
   if(!live.name)registration()
