@@ -335,9 +335,25 @@ export class Road {
   // scene target. Linking these for the sRGB canvas instead can leave the
   // driver compiling a second variant on the first freeway frame.
   this.r.setRenderTarget(this.poolRT)
-  const driving=[this.models[0],this.distant.mesh,this.footprints.mesh].map(m=>this.r.compileAsync(m,this.cam,this.scene))
+  // Compile the five collision and tyre materials while the linear road
+  // target is active. Neither driver should link a shader at first contact.
+  const incidents=[this.impact.trails,this.impact.broken,this.impact.smoke,this.trails.dots,this.trails.rubber]
+  const driving=[...incidents,this.models[0],this.distant.mesh,this.footprints.mesh].map(m=>this.r.compileAsync(m,this.cam,this.scene))
   this.r.setRenderTarget(null)
   await Promise.all([program,...driving])
+  // ANGLE can still create the backend pipeline and bind vertex buffers on
+  // first draw after compileAsync succeeds. Issue the actual primitives on
+  // the offscreen 1x1 scene target once, before anyone touches the road.
+  const prime=new T.Scene()
+  for(const item of incidents){
+   const copy=item.clone(false)
+   copy.visible=true;copy.position.z=-3
+   copy.geometry.setDrawRange(0,item.isLineSegments?2:item.isPoints?1:3)
+   prime.add(copy)
+  }
+  this.r.setRenderTarget(this.lens.target)
+  this.r.render(prime,this.cam)
+  this.r.setRenderTarget(null)
   // A slow mesh can finish during program linking. Resolve the actual
   // selection after the last await so that full detail always replaces it.
   this.rebuild()
