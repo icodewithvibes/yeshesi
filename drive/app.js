@@ -865,6 +865,7 @@ function hud(){
  readout('stats',cfg.fps?fps+' FPS  '+road.lens.target.width+'px':'')
 }
 function drawMap(){highwayMap(radar,d,arrow)}
+function drawLabels(){driverNames($('driverNames'),road,d)}
 function loop(t){
  requestAnimationFrame(loop)
  const elapsed=Math.max(0,t-last),dt=Math.min(.1,elapsed/1000)
@@ -893,7 +894,7 @@ function loop(t){
    d.step(.01,input)
   }
   if(phase!=='run')return
-  if(duo.active)duo.tick(dt)
+  if(duo.active)duo.tick(dt,t,acc)
   if(t-previous>20){audio.tick(d,cfg.volume*.25,cfg.camera===1);previous=t}
   d.look+=((cfg.camera===1?Number(keys.has('KeyX'))-Number(keys.has('KeyZ')):0)-d.look)*(1-Math.exp(-9*dt))
   if(t-lastStamp>26){hud();lastStamp=t}
@@ -908,9 +909,8 @@ function loop(t){
   }
  }
  storm.draw(dt,d,phase==='menu',cfg.camera,cfg)
- if(phase==='run')present(road,d,cfg.camera,t*.001,dt,acc,moved||duo.active?drawMap:null)
+ if(phase==='run')present(road,d,cfg.camera,t*.001,dt,acc,moved||duo.active?drawMap:null,drawLabels)
  else {road.render(d,cfg.camera,true,t*.001,dt);rememberPaint()}
- if(phase==='run')driverNames($('driverNames'),road,d)
 }
 async function boot(){
  try{

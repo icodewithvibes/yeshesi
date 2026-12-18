@@ -11,6 +11,29 @@ const valid=(a,max)=>Array.isArray(a)&&a.length===max.length&&a.every((n,i)=>Num
 const validImpulse=q=>Array.isArray(q)&&q.length===8&&q.every((v,i)=>Number.isFinite(v)&&Math.abs(v)<=[4,5,150,150,200,1,1,1][i])&&q[7]>=0
 const free=c=>c.open&&!(c.dataChannel?.bufferedAmount>12288)
 const keys=['mode','start','wet','light','flow','density']
+// A freshly joined guest can spend several frames compiling its first set
+// of materials. Use the shortest observed travel time in each direction to
+// align the two performance clocks, independent of that first delayed frame.
+// The two clock origins cancel on addition. No wall-clock time is shared.
+function align(link,m,slot,now){
+ if(!Number.isFinite(m.sent)||m.sent<0||m.sent>1e12||m.p&&(!Number.isFinite(m.stamp)||Math.abs(m.sent-m.stamp)>960))return
+ const one=now-m.sent
+ if(!link.windowAt||now-link.windowAt>=5500){
+  link.old=now-link.windowAt<11000?link.recent:Infinity
+  link.windowAt=now;link.recent=one
+ }
+ link.recent=Math.min(link.recent,one)
+ link.floor=Math.round(Math.min(link.recent,link.old)*10)/10
+ const reverse=Array.isArray(m.transit)?m.transit[slot]:m.transit
+ if(Number.isFinite(reverse)&&link.floor+reverse>=-1&&link.floor+reverse<900){
+  link.reverse=reverse;link.syncedAt=now
+ }
+ if(Number.isFinite(link.reverse)&&now-link.syncedAt<3400&&link.floor+link.reverse>=-1){
+  const delta=(link.floor-link.reverse)*.5
+  link.aligned=link.aligned==null?delta:Math.abs(delta-link.aligned)>12?delta:link.aligned+.26*(delta-link.aligned)
+  return link.aligned
+ }
+}
 // A driver connects only to the host. One authoritative traffic set, roster
 // and collision decision per pair, even with both direct and relayed guests.
 export class Duo{
@@ -168,7 +191,7 @@ export class Duo{
  }
  hello(link){
   link.hello=clock()
-  link.c.send({hello:card(0,this.cfg,this.ui.profile())})
+  link.c.send({sent:link.hello,hello:card(0,this.cfg,this.ui.profile())})
  }
  send(m){for(const {c,slot} of this.links.values())if(c.open&&slot>=0)c.send(m)}
  drop(c,message){
@@ -225,7 +248,7 @@ export class Duo{
   else this.ui.start()
   this.d.follower=!this.host;this.d.away=false;this.d.lastHull=null
   this.locks.clear();this.rx=-1;this.posted=this.trafficAt=this.sentRelay=this.relayTraffic=this.listAt=-3000
-  this.splitTime=0;this.hitSeq=this.tapSeq=this.lastHit=0
+  this.frameAt=null;this.splitTime=0;this.hitSeq=this.tapSeq=this.lastHit=0
   this.d.remotes=[];this.d.remote=null
  }
  space(slot,lead=this.d){
@@ -277,7 +300,7 @@ export class Duo{
    this.trafficAt=this.relayTraffic=-2000
    this.ui.status(o.name+' joined · '+this.count+'/'+seats)
   }
-  c.send({welcome:link.slot,epoch:this.epoch,setup:keys.slice(1).map(k=>this.cfg[k]),
+  c.send({welcome:link.slot,epoch:this.epoch,sent:clock(),transit:link.floor,setup:keys.slice(1).map(k=>this.cfg[k]),
    roster:this.roster,rev:this.rosterId,spawn:link.spawn,hold:!!this.ui.paused?.()})
  }
  welcome(m,link){
@@ -312,8 +335,14 @@ export class Duo{
    link.ping=link.ping?link.ping*.72+.28*ms:ms
    this.ping=link.ping;return
   }
-  if(this.host&&m.hello)return this.admit(link,m.hello)
-  if(!this.host&&m.welcome&&!this.active)return this.welcome(m,link)
+  if(this.host&&m.hello){
+   align(link,m,0,now)
+   return this.admit(link,m.hello)
+  }
+  if(!this.host&&m.welcome&&!this.active){
+   align(link,m,m.welcome,now)
+   return this.welcome(m,link)
+  }
   if(!this.active||slot<0)return
   if(!this.host&&Number.isSafeInteger(m.reset)&&m.reset>this.epoch){
    const held=this.pendingPause
@@ -354,7 +383,9 @@ export class Duo{
   // Validate incoming positions against the last host position during that
   // time. The local car can be kilometres behind the live pack on resume.
   const origin=this.host?d.s:(o.stream.current?.s??d.s)
-  if(!validPose(m.p,origin)||!o.stream.add(m.p,m.n,m.stamp,now,link.ping,link.offset))return
+  if(!validPose(m.p,origin)||!Number.isSafeInteger(m.n)||m.n<=o.stream.rx)return
+  const bias=align(link,m,this.slot,now)??link.offset??link.floor
+  if(!o.stream.add(m.p,m.n,m.stamp,now,link.ping,bias))return
   this.rx=m.n;this.packet=o.stream.current
   this.rival(o,m.p)
   if(this.host)return
@@ -362,7 +393,7 @@ export class Duo{
    for(const row of m.crew){
     if(!Array.isArray(row)||row.length!==2||row[0]===0)continue
     const car=this.cars.get(row[0])
-    if(car&&validPose(row[1],m.p[0])&&car.stream.add(row[1],m.n,m.stamp,now,link.ping,link.offset))this.rival(car,row[1])
+    if(car&&validPose(row[1],m.p[0])&&car.stream.add(row[1],m.n,m.stamp,now,link.ping,bias))this.rival(car,row[1])
    }
   }
   if(m.t){
@@ -433,18 +464,23 @@ export class Duo{
   const rtt=Math.max(this.links.get(a.channel)?.ping||0,this.links.get(b.channel)?.ping||0)
   this.locks.set(key,{until:now+clamp(rtt+68,95,360),next:hit.speed>.32?now+460+Math.min(1,hit.speed/20)*420:lock?.next||0})
  }
- tick(dt){
+ tick(dt,display=clock(),fraction=0){
   if(!this.active)return
-  const now=clock(),d=this.d
+  // The sent pose belongs to the completed simulation tick. A slow GPU can
+  // deliver the RAF callback long after that instant. Using callback time
+  // here made the apparent gap depend on both devices' rendering costs.
+  const now=display-fraction*1000,d=this.d
+  const span=this.frameAt==null?dt:clamp((now-this.frameAt)*.001,0,.1)
+  this.frameAt=now
   for(const o of d.remotes){
-   o.stream.sample(o,now,dt,this.host?o.channel?.relay:this.channel?.relay)
+   o.stream.sample(o,now,span,this.host?o.channel?.relay:this.channel?.relay)
    if(this.host&&this.links.get(o.channel)?.paused)o.away=true
   }
   if(this.host){
    for(let i=0;i<d.remotes.length;i++){
     const a=d.remotes[i]
-    this.collide(d,a,now,dt)
-    for(let j=0;j<i;j++)this.collide(d.remotes[j],a,now,dt)
+    this.collide(d,a,now,span)
+    for(let j=0;j<i;j++)this.collide(d.remotes[j],a,now,span)
    }
    saveHull(d)
    for(const o of d.remotes)saveHull(o)
@@ -455,31 +491,38 @@ export class Duo{
    this.splitTime=lead&&!lead.pending&&!lead.stale&&!lead.away&&(d.s<lead.s-102||d.s>lead.s+235)?(this.splitTime||0)+dt:0
    if(this.splitTime>.85){this.regroup(lead);this.splitTime=0}
   }
-  this.post(now)
+  this.post(now,display)
  }
- post(now){
-  const direct=now-this.posted>=23,relay=now-this.sentRelay>=64
+ syncClock(frame,key,display){
+  if(!this.host||this[key]&&display-this[key]<190)return
+  frame.transit=[]
+  for(const link of this.links.values())if(link.slot>0&&Number.isFinite(link.floor))frame.transit[link.slot]=link.floor
+  this[key]=display
+ }
+ post(now,display=now){
+  const direct=display-this.posted>=23,relay=display-this.sentRelay>=64
   if(!direct&&!relay)return
   let frame,packed,local,relayed
-  for(const {c,slot} of this.links.values()){
+  for(const link of this.links.values()){
+   const {c,slot}=link
    if(slot<0||!(c.relay?relay:direct)||!free(c))continue
    if(!frame){
-    frame={epoch:this.epoch,n:this.seq++,stamp:Math.round(now*10)/10,p:pose(this.d,this.ui.profile()[1])}
+    frame={epoch:this.epoch,n:this.seq++,stamp:Math.round(now*10)/10,p:pose(this.d,this.ui.profile()[1]),sent:Math.round(clock()*10)/10}
     if(this.host){
      frame.crew=[]
      for(const o of this.cars.values())if(!o.pending&&!o.stale)frame.crew.push([o.slot,pose(o,o.rank)])
      if(now-this.listAt>1250){frame.roster=this.roster;frame.rev=this.rosterId;this.listAt=now}
-    }
+    }else if(Number.isFinite(link.floor))frame.transit=link.floor
    }
    if(c.relay){
     if(!relayed){
-     relayed={...frame};this.sentRelay=now
+     relayed={...frame};this.sentRelay=display;this.syncClock(relayed,'relaySync',display)
      if(this.host&&now-this.relayTraffic>=137){relayed.t=packed??=packTraffic(this.d);this.relayTraffic=now}
     }
     c.send(relayed)
    }else{
     if(!local){
-     local={...frame};this.posted=now
+     local={...frame};this.posted=display;this.syncClock(local,'directSync',display)
      if(this.host&&now-this.trafficAt>=69){local.t=packed??=packTraffic(this.d);this.trafficAt=now}
     }
     c.send(local)

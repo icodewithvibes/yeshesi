@@ -50,8 +50,8 @@ export function reflectionPass(roadAge,roadInterval,otherAge,otherInterval){
 
 // Draw at the display clock between 10 ms physics ticks. Keep the next
 // integral tick and every transmitted pose exact, including during replays.
-export function present(road,d,view,t,dt,remainder,map){
- if(remainder<.00001||remainder>=.01){map?.();return road.render(d,view,false,t,dt)}
+export function present(road,d,view,t,dt,remainder,map,labels){
+ if(remainder<.00001||remainder>=.01){map?.();road.render(d,view,false,t,dt);labels?.();return}
  const s=d.s,x=d.x
  d.s+=d.v*remainder;d.x+=d.lat*remainder
  for(const o of d.traffic){
@@ -59,9 +59,16 @@ export function present(road,d,view,t,dt,remainder,map){
   o.s+=o.v*remainder
   o.x+=((o.lat||0)+Math.sin(o.rot)*o.v)*remainder
  }
- try{map?.();road.render(d,view,false,t,dt)}
+ // The radar, usernames and car meshes share one position at display time.
+ const friends=d.remotes
+ if(friends)for(const o of friends){
+  o.renderS=o.s;o.renderX=o.x
+  o.s+=o.v*remainder;o.x+=o.lat*remainder
+ }
+ try{map?.();road.render(d,view,false,t,dt);labels?.()}
  finally{
   d.s=s;d.x=x
+  if(friends)for(const o of friends){o.s=o.renderS;o.x=o.renderX}
   for(const o of d.traffic){o.s=o.renderS;o.x=o.renderX}
  }
 }
