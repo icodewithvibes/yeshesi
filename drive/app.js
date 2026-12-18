@@ -6,7 +6,7 @@ import {Requests} from './requests.js'
 import {pauseSheet,settingsUI,panelPad,menuAction} from './menus.js'
 import {carStyles,displayCars,nextCar} from './fleet.js'
 import {Budget,present,sustainedRate,measuredWindow} from './pacing.js'
-import {musicSheet,radioChoices,dockPlayer,fromPlaylist} from './playlist.js'
+import {musicSheet,radioChoices,dockPlayer,fromPlaylist,engineLevel,otherTab} from './playlist.js'
 import {radioMenu,stopRadio,toggleRadio,nextSong,playerState,closeMusic} from './radio.js'
 import {search} from './match.js'
 import {Steering} from './input.js'
@@ -68,6 +68,7 @@ const budget=new Budget()
 const storm=new Storm($('rain'))
 const wheelInput=new Steering()
 const keys=new Set(),audio=new Motor(),panel=$('panel')
+audio.mix=engineLevel
 const speed=v=>Math.round(v*(cfg.units?3.6:2.23694))
 const label=k=>k==='rims'&&cfg.car===15&&cfg.rims>=4?['Aero shield','Trail split'][cfg.rims-4]:k==='finish'&&cfg.car===15&&cfg.finish===1?'Brushed steel':k==='insignia'&&(cfg.car===6||cfg.car===9)?['Off','Factory','Quarter vinyl','Blackout'][cfg.insignia]:k==='wing'&&(cfg.car===3||cfg.car===6||cfg.car===11)?['None','Roof lip','Roof wing'][cfg.wing]:settings[k][cfg[k]+1]
 const recKey=()=>cfg.mode?(cfg.mode===1?'daily-'+Math.floor(Date.now()/86400000):'event-'+cfg.mode)+'-'+[cfg.car,cfg.grip,cfg.density,cfg.flow,cfg.start,cfg.wet,cfg.manual].join('.'):'free'
@@ -706,7 +707,7 @@ function action(code){
   if(phase==='run')pause()
   music();return
  }
- if(code==='KeyN'&&!fromPlaylist())nextSong()
+ if(code==='KeyN'&&!fromPlaylist()&&!otherTab())nextSong()
  if(code==='KeyJ'&&toggleRadio())return
  if(phase==='circuit'){
   if(code==='KeyC')race.viewKey()

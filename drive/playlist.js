@@ -26,6 +26,55 @@ const $=id=>document.getElementById(id)
 const time=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0')
 const read=k=>{try{return localStorage.getItem(k)}catch{return null}}
 const remember=(k,v)=>{try{localStorage.setItem(k,v)}catch{}}
+// This preference is local. Other tabs own their audio, artwork and media keys.
+const chromebook=/CrOS/.test(navigator.userAgent)
+const preference=read('yeshesi.musicSource')||(read('yeshesi.musicView')==='file'?'file':chromebook?'outside':'radio')
+let source=['radio','file','outside'].includes(preference)?preference:'radio'
+let motorLevel=Math.min(100,Math.max(0,Number(read('yeshesi.musicMotor')??48)))
+if(!Number.isFinite(motorLevel))motorLevel=48
+export const otherTab=()=>source==='outside'
+export const engineLevel=()=>otherTab()?motorLevel/100:1
+// Only a regular, user-supplied playlist bookmark. Strip tracking parameters.
+// No player SDK, sign-in, proxy, metadata requests or shared settings.
+function bookmark(raw){
+ try{
+  const u=new URL(raw.trim())
+  if(u.protocol!=='https:'||u.username||u.password||u.port)return ''
+  const path=u.pathname.replace(/\/$/,'')
+  if(u.hostname==='open.spotify.com'&&/^\/(?:intl-[a-z]{2}\/)?playlist\/[A-Za-z0-9]{22}$/.test(path))return u.origin+path
+  if(u.hostname==='music.apple.com'&&/^\/[a-z]{2}\/playlist\/[\w%.-]+\/pl\.[\w-]+$/.test(path))return u.origin+path
+  if(u.hostname==='music.youtube.com'&&path==='/playlist'&&/^[\w-]{8,128}$/.test(u.searchParams.get('list')||''))return u.origin+path+'?list='+u.searchParams.get('list')
+ }catch{}
+ return ''
+}
+function externalControls(){
+ const link=$('myBookmark'),box=$('saveBookmark'),entry=$('linkField'),status=$('tabMessage')
+ const show=url=>{
+  link.hidden=!url
+  if(url)link.href=url
+  else link.removeAttribute('href')
+  $('clearBookmark').hidden=!url
+  $('addBookmark').hidden=!!url
+  box.hidden=true;entry.value=''
+  status.textContent=url?new URL(url).hostname+' · Saved on this browser':'Use your music app’s play and skip controls.'
+ }
+ show(bookmark(read('yeshesi.bookmark')||''))
+ $('addBookmark').onclick=()=>{box.hidden=false;$('addBookmark').hidden=true;entry.focus()}
+ $('clearBookmark').onclick=()=>{remember('yeshesi.bookmark','');show('')}
+ $('cancelBookmark').onclick=()=>show('')
+ box.onsubmit=e=>{
+  e.preventDefault()
+  const url=bookmark(entry.value)
+  if(!url){status.textContent='Paste a playlist link from Spotify, Apple Music or YouTube Music.';entry.focus();return}
+  remember('yeshesi.bookmark',url);show(url)
+  if(read('yeshesi.bookmark')!==url)status.textContent='Available until this menu closes. Browser storage is disabled.'
+  link.focus()
+ }
+ const level=$('outsideMotor'),out=$('motorValue')
+ level.value=motorLevel
+ out.textContent=motorLevel+'%'
+ level.oninput=()=>{motorLevel=+level.value;out.textContent=motorLevel+'%';remember('yeshesi.musicMotor',String(motorLevel))}
+}
 const embed=document.createElement('aside')
 embed.id='recordPlayer'
 embed.setAttribute('aria-label','Music player')
@@ -90,7 +139,7 @@ function load(i,selected=false){
  const message=msg=>{if(status?.isConnected&&player===frame)status.textContent=msg}
  message('Loading '+title+'…')
  retry=setTimeout(()=>message('Still loading. Check your connection or retry.'),11000)
- player.onload=()=>{if(player===frame){clearTimeout(retry);message('Press play on the cover panel. Audio stays on when you drive.')}}
+ player.onload=()=>{if(player===frame){clearTimeout(retry);message('Press play if the player appears. Blocked? Try Other tab.')}}
  player.onerror=()=>message('This song could not load. Retry or choose another.')
  box.append(player)
  highlight(i);change()
@@ -100,13 +149,21 @@ export function radioChoices(stopLocal,localPlaying,close){
  const queue=$('recordQueue'),search=$('findSong')
  const index=()=>Math.max(0,program.findIndex(row=>row[3]===read('yeshesi.station')))
  const panel=$('panel')
- const browse=(local,save=true)=>{
-  if(save)remember('yeshesi.musicView',local?'file':'radio')
-  panel.dataset.library=local?'file':'radio'
-  programTab.setAttribute('aria-pressed',String(!local))
-  files.setAttribute('aria-pressed',String(local))
-  programPane.hidden=local
+ const browse=(view,save=true)=>{
+  const external=view==='outside',local=view==='file'
+  source=view
+  if(save)remember('yeshesi.musicSource',view)
+  panel.dataset.library=view
+  for(const [k,v] of [['radio',programTab],['file',files],['outside',$('outsideTab')]])v.setAttribute('aria-pressed',String(k===view))
+  programPane.hidden=external||local
   $('localMusic').hidden=!local
+  $('externalMusic').hidden=!external
+  if(external){
+   if(frame)stopPlayer()
+   if(localPlaying())stopLocal()
+   change();return
+  }
+  change()
   if(local){dockPlayer();return}
   if(frame){
    if(canMove)move($('playerSeat'))
@@ -139,16 +196,23 @@ export function radioChoices(stopLocal,localPlaying,close){
   $('noSongs').hidden=!!total
   queue.scrollTop=0
  }
- programTab.onclick=()=>browse(false)
- files.onclick=()=>browse(true)
- head.addEventListener('show-files',()=>browse(true))
- browse(!frame&&(localPlaying()||read('yeshesi.musicView')==='file'),false)
+ externalControls()
+ programTab.onclick=()=>browse('radio')
+ $('outsideTab').onclick=()=>browse('outside')
+ $('switchExternal').onclick=()=>{browse('outside');$('outsideTab').focus()}
+ files.onclick=()=>browse('file')
+ head.addEventListener('show-files',()=>browse('file'))
+ browse(frame?'radio':localPlaying()?'file':source,false)
 }
 export function musicSheet(){
- return '<div id="musicHeader"><h2>Music</h2><div><button id="stationTab">Pacific Loop</button><button id="filesTab">My files</button></div><button id="returnMusic" class="primary">Done</button></div>'+
+ return '<div id="musicHeader"><h2>Music</h2><div><button id="stationTab">Pacific Loop</button><button id="filesTab">My files</button><button id="outsideTab">Other tab</button></div><button id="returnMusic" class="primary">Done</button></div>'+
  '<section id="radioProgram"><div class="nowColumn"><div id="playerSeat"><div class="silentSleeve"><span>YESHESI</span><b>Pacific Loop</b></div></div>'+
  '<div class="recordInfo"><div><b>Pacific Loop</b><small>'+program.length+' songs &nbsp;·&nbsp; '+Math.floor(program.reduce((sum,row)=>sum+row[2],0)/60)+' min &nbsp;·&nbsp; Audiomack</small></div><button id="retryStation" title="Reload player" aria-label="Reload player"><svg viewBox="0 0 24 24"><path d="M20 9a8.4 8.4 0 1 0 0 6M20 4v5h-5"/></svg></button><button id="stopStation" aria-label="Stop music" title="Stop music"><svg viewBox="0 0 24 24"><rect x="5" y="5" height="14" width="14" rx="3"/></svg></button></div>'+
- '<small id="stationHint" role="status">Select a song, then press play.</small></div>'+
+ '<small id="stationHint" role="status">Select a song, then press play.</small><button id="switchExternal">Player blocked? Use another tab ↗</button></div>'+
  '<div class="radioBrowser"><label><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6"/></svg><input id="findSong" type="search" autocomplete="off" placeholder="Find a song or artist" aria-label="Find a song or artist"></label><div id="recordQueue"></div><span hidden id="noSongs">No matches</span></div></section>'+
+ '<section id="externalMusic" hidden><div class="turnDisc" aria-hidden="true"><i></i></div><div class="outsideCopy"><h3>Play in another tab</h3><p>Start your playlist in your music app, then come back to drive. Garage music stays off and the engine runs quieter.</p>'+
+ '<div class="linkActions"><a id="myBookmark" target="_blank" rel="noopener noreferrer" hidden>Open playlist <span>↗</span></a><button id="clearBookmark" hidden>Remove</button><button id="addBookmark">Save a playlist shortcut</button></div>'+
+ '<form id="saveBookmark" hidden><input id="linkField" type="url" maxlength="600" placeholder="Paste a playlist link" aria-label="Playlist link" autocomplete="off" required><button>Save</button><button type="button" id="cancelBookmark">Cancel</button></form>'+
+ '<small id="tabMessage" role="status"></small></div><label class="mixLevel">Engine <input id="outsideMotor" type="range" min="0" max="100" step="1"><output id="motorValue"></output></label></section>'+
  '<div id="localMusic" hidden><div id="musicList"></div></div>'
 }

@@ -220,7 +220,7 @@ export class Motor{
   }
   change(this.rain.g.gain,!d.cfg.formula&&!inside?[0,.004,.018,0,.033][d.cfg.wet]:0,t,.18)
   change(this.echo.gain,d.cfg.formula?(d.pt?.pit>.45?.169:.014):inside?.431:.038,t,.13)
-  change(this.engine.gain,cockpit?.75:1,t)
+  change(this.engine.gain,(cockpit?.75:1)*(this.mix?.()??1),t,.069)
   const tones=[r*.5*order,r*order,r*(order===4?1:1.003),18+d.v*5,d.cfg.car===9?156+r*11.84:(d.cfg.car===6?404:611)+r*(d.cfg.car===7?11.8:8.4)]
   const electric=d.car.ev,formula=d.cfg.formula
   if(formula)tones.splice(0,5,r*1.498,r*3,r*6.018,178+Math.abs(d.v)*8.4,412+r*10.64)
