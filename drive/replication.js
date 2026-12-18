@@ -165,7 +165,10 @@ export function unpackTraffic(d,payload,origin,lag){
   }
   t.damage=v.getUint32(j+10);t.v=speed;t.error=pos-t.s
   t.side=side;t.targetX=clamp(x+side*lag,-7.4,7.4);t.since=0
-  t.rot=v.getInt16(j+7)/1000;t.brake=+!!(a[j+9]&4);t.turn=(a[j+9]&3)-1
+  t.rot=v.getInt16(j+7)/1000;t.brake=+!!(a[j+9]&4)
+  const indicator=(a[j+9]&3)-1
+  if(t.turn!==indicator)t.blink=d.age
+  t.turn=indicator
  }
  return true
 }

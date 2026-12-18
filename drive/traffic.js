@@ -30,8 +30,8 @@ export function driver(d,t,s){
   delay:.81+.84*patience,sweep:1.84+.72*patience+.33*alert,pace,patience,
   cadence:.071+alert*.053,readAt:-1,next:d.age+.32+rand()*3.75,
   wander:rand()*6.28,sway:0,acc:0,target:0,brakeTime:0,front:null,
-  requester:null,offer:0,accommodate:0,askAt:0,pressure:0,grace:0,abort:0,after:0,passUntil:0,
-  phase:0,moveRate:0,collision:0,returning:false,urgent:false,turn:0,signal:0,move:0,rot:0}
+  requester:null,offer:0,accommodate:0,askAt:0,pressure:0,grace:0,blink:0,after:0,passUntil:0,
+  phase:0,moveRate:0,collision:0,returning:false,requested:false,urgent:false,turn:0,signal:0,move:0,rot:0}
 }
 function danger(t,r,x,seconds){
  if(!present(r))return false
@@ -58,10 +58,36 @@ export function clear(d,t,l,quick=false){
  }
  return true
 }
-export function signal(d,t,dir,urgent=false){
- if(t.to!==t.l||t.hit>.11||!clear(d,t,t.l+dir,urgent))return false
- t.to=t.l+dir;t.urgent=urgent;t.signal=urgent?.165:t.delay
- t.turn=dir;t.move=t.phase=t.after=t.abort=0;t.returning=false;t.asking=0
+// A driver who is already lining up a pass needs the gap to stay put.
+// Reserve both sides of a merge and the approaching driver's short-term
+// path, including their open escape space between lanes. Headlight requests
+// explicitly ask us to move aside and still require a clear destination.
+function cutsOff(t,r,l,duration,request){
+ if(!present(r))return false
+ const gap=t.s-r.s,closing=r.v-t.v
+ if(gap< -8||gap>16+Math.max(0,closing)*duration)return false
+ const from=lane(t.l),to=lane(l)
+ const forecast=r.x+clamp((r.lat||0)*.44,-3.75,3.75)
+ const pad=closing>10?3.16:2.31
+ if(request&&Math.abs(r.x-from)<1.97&&Math.abs(forecast-to)>2.35){
+  // A last-instant flash must not cause a swerve alongside the requester.
+  return gap<8+Math.max(0,closing)*.85
+ }
+ const low=Math.min(r.x,forecast)-pad,high=Math.max(r.x,forecast)+pad
+ return Math.max(from,to)>low&&Math.min(from,to)<high
+}
+function opening(d,t,l,urgent,request,wait){
+ if(!clear(d,t,l,urgent))return false
+ const time=wait+(urgent?1.27:t.sweep)+.28
+ if(cutsOff(t,d,l,time,request))return false
+ for(const r of d.remotes)if(cutsOff(t,r,l,time,request))return false
+ return true
+}
+export function signal(d,t,dir,urgent=false,request=false){
+ const delay=urgent?(request?.32:.46):t.delay
+ if(t.to!==t.l||t.hit>.11||!opening(d,t,t.l+dir,urgent,request,delay))return false
+ t.to=t.l+dir;t.urgent=urgent;t.requested=request;t.signal=delay
+ t.turn=dir;t.blink=d.age;t.move=t.phase=t.after=0;t.returning=false;t.asking=0
  t.moveRate=1/(urgent?1.24:t.sweep)
  return true
 }
@@ -96,7 +122,7 @@ export function flash(d,r){
  }
  let t
  for(const o of d.traffic)if(o.s>r.s+11&&o.s<r.s+134&&Math.abs(o.x-r.x)<2&&(!t||o.s<t.s))t=o
- if(t&&(signal(d,t,1,true)||signal(d,t,-1,true))){d.emit('yield',t.turn);return}
+ if(t&&(signal(d,t,1,true,true)||signal(d,t,-1,true,true))){d.emit('yield',t.turn);return}
  if(t&&t.to===t.l){t.asking=2.85;t.requester=r;t.askAt=0;gapOffer(d,t)}
  d.emit('flash')
 }
@@ -157,21 +183,19 @@ function lateral(d,t,dt){
  if(t.signal>0){
   t.x+=clamp(lane(t.l)-t.x,-dt*.72,dt*.72)
   t.signal-=dt
-  if(t.signal<=0&&!clear(d,t,t.to,t.urgent)){
-   t.to=t.l;t.after=.22;t.next=d.age+1.23;t.urgent=false
+  if(t.signal<=0&&!opening(d,t,t.to,t.urgent,t.requested,0)){
+   t.to=t.l;t.turn=0;t.after=.25;t.next=d.age+2.7;t.urgent=t.requested=false
   }
   return
  }
- // A live lane incursion can interrupt a move, even after the signal
- // check. A short polynomial return preserves position and velocity.
- if(!t.returning&&t.move<.61&&busy(d,t,t.to,1.24)){
-  t.abort+=dt
-  const panic=t.move<.26||t.abort>=t.reaction
-  if(panic&&!busy(d,t,t.l,.4)){
-   t.returning=true;t.phase=0;t.startX=t.x;t.returnTime=.247+.57*t.move
-   t.slope=clamp(Math.tan(t.rot)*t.v,-5.6,5.6)*t.returnTime
-  }
- }else t.abort=0
+ // Only withdraw during the initial centimetres. After commitment, finish
+ // the advertised lane change at its original rate. A correction from
+ // the middle of the gap would steer straight back at a passing driver.
+ if(!t.returning&&t.move<.15&&busy(d,t,t.to,1.52)){
+  t.returning=true;t.phase=0;t.startX=t.x;t.returnTime=.292+.56*t.move
+  t.slope=clamp(Math.tan(t.rot)*t.v,-.67,.67)*t.returnTime
+  t.turn=0
+ }
  const old=t.x
  if(t.returning){
   t.phase=Math.min(1,t.phase+dt/t.returnTime)
@@ -184,7 +208,7 @@ function lateral(d,t,dt){
  t.rot+=(Math.atan2((t.x-old)/dt,Math.max(14,t.v))-t.rot)*Math.min(1,dt*25)
  if(t.move===1||t.returning&&t.phase===1){
   if(t.returning)t.to=t.l
-  t.l=t.to;t.x=lane(t.l);t.move=t.rot=0;t.after=.34;t.returning=t.urgent=false;t.next=d.age+2.6+d.rng()*3.75
+  t.l=t.to;t.x=lane(t.l);t.move=t.rot=0;t.after=.26;t.returning=t.urgent=t.requested=false;t.next=d.age+3.64+d.rng()*3.75
  }
 }
 export function advance(d,t,dt){
@@ -195,7 +219,7 @@ export function advance(d,t,dt){
   if(t.asking<=0||!present(t.requester)||t.s-t.requester.s<7)t.asking=0
   else if(d.age>=t.askAt){
    t.askAt=d.age+.095
-   if(signal(d,t,1,true)||signal(d,t,-1,true))d.emit('yield',t.turn)
+   if(signal(d,t,1,true,true)||signal(d,t,-1,true,true))d.emit('yield',t.turn)
    else gapOffer(d,t)
   }
  }

@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
 import {Steering} from '../drive/input.js'
 function frame(s,t,n,left=0){
- let cursor=s.frame(t,n*.01+left)
+ const count=s.steps(n*.01+left)
+ assert.equal(count,n)
  const ticks=[]
- for(let i=0;i<n;i++,cursor+=10)ticks.push(s.sample(cursor))
+ for(let i=count-1;i>=0;i--)ticks.push(s.sample(t-10*i))
  return ticks
+}
+for(let i=1;i<=10;i++)for(const residual of [0,1e-12,-1e-12,.0099999]){
+ const s=new Steering()
+ s.key("ArrowRight",true,100)
+ assert.equal(frame(s,100,i,residual).at(-1),1)
 }
 let samples=0,previouslyMissed=0
 for(const hz of [22,23,24,25,30,41,60,90]){

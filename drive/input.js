@@ -15,9 +15,9 @@ export class Steering{
  // while the GPU completes the last image can already be newer than that.
  // Take a fresh timestamp at simulation time. Work backwards in 10 ms
  // steps so even the newest event reaches the last step in this image.
- frame(now,acc){
-  return now-10*Math.max(0,Math.floor((acc+1e-10)*1000/10)-1)
- }
+ // Use this same count for both timestamps and steps. Subtracting .01
+ // repeatedly can leave .009999999999999997 and skip the latest tick.
+ steps(acc){return Math.floor(acc*100+1e-8)}
  sample(at){
   this.tick++
   while(this.q.length&&this.q[0].at<=at){

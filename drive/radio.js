@@ -1,3 +1,4 @@
+import {stopPlayer} from './playlist.js'
 import {audioFile,artFile,wordFile,metadata,parseLines,stamp,stem,readWords} from './tracks.js'
 import {musicBackup,readBackup} from './music-backup.js'
 const $=id=>document.getElementById(id)
@@ -80,6 +81,7 @@ function syncHeader(){
  $('nextTrack').hidden=library.length<2
 }
 function playback(){
+ window.dispatchEvent(new Event('musicchange'))
  paused=sound.paused
  dock.classList.toggle('stopped',paused)
  $('nowPlaying').setAttribute('aria-label',paused?'Play music':'Pause music')
@@ -152,6 +154,7 @@ function notice(msg){
  if($('musicStatus'))$('musicStatus').textContent=msg
 }
 function play(track){
+ stopPlayer()
  stopRadio()
  active=track
  const stamp=session
@@ -334,6 +337,7 @@ export async function radioMenu(el,close){
   $('addSongs').onclick=()=>addFiles.click()
   async function importFiles(files){
    if(!files?.length)return
+   $('musicHeader')?.dispatchEvent(new Event('show-files'))
    $('addSongs').disabled=true
    try{list(await add(files,t=>{status.textContent=t}))}catch{list('Could not read all the files. Try adding one at a time.')}
   }

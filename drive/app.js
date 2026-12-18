@@ -6,7 +6,8 @@ import {Requests} from './requests.js'
 import {pauseSheet,settingsUI,panelPad,menuAction} from './menus.js'
 import {carStyles,displayCars,nextCar} from './fleet.js'
 import {Budget,present,sustainedRate,measuredWindow} from './pacing.js'
-import {radioMenu,toggleRadio,nextSong,playerState,closeMusic} from './radio.js'
+import {musicSheet,radioChoices,dockPlayer,fromPlaylist} from './playlist.js'
+import {radioMenu,stopRadio,toggleRadio,nextSong,playerState,closeMusic} from './radio.js'
 import {search} from './match.js'
 import {Steering} from './input.js'
 import {driverNames} from './tags.js'
@@ -76,6 +77,7 @@ function record(){
  if(d.points>(best[k]||0)){best[k]=d.points;save()}
 }
 function state(value){
+ if(section==='music')dockPlayer()
  if(value!=='menu')road?.installation?.clear(true)
  if(value!=='menu'&&road?.studioView)studio(0)
  phase=value;body.dataset.state=value;keys.clear();wheelInput.clear();acc=0
@@ -465,10 +467,12 @@ function setup(initial){
 let recentCode=''
 function music(){
  section='music'
- dialog('<h2>Music</h2><div id="musicList"></div><label class="mixLevel">Game audio <input type="range" min="0" max="4" step="1" id="mixVolume" value="'+cfg.volume+'"><output id="mixText">'+label('volume')+'</output></label><button class="wide primary" id="returnMusic">Done</button>')
+ dialog(musicSheet()+'<label class="mixLevel">Game audio <input type="range" min="0" max="4" step="1" id="mixVolume" value="'+cfg.volume+'"><output id="mixText">'+label('volume')+'</output></label>')
  $('mixVolume').oninput=e=>{cfg.volume=+e.target.value;$('mixText').textContent=label('volume');$('sound').textContent=cfg.volume?'Sound on':'Sound off';save()}
  $('returnMusic').onclick=back
- radioMenu($('musicList'),()=>{if(phase==='pause')drive(false);else back()})
+ const leave=()=>{if(phase==='pause')drive(false);else back()}
+ radioChoices(stopRadio,()=>!!playerState().title,leave)
+ radioMenu($('musicList'),leave)
 }
 $('music').onclick=music
 let cancelSearch,retrySearch
@@ -614,7 +618,7 @@ function back(){
  if(section==='movie'){$('reel').pause();panel.close();section='menu';preview(false);return}
  if(section==='race'){exitRace();return}
  if(section==='raceHold'){resumeRace();return}
- if(section==='music'){closeMusic();if(phase==='pause')paused();else{panel.close();section='menu'}return}
+ if(section==='music'){dockPlayer();closeMusic();if(phase==='pause')paused();else{panel.close();section='menu'}return}
  if(section==='career'){live.stop?.();panel.close();panel.classList.remove('career');section='menu';updateMenu();return}
  if(section==='room'){stopSearch();duo.close();section='menu';panel.close();return}
  if(section==='choice'){panel.close();section='menu'}
@@ -698,7 +702,11 @@ function action(code){
   if(code==='Escape'||code==='KeyV'||code==='Enter')drive(false)
   return
  }
- if(code==='KeyN')nextSong()
+ if((code==='KeyN'||code==='KeyJ')&&fromPlaylist()&&phase!=='circuit'){
+  if(phase==='run')pause()
+  music();return
+ }
+ if(code==='KeyN'&&!fromPlaylist())nextSong()
  if(code==='KeyJ'&&toggleRadio())return
  if(phase==='circuit'){
   if(code==='KeyC')race.viewKey()
@@ -874,13 +882,13 @@ function loop(t){
  if(phase==='pause'||phase==='result'||(panel.open&&!portraitDirty&&(section==='career'||section==='music'||section==='room'||section==='picture'||section==='register')))return
  if(phase==='run'){
   acc+=dt
-  moved=acc>=.01
+  const ticks=wheelInput.steps(acc)
+  moved=ticks>0
   const axis=input.steer
-  let sampleTime=wheelInput.frame(performance.now(),acc)
-  while(acc>=.01&&phase==='run'){
-   acc-=.01
-   input.steer=clamp(axis+wheelInput.sample(sampleTime),-1,1)
-   sampleTime+=10
+  const now=performance.now()
+  acc=Math.max(0,acc-ticks*.01)
+  for(let i=ticks-1;i>=0&&phase==='run';i--){
+   input.steer=clamp(axis+wheelInput.sample(now-10*i),-1,1)
    d.step(.01,input)
   }
   if(phase!=='run')return

@@ -711,7 +711,7 @@ export class Road {
    let z=d.s-t.s
    if(z>(rear?116:view===0?9:3)||z< -limit)continue
    if(cheap&&!rear&&!probe&&Math.abs(d.yaw+d.spin)<.14&&Math.abs(d.look||0)<.08&&Math.abs(t.x-d.x)>Math.max(0,-z+(view===0?7:0))*cam.aspect*.86+4.2)continue
-   const signal=t.turn&&Math.sin(d.age*11)>0?t.turn:0
+   const signal=t.turn&&(d.age-(t.blink||0))%.634<.36?t.turn:0
    if(paced&&z< -(cheap?57:81)&&this.distant.add(t,z,signal))continue
    this.drawCar(t.model,t.x,z,t.rot+t.spin,0,palette[t.color],t.brake,signal,false,t.v,t.damage)
   }
