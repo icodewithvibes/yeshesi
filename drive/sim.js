@@ -65,14 +65,18 @@ export class Drive {
   this.traffic=[]
   this.spacing=[43,25,14,Infinity][c.density]
   if(c.density===3)return
-  for(let i=0;i<Math.floor(600/this.spacing);i++)this.spawn({},this.s+42+i*this.spacing+(this.rng()-.31)*this.spacing*.96,true)
-  for(let i=0;i<4;i++)this.spawn({},this.s-30-i*23,true)
+  for(let i=0;i<Math.floor(600/this.spacing);i++)this.spawn(null,this.s+42+i*this.spacing+(this.rng()-.31)*this.spacing*.96,true)
+  for(let i=0;i<4;i++)this.spawn(null,this.s-30-i*23,true)
  }
  spawn(t,s,fresh=false){
+  // Keep a predictable set of properties on traffic bodies. Building a
+  // blank object one field at a time pushes the hot path into dictionary
+  // lookups. On respawn keep the original instance for contact tracking.
   const profile=driver(this,t,s)
-  Object.assign(t,profile,chassis(profile.model),{drift:0,generation:(t.generation||0)+1,
-   passed:profile.s<this.s,hit:0,brake:0,min:9,asking:0,whoosh:false})
-  if(fresh)this.traffic.push(t)
+  const next={...profile,...chassis(profile.model),drift:0,generation:(t?.generation||0)+1,
+   passed:profile.s<this.s,hit:0,brake:0,min:9,asking:0,whoosh:false}
+  const body=t?Object.assign(t,next):next
+  if(fresh)this.traffic.push(body)
  }
  safe(t,l){return clear(this,t,l)}
  signal(t,dir,urgent=false){return signal(this,t,dir,urgent)}
@@ -269,8 +273,10 @@ export class Drive {
    }
    advance(this,t,dt)
    // Disturbed traffic countersteers toward its original lane over time.
-   t.lat-=dt*(8.5*t.drift+3.65*t.lat)
-   t.drift+=dt*t.lat;t.x+=t.drift
+   if(t.lat||t.drift){
+    t.lat-=dt*(8.5*t.drift+3.65*t.lat)
+    t.drift+=dt*t.lat;t.x+=t.drift
+   }
    settle(t,dt)
    const bound=edge(t),x=clamp(t.x,-bound,bound)
    if(t.x!==x){t.drift+=x-t.x;t.x=x;t.lat*=-.22}

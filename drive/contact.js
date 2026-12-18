@@ -40,6 +40,7 @@ function radius(o,x,z){
 }
 export function edge(car){
  const h=(car.yaw??car.rot??0)+car.spin
+ if(h===0)return 8.205-car.width
  return 8.205-Math.abs(Math.cos(h))*car.width-Math.abs(Math.sin(h))*(car.half-.28)
 }
 // Apply a delta once. The guest receives the same, bounded, host-computed impulse.
@@ -142,6 +143,7 @@ export function unseat(car,q,wet=0){
  car.sliding=Math.max(car.sliding,free*k/(car.kit?.grip||1))
 }
 export function settle(car,dt){
+ if(car.spin===0&&car.spinRate===0&&car.sliding===0)return
  if(car.sliding>0){
   const steer=car.steer||0
   const correction=Math.max(0,-Math.sign(car.spinRate)*steer)
