@@ -25,7 +25,7 @@ export function pauseSheet(d,duo,career,speed,label,roomList){
  const qualifier=duo.active?duo.count===2||duo.host?'Room paused':'You’re paused':'Paused'
  const earned=career.mode>=0?'+'+career.gained.toLocaleString()+' XP &nbsp; · &nbsp; +'+career.earned.toLocaleString()+' CR':'Cruise · Unscored'
  return '<div class="pauseHead"><div><div class="overline">'+region+' &nbsp; / &nbsp; '+label('mode')+'</div><h2>'+qualifier+'</h2></div><div class="sessionTime">'+String(Math.floor(d.age/60)).padStart(2,'0')+':'+String(Math.floor(d.age%60)).padStart(2,'0')+'<span>'+((d.s-d.start)/(cfg.units?1000:1609.344)).toFixed(2)+(cfg.units?' km':' mi')+'</span></div></div>'+
- '<div class="pauseSplit"><div class="session">'+picture('drive/car'+cfg.car+'.jpg')+'<span class="sessionCar">'+car.name+'</span><div class="sessionResult"><div class="sessionScore">'+d.points.toLocaleString()+' <small>pts</small></div><div class="sessionEarn">'+earned+'</div></div></div>'+
+ '<div class="pauseSplit"><div class="session">'+picture('drive/car'+cfg.car+'.jpg')+'<span class="sessionCar">'+car.name+'</span><div class="sessionResult"><div class="sessionScore">'+d.points.toLocaleString()+' <small>pts</small></div><div class="sessionEarn">'+earned+(career.runPrizes.length?'<br>'+career.runPrizes.length+' new item'+(career.runPrizes.length===1?'':'s')+' in Rewards':'')+'</div></div></div>'+
  '<div class="pauseActions">'+menuAction('resume','resume','Resume','Esc')+
  menuAction('inspectBody','inspect',d.damage?'Inspect & repair':'Inspect car','V')+menuAction('config','setup','Settings')+menuAction('pauseMusic','music','Music','J')+
  menuAction('restart','retry','Restart','R')+menuAction('home','garage','Garage')+'</div></div>'+

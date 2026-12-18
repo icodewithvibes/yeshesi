@@ -29,7 +29,7 @@ header .brand #balance .walletRank{display:none}
 @keyframes spend{0%{opacity:0;transform:translateY(6px)}16%,77%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-5px)}}
 @keyframes turnCredit{0%{transform:perspective(180px) rotateY(-135deg) scale(.8)}to{transform:perspective(180px) rotateY(0deg)}}
 .tuning #install.purchased,.editions .edition.purchased{position:relative;isolation:isolate;overflow:hidden;opacity:1;color:#f6fbff;border-color:#bfd7fc69;background:linear-gradient(112deg,#6a85b230,#8497af33);box-shadow:inset 0 0 0 1px #ccdef93b;line-height:1.22}
-.purchased svg,.goalIndex svg{width:1.23em;height:1.23em;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
+.purchased svg{width:1.23em;height:1.23em;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.8}
 .purchased svg{display:inline-block;vertical-align:-.25em;margin-right:6px}
 .purchased:after{content:'';position:absolute;inset:0;background:linear-gradient(111deg,transparent 31%,#d4e7ff23 48%,#ffffff45 53%,transparent 66%);animation:polish 1.08s .03s both;pointer-events:none}
 @keyframes polish{from{transform:translateX(-85%)}to{transform:translateX(85%)}}
@@ -37,38 +37,84 @@ header .brand #balance .walletRank{display:none}
 @keyframes tuned{45%{color:white;text-shadow:0 0 11px #92b8ffc4}}
 #panel.career .boardTabs button{line-height:1.22;letter-spacing:-.012em}
 #panel.career .goals{display:grid;padding:0;list-style:none;margin:0}
-.goals>li{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:17px;padding:16px 4px}
+.goals>li{display:grid;grid-template-columns:126px minmax(0,1fr) 125px;align-items:center;gap:17px;padding:13px 2px}
 .goals>li+li{border-top:1px solid #e3e9fd18}
-.goalIndex{height:2.43em;width:2.43em;display:grid;place-items:center;border:1px solid #e1eaff28;background:linear-gradient(145deg,#e5ebf411,#eef4ff06);border-radius:50%;font:510 13px Geist;color:#b4bece}
-.collected .goalIndex{background:linear-gradient(#fff,#aebaca);color:#11131b}
-.goalCopy b{display:block;letter-spacing:-.02em;font-size:16px;font-weight:570;margin-bottom:.14em}
+.winImage{width:100%;height:75px;display:grid;place-items:center;position:relative;background:radial-gradient(ellipse 80% 82% at 45% 12%,#7f93b53e,#10121852),linear-gradient(165deg,#272a30,#0b0c10 83%);border:1px solid #dceaff1e;border-radius:12px;overflow:hidden}
+.winImage:before{content:"";position:absolute;bottom:7%;width:80%;height:13%;background:radial-gradient(ellipse,#04060baf,transparent 68%)}
+.winPart,.winPrint{display:block;position:relative}
+.winPart{height:100%;aspect-ratio:4/3;background:var(--parts-sheet) no-repeat;background-size:600% 900%}
+.winPrint{width:94%;object-fit:contain}
+.goals .newlyWon .winImage{border-color:#adc6e999}
+.newlyWon .winImage:after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 27%,#f2f8ff3d 51%,transparent 73%);animation:polish 1s .15s both}
+.goalName{color:#b2bccb;font-weight:480;font-size:11px;letter-spacing:.018em}
+.collected .goalName{color:#c5d8ef}
+.goalCopy b{display:block;letter-spacing:-.017em;line-height:1.26;font-size:17px;font-weight:570;margin:.19em 0}
 .goalCopy small,.goalValue small{display:block;line-height:1.38}
-.goalTrack{height:3px;margin-top:11px;background:#a6bdd724;border-radius:4px;overflow:hidden}
+.goalTrack{height:3px;margin-top:9px;background:#a6bdd724;border-radius:4px;overflow:hidden}
 .goalTrack i{display:block;height:100%;background:linear-gradient(100deg,#7f93b5,#f5f8ff);transform-origin:left;animation:grow .7s var(--yta-ease)}
 .goalValue{text-align:right;justify-self:end}
-.goalValue strong{white-space:nowrap;font-size:15px;letter-spacing:-.02em;gap:5px;font-weight:600;line-height:1.4}
+.goalValue strong{white-space:nowrap;font-size:15px;letter-spacing:-.02em;gap:5px;font-weight:600;line-height:1.4;justify-content:end}
 .goalValue small{margin-top:5px}
-#awardNotice{position:absolute;left:3.12vw;top:max(13.5vh,79px);gap:9px;background:linear-gradient(96deg,#090e17bf,#0b142098 62%,transparent);color:#f4f7fc;line-height:1.1;pointer-events:none;padding:8px 2.1em 8px 9px;border-left:1px solid #d1e2ffab;max-width:27vw;text-shadow:0 1px 3px #131926;font-size:clamp(12px,1.04vw,20px)}
-#checkBody:not([hidden])~#awardNotice{margin-top:38px}
+.goalValue button,#openAlbum,#morePrizes{display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:12px;line-height:1.35;color:#eff3fb;font-weight:560;padding:7px 10px;border:1px solid #e0eaff26;background:linear-gradient(#e3ebff1a,#e3ebff08);border-radius:10px}
+.goalValue button{margin-top:8px}
+.album .goalValue button{margin:0}
+.goalValue button svg{width:1em;height:1em;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.5}
+#openAlbum{margin-left:12px}
+#morePrizes{width:100%;margin-top:8px}
+:is(#openAlbum,#morePrizes,.goalValue button):is(:hover,:focus-visible){background:#d3dfed1d;border-color:#e2efff78}
+@media(max-width:850px){#career[data-new]{position:relative}}
+#balance[data-new]:after,#career[data-new]:after{content:attr(data-new);position:absolute;top:-4px;right:-5px;font:650 10px/1 Geist;background:linear-gradient(#fff,#b5c7de);color:#12151b;min-width:16px;height:16px;border-radius:12px;display:grid;place-items:center;box-shadow:0 0 0 2px #181c22}
+@media(min-width:851px){#career[data-new]:after{display:none}}
+#rotate:has(#seeWinnings:not([hidden])){font-size:0;gap:0}
+#rotate:has(#seeWinnings:not([hidden])) :is(i,svg),#seeWinnings[hidden]{display:none}
+#seeWinnings{position:relative;overflow:hidden;pointer-events:auto;font:560 clamp(12px,1.01vw,19px)/1.3 Geist,sans-serif;letter-spacing:-.013em;border-radius:14px;border:1px solid #d7e4ff45;color:#f3f6fa;background:linear-gradient(112deg,#2a3443e0,#11151dce);padding:8px 17px}
+#seeWinnings:is(:hover,:focus-visible){border-color:#e4ecffa3;background:linear-gradient(114deg,#39414d,#1e242c)}
+@media(prefers-reduced-motion:no-preference){
+ #seeWinnings:not([hidden]){animation:rewardIn .44s var(--yta-ease) both}
+ #seeWinnings:after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 31%,#e2edff38 52%,transparent 68%);animation:polish 1.35s .22s both;pointer-events:none}
+}
+@keyframes rewardIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+@media(max-height:654px){#panel.career{padding-block:16px}.goals>li{padding-block:8px}}
+#hud #driveUpdates{position:absolute;left:3.12vw;top:max(13.9vh,64px);display:flex;flex-direction:column;gap:5px;align-items:start;pointer-events:none}
+#hud #driveUpdates :is(#checkBody,#signal,#awardNotice){position:relative;inset:auto;margin:0;transform:none}
+#hud #driveUpdates #checkBody{pointer-events:auto}
+#awardNotice{gap:9px;background:linear-gradient(96deg,#080e1be0,#0b1420ad 67%,transparent);color:#f4f7fc;line-height:1.14;padding:7px 2em 7px 8px;border-left:1px solid #d1e2ffab;max-width:28vw;text-shadow:0 1px 3px #131926;font-size:clamp(12px,1.04vw,20px)}
 #awardNotice .credit{width:2.3em;height:2.3em}
+#awardNotice .winImage{width:5.6em;flex:none;height:3.1em;border-radius:6px}
 #awardNotice small{display:block;color:#dddfe9;line-height:1.4;font-size:.87em}
-#awardNotice b{display:block;font-size:1.21em;letter-spacing:-.02em;font-weight:600}
+#awardNotice b{display:block;font-size:1.19em;letter-spacing:-.02em;font-weight:570}
+.printSwitch{display:flex;justify-content:space-between;gap:8px}
+.printSwitch button[data-shelf]{padding:4px 5px;font-size:12px;background:none;border:0;border-radius:0;color:#b9c3ce}
+.printSwitch button[aria-pressed=true]{color:#fff;box-shadow:inset 0 -1px 0 #c9d1dc}
+.upgradeList button .inStock{width:5px;height:5px;border-radius:50%;display:inline-block;margin-left:5px;background:#c1d9fe;vertical-align:middle;box-shadow:0 0 8px #9fc4ff85}
+[data-part="Upgrades"] .stage [data-owned]:not([aria-pressed=true]){box-shadow:inset 0 -1px 0 #d4e5ff99}
 @media(max-width:740px){
  #workshopBalance .receipt,#shopBalance .receipt{display:none}
  #panel.career .boardTabs{grid-template-columns:repeat(4,minmax(0,1fr))}
  #panel.career .boardTabs button{font-size:11px;padding:9px 1px}
  #shopBalance{font-size:14px}
- .goals>li{gap:9px;padding:11px 0}.goalIndex{font-size:10px}.goalValue strong{font-size:12px}.goalCopy b{font-size:14px}
- #awardNotice{gap:5px;top:64px;padding:5px 15px 5px 4px;max-width:39vw;font-size:11px}
- #awardNotice .credit{width:1.9em;height:1.9em}
+ .goals>li{grid-template-columns:90px 1fr auto;gap:9px;padding:11px 0}.goalValue strong{font-size:12px}.goalCopy b{font-size:14px}
+ .winImage{height:62px}.goalName{font-size:10px}
+ #awardNotice{gap:5px;padding:5px 15px 5px 4px;max-width:39vw;font-size:11px}
+ #awardNotice .winImage{width:3.8em;height:2.4em}
 }
-@media(max-width:445px){
- .goals>li{grid-template-columns:1fr auto}.goalIndex{display:none}.goalValue .credit{width:16px;height:16px}
+@media(max-aspect-ratio:1/1){
+ #hud #driveUpdates{bottom:23vh;top:auto;flex-direction:column-reverse}
+ #hud #awardNotice{max-width:54vw}
+}
+@media(max-width:500px){
+ .goals>li{grid-template-columns:68px minmax(0,1fr) auto;gap:7px}
+ .winImage{height:46px;border-radius:7px}
+ .goalValue .credit{width:15px;height:15px}
+ .goalValue button,#openAlbum{padding:6px;font-size:11px;gap:1px}
+ .goalValue small{max-width:80px}
+ #panel.career .boardLabel{flex-wrap:wrap;gap:5px}
+ #panel.career .boardLabel h3{font-size:16px}
  #shopBalance{font-size:12px}.careerHead{flex-wrap:wrap}
  #workshopBalance .creditLine{font-size:13px}
 }
 @media(max-height:690px){.goals>li{padding-block:10px}#panel.career .boardTabs{margin-block:13px}}
 @media(prefers-reduced-motion:reduce){
- .credit.charged,.purchased:after,.buildStats b.tuned,.goalTrack i{animation:none}
- .purchased:after,.receipt{display:none!important}
+ .credit.charged,.purchased:after,.buildStats b.tuned,.goalTrack i,.newlyWon .winImage:after{animation:none}
+ .purchased:after,.receipt,.newlyWon .winImage:after{display:none!important}
 }

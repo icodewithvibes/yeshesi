@@ -208,8 +208,44 @@ function audioFixture(){
   await pad(0);await p.waitForSelector('#setupTabs')
   await pad(1);await p.waitForSelector('#resume')
   await pad(0);await p.waitForFunction(()=>bench.phase()==='run')
+  // Simulate only scored events here. These go through the same wallet,
+  // dashboard and installation code as a physical pass, with no network.
+  const [balance,gifts]=await ev(()=>{
+   const {career,d}=bench
+   for(let i=1;i<=10;i++){d.chain=i;d.points+=176;d.emit('score','CUT',176,.3)}
+   return [career.credits,career.prizes]
+  })
+  assert.equal(gifts.length,3)
+  await key('Escape');await click('#home')
+  const rewards=async()=>{
+   if(await p.isVisible('#seeWinnings'))await click('#seeWinnings')
+   else if(await p.isVisible('#balance'))await click('#balance')
+   else{await click('#career');await click('[data-tab="6"]')}
+  }
+  await rewards()
+  assert.equal(await p.locator('.collected').count(),3)
+  assert.equal(await p.locator('.goals .winPart').count(),2)
+  await snapshot('earned')
+  await click('#openAlbum')
+  await click('[data-prize="'+gifts.findIndex(g=>!!g.print)+'"]')
+  assert.equal(await ev(()=>bench.cfg.graphics[0][0]),9)
+  await click('#undoCustom')
+  assert.equal(await ev(()=>bench.cfg.graphics[0][0]),2)
+  await click('[data-shelf="earned"]');await click('[data-print="9"]')
+  await p.waitForFunction(()=>bench.road.vinyl.loaded.get(9)?.ready)
+  await click('#trimDone');await rewards()
+  const part=gifts.findIndex(g=>!!g.key)
+  await click('[data-prize="'+part+'"]')
+  assert.equal(await ev(()=>bench.road.installation.mount.key),gifts[part].key)
+  assert.match(await p.innerText('#install'),/Owned/)
+  await click('#install');await click('#trimDone')
+  await p.reload({waitUntil:'domcontentloaded',timeout:60000});await ready()
+  assert.equal(await ev(()=>bench.career.credits),balance)
+  assert.deepEqual(await ev(()=>bench.career.prizes),gifts)
+  assert.equal(await ev(()=>bench.cfg.graphics[0][0]),9)
+  assert.equal((await ev(()=>bench.cfg.upgrades))[gifts[part].key],gifts[part].level)
   assert.deepEqual([...localLoads],[])
   assert.deepEqual(errors,[])
-  console.log('PASS',offline?'offline':url.origin,width,height,'profile pictures, film, garage, paint, install, playback, lyrics, music backup, boost, pause, saved build, Formula, highway return, gamepad menus')
+  console.log('PASS',offline?'offline':url.origin,width,height,'profile pictures, film, garage, paint, install, playback, lyrics, music backup, boost, pause, saved build, Formula, highway return, gamepad menus, earned vinyl and free upgrade after reload')
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})

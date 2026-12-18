@@ -92,9 +92,9 @@ export function paintPanel(root,cfg,commit){
 
 const fmt=n=>n.toLocaleString('en-US')
 const numeral=['Stock','I','II','III']
-export function upgradePanel(root,cfg,career,changed,preview){
+export function upgradePanel(root,cfg,career,changed,preview,prize){
  const car=cfg.car,ev=!!specs[car].ev,build=career.build(car)
- let selected=1,choice,notice=''
+ let selected=prize?partsCatalog.findIndex(p=>p.key===prize.key):1,choice=prize?.level,notice=''
  const names=p=>ev&&p.electric?p.electric:p.name
  function stats(levels){
   const spec=buildStats(levels,car)
@@ -102,17 +102,17 @@ export function upgradePanel(root,cfg,career,changed,preview){
  }
  function render(focus,removed){
   const p=partsCatalog[selected],key=p.key,current=build.fitted[key]||0,owned=build.owned[key]||0
-  if(choice===undefined)choice=owned<3?owned+1:current
+  if(choice===undefined)choice=owned>current?owned:owned<3?owned+1:current
   preview(names(p)+'   /   '+(choice?'Stage '+numeral[choice]:'Stock')+(choice!==current?' preview':' fitted'),key,choice,current,removed)
   const cost=price(p,owned,choice),short=cost-career.credits
   const old=stats(build.fitted),next=stats({...build.fitted,[key]:choice})
   const disabled=short>0||choice===current
-  const action=choice===current?'Installed':short>0?'Need '+fmt(short)+' more CR':cost?'Buy & install  ·  '+fmt(cost)+' CR':'Fit '+(choice?'stage '+numeral[choice]:'stock')
+  const action=choice===current?'Installed':short>0?'Need '+fmt(short)+' more CR':cost?'Buy & install  ·  '+fmt(cost)+' CR':'Fit '+(choice?'stage '+numeral[choice]+'  ·  Owned':'stock')
   const effect=(p.values[choice]||0)+(key==='boost'?' s':'%')+' '+(key==='boost'?'boost':p.unit)
   root.innerHTML='<section class="buildStats">'+['HP','kg',cfg.units?'km/h':'mph',ev?'Boost (s)':'N₂O (s)'].map((unit,i)=>'<span><small>'+unit+'</small><b>'+next[i]+'</b>'+(old[i]!==next[i]?'<s>'+old[i]+'</s>':'')+'</span>').join('')+'</section>'+
-   '<div class="upgradeList">'+partsCatalog.map((part,i)=>'<button data-part="'+i+'" aria-pressed="'+(i===selected)+'"><span>'+names(part)+'</span><i data-level="'+(build.fitted[part.key]||0)+'" aria-label="'+(build.fitted[part.key]||0)+' of 3"></i></button>').join('')+'</div>'+
+   '<div class="upgradeList">'+partsCatalog.map((part,i)=>'<button data-part="'+i+'" aria-pressed="'+(i===selected)+'"><span>'+names(part)+(build.owned[part.key]>(build.fitted[part.key]||0)?'<em class="inStock" title="Higher stage owned" aria-label="Higher stage owned"></em>':'')+'</span><i data-level="'+(build.fitted[part.key]||0)+'" aria-label="'+(build.fitted[part.key]||0)+' of 3"></i></button>').join('')+'</div>'+
    '<div class="tuning"><div><b>'+names(p)+'</b><small>'+effect+'</small></div>'+
-   '<section class="stage">'+numeral.map((label,i)=>'<button aria-pressed="'+(i===choice)+'" data-stage="'+i+'">'+label+'</button>').join('')+'</section>'+
+   '<section class="stage">'+numeral.map((label,i)=>'<button aria-pressed="'+(i===choice)+'" data-stage="'+i+'" '+(i>0&&i<=owned?'data-owned title="Owned"':'')+'>'+label+'</button>').join('')+'</section>'+
    '<p role="status">'+(notice||(ev&&p.evEffect?p.evEffect:p.effect))+'</p><button id="install" '+(disabled?'disabled':'')+'>'+action+'</button>'+
    '<small>'+(career.temporary?'Storage unavailable. Purchases last this session.':(cfg.mode&&cfg.mode!==4?'This event runs stock. ':'')+'Active in Free drive, Cruise and Online.')+'</small></div>'
   for(const b of root.querySelectorAll('[data-part]'))b.onclick=()=>{

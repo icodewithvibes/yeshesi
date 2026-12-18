@@ -28,7 +28,8 @@ import {Drive,clamp,districts,zone,specs,mod} from './sim.js'
 import {Road} from './world.js'
 import {Motor} from './audio.js'
 import {Lounge} from './lounge.js'
-import {toast,wallet} from './wallet.js'
+import {toast,wallet,warmPrizes} from './wallet.js'
+import {prizeName,prizeDetail} from './prizes.js'
 import {finishes} from './mesh.js'
 const $=id=>document.getElementById(id),body=document.body
 const live=new Live(career,$('onlineCount'))
@@ -63,6 +64,7 @@ const settings={
  projection:['Windshield speed','On turns','Always','Off'],units:['Speed','MPH','KM/H'],volume:['Volume','Off','25%','50%','75%','100%'],fps:['Frame counter','Hidden','Show']
 }
 for(let [k,s] of Object.entries(settings))if(!s[1+cfg[k]])cfg[k]=defaults[k]
+career.catchUp(cfg.car)
 cfg.upgrades=career.build(cfg.car).fitted
 cfg.graphics=readWrap(cfg.graphics)
 let shownKeys=false
@@ -127,6 +129,20 @@ function updateMenu(){
  body.dataset.cruise=cfg.mode===4?'yes':'no'
  $('record').textContent=cfg.mode===4?'UNSCORED':'Personal best    /    '+(best[recKey()]||0).toLocaleString()
  wallet($('balance'),career.credits,ranks[career.rank])
+ const notice=$('seeWinnings')
+ notice.hidden=!career.unseen
+ if(career.unseen){
+  const fresh=career.prizes.slice(-career.unseen),one=fresh.at(-1)
+  notice.textContent=(fresh.length===1?prizeName(one)+' unlocked':fresh.length+' items unlocked')+'  ·  View rewards'
+  notice.title=fresh.slice(-3).map(prizeName).join(' · ')
+ }
+ $('balance').title='Rewards and collection'+(career.unseen?' · '+career.unseen+' new':'')
+ $('balance').setAttribute('aria-label',$('balance').title+' · '+$('balance').getAttribute('aria-label'))
+ for(const id of ['balance','career']){
+  const el=$(id)
+  if(career.unseen)el.dataset.new=career.unseen
+  else delete el.dataset.new
+ }
  if($('workshopBalance'))wallet($('workshopBalance'),career.credits)
  $('sound').textContent=cfg.volume?'Sound on':'Sound off'
  $('colors').innerHTML=finishes.map((c,i)=>'<button style="--p:#'+c.toString(16).padStart(6,'0')+'" aria-label="'+['Silver','Graphite','Red','Blue','White'][i]+'" class="'+(cfg.paint===i?'active':'')+'"></button>').join('')
@@ -160,8 +176,8 @@ function event(type,a,b,c){
  if(type==='repair')popup('BODY REPAIRED',1)
  if(type==='score'){
   const tier=career.rank,pay=career.score(a,d.points,cfg.car,d.chain);live.sync()
-  if(career.bonus)toast(career.goalName,career.bonus)
-  if(tier!==career.rank||career.bonus)lounge.play(tier!==career.rank?'rank':'earn')
+  if(career.bonus||career.won.length)toast(career.goalName,career.bonus,career.won)
+  if(tier!==career.rank||career.bonus||career.won.length)lounge.play(tier!==career.rank?'rank':'earn')
   const title=(a==='PASS'?'NEAR PASS':a)+'   +'+b.toLocaleString('en-US')
   const payout='+'+pay.toLocaleString('en-US')+' CR'
   const detail=tier!==career.rank?ranks[career.rank].toUpperCase()+' ↑':a==='PASS'?'':Math.max(0,c).toFixed(2)+' m'
@@ -263,7 +279,7 @@ const pages=[
  ['Paint',[],2.24,.917,.233],
  ['Upgrades',[],.61,.933,.09]
 ]
-function trim(show){
+function trim(show,prize){
  if(!show||group!==5)road.installation.clear()
  if(road?.studioView)studio(0)
  road.previewLightsOff=false
@@ -310,7 +326,7 @@ function trim(show){
   show(false,removed)
   toggle.onclick=()=>show(road.installation.active)
   replay.onclick=()=>show(false,removed??current)
- })
+ },prize)
  const tones=group===2?[0xffffff,0xb4c0d4,0x6b7078,0x202329,0xaa7347,0xeabb78,0x9f352c,0x215797,0x485d4f]:[0xffffff,0x9ca4ac,0x282a31,0x0f121a,0xd51a28,0xe87925,0xf5d140,0x155896,0x76c4db]
  function control(k,host=target){
   const el=document.createElement('div')
@@ -355,7 +371,7 @@ function trim(show){
  if(group===1){
   wrapPanel(target,cfg,save,index=>{
    road.aimView=index===1?{angle:3.14,zoom:.425,lift:2.57,bonnet:true}:index===2?{angle:1.49,zoom:1.08,lift:.01}:{angle:1.57,zoom:.933,lift:-.31}
-  },details=>list.forEach(key=>control(key,details)))
+  },details=>list.forEach(key=>control(key,details)),career)
  }else list.forEach(key=>control(key))
  if(group===3)target.insertAdjacentHTML('beforeend',specs[cfg.car].ev?'<small>Electric drive. Tire smoke appears under hard braking or when sliding.</small>':'<small>Hard braking and slides make smoke. Shift or lift at high RPM for flames.</small>')
  if(group!==5){
@@ -442,7 +458,7 @@ function drive(restart=true,remote=false){
  $('notes').textContent='WASD    Drive     /     C    Camera     /     '+(d.kit.tank?'Shift    Boost':'L    Lights')+'     /     H    Flash     /     Esc    Pause'
 }
 function stats(){
- return '<div class="numbers">'+d.points.toLocaleString()+' pts</div><p>'+d.passes+' passes &nbsp; · &nbsp; '+d.close+' close &nbsp; · &nbsp; '+d.hits+' contacts<br>'+d.cuts+' cuts &nbsp; · &nbsp; '+d.splits+' splits<br>Best chain '+d.bestChain+' &nbsp; · &nbsp; Peak '+speed(d.peak)+' '+label('units')+' &nbsp; · &nbsp; '+((d.s-d.start)/1000).toFixed(2)+' km</p>'+ (career.mode<0?'':'<div class="payout">'+ranks[career.rank]+' &nbsp; · &nbsp; +'+career.gained.toLocaleString()+' XP &nbsp; · &nbsp; +'+career.earned.toLocaleString()+' CR</div>')
+ return '<div class="numbers">'+d.points.toLocaleString()+' pts</div><p>'+d.passes+' passes &nbsp; · &nbsp; '+d.close+' close &nbsp; · &nbsp; '+d.hits+' contacts<br>'+d.cuts+' cuts &nbsp; · &nbsp; '+d.splits+' splits<br>Best chain '+d.bestChain+' &nbsp; · &nbsp; Peak '+speed(d.peak)+' '+label('units')+' &nbsp; · &nbsp; '+((d.s-d.start)/1000).toFixed(2)+' km</p>'+ (career.mode<0?'':'<div class="payout">'+ranks[career.rank]+' &nbsp; · &nbsp; +'+career.gained.toLocaleString()+' XP &nbsp; · &nbsp; +'+career.earned.toLocaleString()+' CR</div>')+(career.runPrizes.length?'<p class="wonLine">Unlocked · '+career.runPrizes.map(prizeName).join(' · ')+'</p>':'')
 }
 function dialog(html){
  panel.dataset.sheet=section
@@ -562,6 +578,24 @@ function connect(host){
  try{duo.open(code,host)}catch{duo.fail('Could not start WebRTC. Check your browser settings.')}
 }
 $('online').onclick=rooms
+$('seeWinnings').onclick=()=>$('balance').click()
+function seePrize(item){
+ if(item.print){
+  if(!career.hasPrint(item.print))return
+  // Replace only the side layer. Revert restores the exact previous build.
+  undoBuild=rememberLooks()
+  if(cfg.graphics[0][0]!==item.print){
+   cfg.graphics=[[item.print,100,0,0,0,100,-1,0],cfg.graphics[1]]
+   save()
+  }
+  group=1;trim(true);updateMenu()
+  $('custom').querySelector('[data-print="'+item.print+'"]')?.focus({preventScroll:true})
+ }else{
+  if(cfg.car!==item.car)cycle('car',item.car-cfg.car)
+  group=5;trim(true,item)
+  if(!$('install').disabled)$('install').focus({preventScroll:true})
+ }
+}
 $('career').onclick=$('balance').onclick=e=>{
  section='career'
  panel.classList.add('career')
@@ -569,7 +603,7 @@ $('career').onclick=$('balance').onclick=e=>{
   const [,,,bodyColor,accent,rimColor,caliper,finish,rims,design]=pack
   Object.assign(cfg,{paint:-1,fiber:0,bodyColor,accent,rimColor,caliper,finish,rims,design})
   road.rebuild();trim(false);road.angle=2.24;road.zoom=1.1;road.lift=.33;save();updateMenu()
- },back,live,()=>{back();pictureMenu(true)},e.currentTarget.id==='balance',key=>lounge.play(key))
+ },back,live,()=>{back();pictureMenu(true)},e.currentTarget.id==='balance',key=>lounge.play(key),cfg.car,seePrize)
 }
 $('onlineCount').onclick=()=>$('career').click()
 let fromBoard=false
@@ -722,7 +756,7 @@ $('raceMenu').onclick=()=>{
     const mark=r.finish?lapTime(r.finish):gap>=1000?(gap/1000).toFixed(2)+' km back':gap+' m back'
     return '<div class="row"'+(r===race.me?' aria-current="true"':'')+'><b>'+(i+1)+' &nbsp; '+driverPic(r.picture)+r.name+'</b><span>'+r.car.badge+' &nbsp; · &nbsp; '+mark+(r.finish&&r.penalty?' (+'+r.penalty+' s)':'')+'</span></div>'
    }).join('')
-   dialog('<div class="overline">Monza &nbsp; / &nbsp; +'+reward+' CR'+(career.bonus?' · Includes '+career.bonus+' CR daily goal':'')+'</div><h2>Race results</h2><p>At the flag · Times include penalties</p>'+rows+'<div class="actions"><button id="repeatGT">Race menu</button><button class="primary" id="endGT">Garage</button></div>')
+   dialog('<div class="overline">Monza &nbsp; / &nbsp; +'+reward+' CR'+(career.bonus?' · Includes '+career.bonus+' CR daily goal':'')+'</div><h2>Race results</h2><p>'+(career.won.length?'Unlocked '+career.won.map(p=>prizeName(p)+' · '+prizeDetail(p)).join(' / '):'At the flag · Times include penalties')+'</p>'+rows+'<div class="actions"><button id="repeatGT">Race menu</button><button class="primary" id="endGT">Garage</button></div>')
    $('repeatGT').onclick=()=>{exitRace();$('raceMenu').click()};$('endGT').onclick=exitRace
   }
  })
@@ -995,6 +1029,7 @@ async function boot(){
   road.installation.sound=type=>lounge.play(type)
   if(cfg.volume>0){audio.prepare();lounge.prepare()}
   document.fonts.ready.then(primeInstruments)
+  warmPrizes(career,cfg.car)
   if(!live.name)registration()
   else{live.enter(live.name);welcome()}
  }catch(e){

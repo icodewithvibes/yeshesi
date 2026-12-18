@@ -1,3 +1,4 @@
+import {exclusive} from './prizes.js'
 import {pictureId,validPicture} from './portraits.js'
 import {readWrap,validWrap} from './vinyl.js'
 import {chassis} from './contact.js'
@@ -30,6 +31,22 @@ export function validCard(a){
  return Array.isArray(a)&&(a.length===13||(a.length===14||a.length===15&&validPicture(a[14]))&&Array.isArray(a[13])&&a[13].length===palette.length&&a[13].every(inRange))&&validWrap(a[11])&&integer(a[12],160)&&a[12]>=50&&integer(a[0],seats-1)&&integer(a[1],specs.length-1)&&integer(a[2],0xffffff)&&
   typeof a[3]==='string'&&/^[a-z0-9]{8}$/.test(a[3])&&integer(a[4],6)&&typeof a[5]==='string'&&/^[a-zA-Z0-9_]{3,16}$/.test(a[5])&&
   integer(a[6],3)&&integer(a[7],5)&&integer(a[8],0xffffff)&&integer(a[9],9)&&integer(a[10],0xffffff)
+}
+// Older clients reject a whole room if a graphic id is unknown. Keep
+// their original array valid and send only the two new ids alongside it
+// on admission / roster changes. Motion packets remain unchanged.
+export function sendCard(a){
+ const art=a[11].map(layer=>exclusive(layer[0])?layer[0]:0)
+ if(!art[0]&&!art[1])return {row:a}
+ const row=a.slice()
+ row[11]=a[11].map((layer,i)=>art[i]?[0,...layer.slice(1)]:layer)
+ return {row,art}
+}
+export function receiveCard(row,art){
+ if(!Array.isArray(art)||art.length!==2||!validCard(row))return row
+ const full=row.slice()
+ full[11]=row[11].map((p,i)=>!p[0]&&exclusive(art[i])?[art[i],...p.slice(1)]:p)
+ return full
 }
 export function actor(a){
  const [slot,id,color,driver,rank,name,light,finish,accent,design,flip,graphics,wrapScale]=a

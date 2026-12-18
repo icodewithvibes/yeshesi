@@ -1,7 +1,8 @@
 import * as T from './three.js'
 import {fitted} from './fitment.js'
 
-export const prints=['Silver ryū','Undertow','Sakura','Wildfire','Club 07','Ridgeline','Quicksilver','Blue hour']
+import {prints,exclusive,openPrints} from './prizes.js'
+export {prints}
 const url=i=>window.media?.['drive/print'+i+'.webp']||'drive/print'+i+'.webp'
 const blank=()=>[0,100,0,0,0,100,-1,0]
 const range=(x,from,to)=>Number.isInteger(x)&&x>=from&&x<=to
@@ -76,7 +77,10 @@ function shade(v,p){
  v.set((rgb>>16&255)/255,(rgb>>8&255)/255,(rgb&255)/255,(rgb===-1?-1:1)*(1+p[7]+(p[0]===5?2:0)))
 }
 const htmlColor=n=>'#'+(n<0?0xdce6f8:n).toString(16).padStart(6,'0')
-export function wrapPanel(root,cfg,save,look,more){
+export function wrapPanel(root,cfg,save,look,more,career){
+ const library=prints.map((name,i)=>({name,id:i+1})).filter(o=>!exclusive(o.id)||career?.hasPrint(o.id))
+ const earned=library.length-openPrints.length
+ let won=exclusive(cfg.graphics?.[0]?.[0])&&!!earned
  const layers=readWrap(cfg.graphics).slice()
  let index=0
  const edit=(key,v)=>{
@@ -88,7 +92,8 @@ export function wrapPanel(root,cfg,save,look,more){
   const [id,size,x,y,turn,opacity,rgb,flip]=layers[index]
   const range=(title,n,min,max,message='')=>'<label class="printControl"><span>'+title+'</span><output>'+layers[index][n]+message+'</output><input title="'+title+'" aria-label="'+title+'" type="range" min="'+min+'" max="'+max+'" value="'+layers[index][n]+'" data-printvalue="'+n+'" data-unit="'+message+'"></label>'
   root.innerHTML='<div class="printHead"><button data-side="0" aria-pressed="'+(index===0)+'">Both sides</button><button data-side="1" aria-pressed="'+(index===1)+'">Hood</button><button data-side="2" aria-pressed="'+(index===2)+'">Stripes & badges</button></div>'+
-   '<div class="printShelf">'+prints.map((name,i)=>'<button title="'+name+'" data-print="'+(i+1)+'" aria-pressed="'+(id===i+1)+'"><img src="'+url(i+1)+'" alt="" draggable="false"><span>'+name+'</span></button>').join('')+'</div>'+
+   (earned?'<div class="printSwitch"><button data-shelf="standard" aria-pressed="'+!won+'">Collection</button><button data-shelf="earned" aria-pressed="'+won+'">Earned · '+earned+'</button></div>':'')+
+   '<div class="printShelf">'+library.filter(o=>exclusive(o.id)===won).map(o=>'<button title="'+o.name+'" data-print="'+o.id+'" aria-pressed="'+(id===o.id)+'"><img src="'+url(o.id)+'" alt="" draggable="false"><span>'+o.name+'</span></button>').join('')+'</div>'+
    '<div class="printActions"><button id="removePrint" '+(id?'':'disabled')+'>Clear</button><button id="resetPrint" '+(id?'':'disabled')+'>Reset fit</button><button id="reversePrint" aria-pressed="'+!!flip+'" '+(id&&id!==5?'':'disabled')+'>Flip</button></div>'+
    (id?'<div class="printSize">'+range('Scale',1,30,185,'%')+range('Angle',4,-180,180,'°')+range(index?'Across':'Along car',2,-120,120,' cm')+range(index?'Along car':'Height',3,-55,55,' cm')+range('Opacity',5,10,100,'%')+
     '<div class="printInks"><button id="untint" aria-pressed="'+(rgb<0)+'">Original</button><label>Tint<input id="printInk" aria-label="Vinyl tint" type="color" value="'+htmlColor(rgb)+'"></label></div></div>':'<p class="printTip">Choose an illustration to try on this car.</p>')
@@ -102,10 +107,16 @@ export function wrapPanel(root,cfg,save,look,more){
   }
   for(const b of root.querySelectorAll('[data-side]'))b.onclick=()=>{
    index=+b.dataset.side
+   if(index!==2&&layers[index][0])won=exclusive(layers[index][0])&&!!earned
    if(index===2){if(!details.children.length)more(details);show()}
    else{render();root.querySelector('[data-side="'+index+'"]').focus({preventScroll:true})}
   }
+  for(const b of root.querySelectorAll('[data-shelf]'))b.onclick=()=>{
+   won=b.dataset.shelf==='earned'
+   render();root.querySelector('[data-shelf="'+b.dataset.shelf+'"]').focus({preventScroll:true})
+  }
   const select=id=>{
+   if(exclusive(id)&&!career?.hasPrint(id))return
    if(id===5)edit(7,0)
    edit(0,id)
    render()

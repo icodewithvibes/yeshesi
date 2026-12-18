@@ -56,7 +56,7 @@
  <div id="seatSwatches" aria-label="Seat inserts"></div>
  <div id="seatStep"><button id="seatPrev" aria-label="Previous car">‹</button><button id="seatNext" aria-label="Next car">›</button></div>
 </section>
-<div id="rotate"><svg viewBox="0 0 32 24"><path d="M13 15c-9-.3-13-4-9-7 6-4 23-3 25 2 1 4-6 6-11 6m3-4-4 4 4 3"/></svg> Drag to orbit <i></i> Scroll to zoom</div>
+<div id="rotate"><button id="seeWinnings" hidden></button><svg viewBox="0 0 32 24"><path d="M13 15c-9-.3-13-4-9-7 6-4 23-3 25 2 1 4-6 6-11 6m3-4-4 4 4 3"/></svg> Drag to orbit <i></i> Scroll to zoom</div>
 <aside id="preview" hidden></aside>
 <footer id="foot">
  <div id="carTypes" aria-label="Vehicle class"></div>
@@ -68,8 +68,11 @@
  <div id="driverNames" aria-hidden="true"></div>
  <div id="place"><div id="where"></div><div id="dist"></div></div>
  <div id="points"><small id="challenge"></small><strong id="score">0</strong><div id="chain"></div><div id="ttl"></div></div>
- <button id="checkBody" hidden>Inspect damage · V</button><div id="signal"></div><div id="pop"></div><div id="notes"></div>
- <div id="awardNotice" role="status" hidden></div>
+ <div id="driveUpdates">
+  <button id="checkBody" hidden>Inspect damage · V</button><div id="signal"></div>
+  <div id="awardNotice" role="status" hidden></div>
+ </div>
+ <div id="pop"></div><div id="notes"></div>
  <div id="raceNames"></div><div id="nitro" hidden><b></b><i></i><small>Shift</small></div>
  <div id="dash"><div id="gear"></div><strong id="speed"></strong><small id="unit"></small><canvas id="dial" width="560" height="390"></canvas></div>
  <div id="radar"><canvas id="map" width="640" height="132"></canvas><div id="stats"></div></div>

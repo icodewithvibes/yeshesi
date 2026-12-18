@@ -9,7 +9,8 @@ import {readWrap} from '../drive/vinyl.js'
 // retaining explicit delivery order so delayed and duplicate messages are safe.
 function client(i){
  const graphics=readWrap()
- graphics[0]=[2,119,12,-8,22,86,0xc2a784,1]
+ graphics[0]=[i%2?9:2,119,12,-8,22,86,0xc2a784,1]
+ graphics[1][0]=16
  const d=new Drive({car:i?16+i%3:9,mode:0,start:i?1:3,density:1,flow:1,wet:1,light:0,bodyColor:0x202731+i,graphics})
  const ui={
   paused:()=>!!ui.wait,
@@ -49,6 +50,8 @@ assert(hub.active&&peer.active)
 assert.equal(peer.d.cfg.start,3)
 assert.equal(peer.d.remotes[0].model,9)
 assert.deepEqual(hub.d.remote.graphics,peer.cfg.graphics)
+assert.deepEqual(peer.d.remote.graphics,hub.cfg.graphics)
+assert(hostLink.out.find(p=>p.welcome).roster.every(row=>row[11].every(layer=>layer[0]<=8)))
 assert.notEqual(hub.d.x,peer.d.x)
 guestLink.out.length=0
 peer.restart()

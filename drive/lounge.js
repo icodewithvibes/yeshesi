@@ -21,7 +21,7 @@ export class Lounge{
    const el=e.target.closest?.('button')
    if(!el||el.disabled||document.body.dataset.state==='run'||document.body.dataset.state==='load')return
    this.unlock()
-   if(el.matches('#install,[data-item],#sound,#drive,#resume,#startGT,[data-for],#replayPart,#workshopBalance'))return
+   if(el.matches('#install,[data-item],[data-prize],#seeWinnings,#sound,#drive,#resume,#startGT,[data-for],#replayPart,#workshopBalance'))return
    const name=el.matches('#back,#dismiss,#trimDone,#return,#home,#cancel,#seatBack')?'back':
     el.closest('#cars')?'car':el.matches('[data-stage],[data-part],#partView,#wheelView')?'turn':
     el.matches('header nav button,#fleet,#balance,#profile,#enterGarage,#news,#replay')?'open':'tap'

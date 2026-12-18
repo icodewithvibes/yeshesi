@@ -10,6 +10,10 @@ const names=['Orbit','Eclipse','Slate','Frost','Aster','Rook','Vector','Quartz']
 const url=new URL(process.argv[2]||'http://127.0.0.1:8241/')
 url.search='?bench&check=seven'
 const output=process.env.PREVIEW
+// Optional mixed-version room. Keep the older client on an isolated
+// bench and verify it still receives the unchanged base graphic.
+const older=process.env.OLDER_BUILD?new URL(process.env.OLDER_BUILD):null
+if(older)older.search=url.search
 if(output)fs.mkdirSync(output,{recursive:true})
 const photo=(page,name)=>output&&page.screenshot({path:path.join(output,name+'.jpg'),quality:94})
 
@@ -38,7 +42,7 @@ async function main(){
     window.RTCPeerConnection=class extends Native{constructor(cfg){super({...cfg,iceTransportPolicy:'relay'})}}
    }
   },{i,name:names[i]})
-  await p.goto(url.href,{waitUntil:'domcontentloaded'})
+  await p.goto((older&&i===3?older:url).href,{waitUntil:'domcontentloaded'})
   await p.waitForFunction(()=>window.bench)
   await p.evaluate(i=>{
    bench.live.sync=()=>{} // The transport test does not submit scores.
@@ -48,6 +52,7 @@ async function main(){
     if(m.p&&!(m.n%16))return
     setTimeout(()=>{if(r.links.has(link.c))receive(m,link)},20+Math.random()*53)
    }
+   if(i===0||i===4)bench.cfg.graphics=[[i?16:9,100,0,0,0,100,-1,0],[0,100,0,0,0,100,-1,0]]
    if(i===1){
     Object.assign(bench.cfg,{rimColor:0xff6529,caliper:0xfee431,wing:2,fiber:1,tint:0,logo:0x333333,insignia:2,
      graphics:[[4,106,-67,-5,0,100,-1,0],[1,115,0,0,32,84,0x95c8f3,0]]})
@@ -95,6 +100,12 @@ async function main(){
    return o&&[o.wing,o.rimColor,o.graphics[0][0],o.logo,o.insignia,o.tint,o.caliper]
   })
   for(const i of [0,2,3,4,5,6])assert.deepEqual(builds[i],[2,0xff6529,4,0x333333,2,0,0xfee431])
+  const prints=await every(()=>Object.fromEntries(bench.d.remotes.map(o=>[o.name,o.graphics[0][0]])))
+  for(const [i,ids] of prints.entries()){
+   if(i!==0)assert.equal(ids.Orbit,older&&i===3?0:9)
+   if(i!==4)assert.equal(ids.Aster,older&&i===3?0:16)
+  }
+  console.log('New vinyls on host and relay, legacy guest',!!older)
   for(const p of pages)await p.keyboard.down('w')
   await host.waitForTimeout(1810)
   await sample()

@@ -300,7 +300,7 @@ export class Race{
   }
   if(m.finish&&this.elapsed>this.standings){
    this.active=false;this.audio.mute()
-   this.reward=this.live.c.racePay(this.lapCount,place,order.length,m.penalty)
+   this.reward=this.live.c.racePay(this.lapCount,place,order.length,m.penalty,this.cfg.car)
    this.ui.result(order,this.reward)
   }
  }

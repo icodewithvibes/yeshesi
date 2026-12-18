@@ -1,7 +1,7 @@
 import {Relay} from './relay.js'
 import {apply,betweenFrames,saveHull,unseat,holdContact} from './contact.js'
 import {clamp,lane} from './sim.js'
-import {card,validCard,actor,pose,validPose,packTraffic,unpackTraffic,seats} from './replication.js'
+import {card,validCard,sendCard,receiveCard,actor,pose,validPose,packTraffic,unpackTraffic,seats} from './replication.js'
 import {advertise} from './match.js'
 
 const clock=()=>performance.now(),roomId=code=>'yh-pacific-v7-'+(globalThis.bench?'test-':'')+code
@@ -191,7 +191,8 @@ export class Duo{
  }
  hello(link){
   link.hello=clock()
-  link.c.send({sent:link.hello,hello:card(0,this.cfg,this.ui.profile())})
+  const {row,art}=sendCard(card(0,this.cfg,this.ui.profile()))
+  link.c.send({sent:link.hello,hello:row,art})
  }
  send(m){for(const {c,slot} of this.links.values())if(c.open&&slot>=0)c.send(m)}
  drop(c,message){
@@ -223,16 +224,20 @@ export class Duo{
   this.rosterId++
   this.roster=[card(0,this.cfg,this.ui.profile())]
   for(const link of this.links.values())if(link.slot>=1)this.roster.push(link.card)
-  this.send({roster:this.roster,rev:this.rosterId,epoch:this.epoch})
+  const packed=this.roster.map(sendCard)
+  this.rosterPacket={roster:packed.map(a=>a.row),rev:this.rosterId}
+  if(packed.some(a=>a.art))this.rosterPacket.art=packed.map(a=>a.art||null)
+  this.send({...this.rosterPacket,epoch:this.epoch})
   if(this.code.startsWith('m')){
    if(this.board)this.board.refresh()
    else this.board=advertise(this.code,()=>this.count)
   }
  }
- syncRoster(rows,rev){
+ syncRoster(rows,rev,art){
   if(!Number.isSafeInteger(rev)||rev<=this.rosterId||!Array.isArray(rows)||rows.length<2||rows.length>seats||
     !rows.every(validCard)||!rows.some(a=>a[0]===this.slot)||rows[0][0]!==0||
     new Set(rows.map(a=>a[0])).size!==rows.length)return
+  if(Array.isArray(art)&&art.length===rows.length)rows=rows.map((r,i)=>receiveCard(r,art[i]))
   this.rosterId=rev;this.roster=rows
   const cars=new Map()
   for(const a of rows)if(a[0]!==this.slot){
@@ -304,14 +309,14 @@ export class Duo{
    this.ui.status(o.name+' joined · '+this.count+'/'+seats)
   }
   c.send({welcome:link.slot,epoch:this.epoch,sent:clock(),transit:link.floor,setup:keys.slice(1).map(k=>this.cfg[k]),
-   roster:this.roster,rev:this.rosterId,spawn:link.spawn,hold:!!this.ui.paused?.()})
+   ...this.rosterPacket,spawn:link.spawn,hold:!!this.ui.paused?.()})
  }
  welcome(m,link){
   if(!Number.isInteger(m.welcome)||m.welcome<1||m.welcome>=seats||!Number.isSafeInteger(m.epoch)||m.epoch<1||
    !valid(m.setup,[5,4,2,2,3])||!Array.isArray(m.spawn)||m.spawn.length!==3||!m.spawn.every(Number.isFinite)||
    Math.abs(m.spawn[0])>1e8||Math.abs(m.spawn[1])>7.5||m.spawn[2]<0||m.spawn[2]>170)return
   this.slot=m.welcome
-  this.syncRoster(m.roster,m.rev)
+  this.syncRoster(m.roster,m.rev,m.art)
   if(!this.cars.has(0))return
   this.saved=Object.fromEntries(keys.map(k=>[k,this.cfg[k]]))
   ;[this.cfg.start,this.cfg.wet,this.cfg.light,this.cfg.flow,this.cfg.density]=m.setup
@@ -340,7 +345,7 @@ export class Duo{
   }
   if(this.host&&m.hello){
    align(link,m,0,now)
-   return this.admit(link,m.hello)
+   return this.admit(link,receiveCard(m.hello,m.art))
   }
   if(!this.host&&m.welcome&&!this.active){
    align(link,m,m.welcome,now)
@@ -363,7 +368,7 @@ export class Duo{
   if(m.epoch!==this.epoch)return
   if(m.ask||m.done||m.reply){this.ui.ask?.(m,link);return}
   if(this.host&&m.restart){if(this.count===2)this.restart();return}
-  if(!this.host&&m.roster)this.syncRoster(m.roster,m.rev)
+  if(!this.host&&m.roster)this.syncRoster(m.roster,m.rev,m.art)
   const o=this.cars.get(slot)
   if(!o)return
   if(!this.host&&validImpulse(m.impact)&&Number.isSafeInteger(m.id)&&m.id>this.lastHit){
@@ -540,7 +545,7 @@ export class Duo{
     if(this.host){
      frame.crew=[]
      for(const o of this.cars.values())if(!o.pending&&!o.stale&&!o.uncertain)frame.crew.push([o.slot,pose(o,o.rank)])
-     if(now-this.listAt>1250){frame.roster=this.roster;frame.rev=this.rosterId;this.listAt=now}
+     if(now-this.listAt>1250){Object.assign(frame,this.rosterPacket);this.listAt=now}
     }else if(Number.isFinite(link.floor))frame.transit=link.floor
    }
    if(c.relay){

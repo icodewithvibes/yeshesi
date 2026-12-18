@@ -38,6 +38,14 @@ Use **Customize** for paint, glass, carbon fiber, lamps, wings, rims, calipers, 
 
 In **Upgrades**, select a part to move the camera to it. Each of 12 categories has three stages. Pay only for stages you have yet to unlock. Refit unlocked stages or return to stock for free. Each car keeps its own setup. Hold **Shift** above 20 mph with nitrous or electric overboost installed. Clean passes refill boost. Highway builds apply in Free drive, Cruise and online. Timed challenges use stock performance.
 
+## Daily prizes
+
+Open your balance or choose **Leaderboard → Rewards**. Each scored goal grants one item and its listed credits automatically. The three goals pay up to 680 CR a day before any collection bonus. They reset at midnight UTC. Cruise is unscored. Finishing a Formula race counts for Full stride and awards a part for your selected road car.
+
+* **On the move** unlocks a new vinyl for all cars until you have all eight. Find it under **Customize → Graphics → Earned**. Applying a reward replaces only the side graphic. Use **Revert** before leaving Customize to restore your previous design.
+* **Precision** or **Lane change** prioritizes handling parts. **Full stride** prioritizes power. Each item unlocks the next unowned stage. Open **View part** to inspect it on the right car, then fit it for free. Your active setup stays unchanged until you fit the part.
+* **Collection** keeps the items you've earned on this browser. The game checks purchases and current inventory again at the finish. If your selected car is complete it looks for a missing stage on another car. Once you own all 684 upgrade stages and eight reward vinyls, each goal pays an extra 400 CR instead.
+
 ## Progress and music
 
 Choose a public nickname of 3–16 letters, numbers or underscores and one of 16 pictures. To change your picture, select it in the garage or leaderboard, press **G** in the garage or use **D-pad up** there. Use the arrow keys to preview, then select **Save picture**. Friends see your picture in join requests, beside your name in a room, over your car and in standings. All artwork ships with the game and works offline.
