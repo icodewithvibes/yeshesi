@@ -1,3 +1,4 @@
+import {showContact} from './contact.js'
 // Expensive auxiliary views go first. Keep the car instruments and the
 // final composite at screen resolution, even on a sustained slowdown.
 export class Budget{
@@ -51,7 +52,10 @@ export function reflectionPass(roadAge,roadInterval,otherAge,otherInterval){
 // Draw at the display clock between 10 ms physics ticks. Keep the next
 // integral tick and every transmitted pose exact, including during replays.
 export function present(road,d,view,t,dt,remainder,map,labels){
- if(remainder<.00001||remainder>=.01){map?.();road.render(d,view,false,t,dt);labels?.();return}
+ if(remainder<.00001||remainder>=.01){
+  if(!d.remotes?.length){map?.();road.render(d,view,false,t,dt);labels?.();return}
+  remainder=0
+ }
  const s=d.s,x=d.x
  d.s+=d.v*remainder;d.x+=d.lat*remainder
  for(const o of d.traffic){
@@ -64,6 +68,7 @@ export function present(road,d,view,t,dt,remainder,map,labels){
  if(friends)for(const o of friends){
   o.renderS=o.s;o.renderX=o.x
   o.s+=o.v*remainder;o.x+=o.lat*remainder
+  if(o.guard)showContact(d,o,dt)
  }
  try{map?.();road.render(d,view,false,t,dt);labels?.()}
  finally{

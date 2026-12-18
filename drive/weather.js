@@ -1,7 +1,7 @@
 import {random,underground,clamp,approach} from './sim.js'
 export class Storm{
  constructor(el){
-  this.canvas=el;this.ctx=el.getContext('2d')
+  this.canvas=el;el.hidden=true;this.ctx=el.getContext('2d')
   const rand=random(444)
   this.streaks=Array.from({length:470},()=>[rand(),rand(),rand(),rand()])
   this.alpha=0;this.time=0;this.visible=false
@@ -16,9 +16,10 @@ export class Storm{
   let active=!menu&&(cfg.wet===2||cfg.wet===4)&&!underground(d.s)
   this.alpha=approach(this.alpha,+active,4,dt)
   if(this.alpha<.01){
-   if(this.visible)g.clearRect(0,0,w,h)
+   if(this.visible){g.clearRect(0,0,w,h);this.canvas.hidden=true}
    this.visible=false;return
   }
+  if(!this.visible)this.canvas.hidden=false
   this.visible=true;this.time+=dt
   let speed=menu?0:d.v/75
   g.clearRect(0,0,w,h);g.save()

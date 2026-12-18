@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {body,chassis,solve} from '../drive/contact.js'
 import {present} from '../drive/pacing.js'
-import {projectedHull,project,fitCircuit} from '../drive/radar.js'
+import {projectedHull,project,fitCircuit,conflict} from '../drive/radar.js'
 import {lane} from '../drive/sim.js'
 import {monza} from '../drive/monza.js'
 const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-8)
@@ -52,3 +52,24 @@ present({render(d){assert.deepEqual(rendered,projectedHull(d.traffic[0],d.s))}},
 assert.equal(state.s,100);near(state.traffic[0].s,104.8);near(state.x,-.3)
 assert(body(state).w>0)
 console.log(total,'angled contact checks agreed. Same sub-tick radar and road positions. State restored.')
+
+// Time-to-contact is symmetric for a car closing from the rear and
+// changes if a neighbour merges before the front bumper clears.
+let checks=0
+for(let i=0;i<19;i++)for(let j=0;j<19;j++){
+ const a={...chassis(i),x:0,s:120,v:63,yaw:0}
+ const b={...chassis(j),x:0,s:150,v:26,rot:0}
+ const width=body(a).w+body(b).w,length=body(a).h+body(b).h
+ near(conflict(a,b),(30-length)/37)
+ near(conflict(a,b),conflict(b,a))
+ b.x=width+.002;assert.equal(conflict(a,b),Infinity)
+ b.lat=-2;near(conflict(a,b),(30-length)/37)
+ b.lat=2;assert.equal(conflict(a,b),Infinity)
+ b.lat=-14;assert.equal(conflict(a,b),Infinity)
+ b.s=121;b.x=width+1;b.v=63;b.lat=-3;near(conflict(a,b),1/3)
+ b.s=168;b.x=0;b.lat=0;b.v=65;assert.equal(conflict(a,b),Infinity)
+ b.v=45;assert.equal(conflict(a,b),Infinity)
+ b.rot=.3;b.x=1.93;b.s=120;near(conflict(a,b),0)
+ checks+=10
+}
+console.log(checks,'closure, opening, side traffic, lane change and horizon checks passed')

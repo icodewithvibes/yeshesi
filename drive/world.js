@@ -1,4 +1,6 @@
 import {reflectionPass} from './pacing.js'
+import {express,streetVertex,foliage} from './express.js'
+import {silhouette} from './silhouette.js'
 import {Distant} from './distant.js'
 import {fitted} from './fitment.js'
 import {roadSilhouette} from './road-cars.js'
@@ -26,8 +28,8 @@ function drawing(w,h,draw){
  let c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'))
  return new T.CanvasTexture(c)
 }
-function highway(mat,idx,glow){
- const light=new Batch(),glass=new Batch(),b=new Batch(),start=idx*96,area=zone(start),tube=area===1||area===4
+function highway(mat,idx,glow,detail){
+ const light=new Batch(),glass=new Batch(),leaves=new Batch(),b=new Batch(),start=idx*96,area=zone(start),tube=area===1||area===4
  const r=random(700+idx*7381),steel=0x778798,white=0xfff7e2
  for(let i=0;i<4;i++){
   const z=-24*i,t=z-12,number=idx*4+i
@@ -90,7 +92,7 @@ function highway(mat,idx,glow){
       const id=44+Math.floor(r()*3)
       for(let j=0;j<3;j++){
        const angle=j*Math.PI/3+.18*r(),x=h*.27*Math.cos(angle),y=h*.27*Math.sin(angle)
-       b.quad([px-x,0,pz-y],[px+x,0,pz+y],[px+x,h,pz+y],[px-x,h,pz-y],0xffffff,id)
+       leaves.quad([px-x,0,pz-y],[px+x,0,pz+y],[px+x,h,pz+y],[px-x,h,pz-y],0xffffff,id)
       }
      }
     }else if(area===0){
@@ -102,8 +104,8 @@ function highway(mat,idx,glow){
       for(let j=0;j<3;j++){
        const X=-16-r()*10,Y=9.7+r()*7.43,Z=z-j*8-r()*4
        const id=44+((number+j)%5===0?2:(number+j)%2)
-       b.quad([X,-1,Z],[X,-1,Z-Y*.74],[X,Y,Z-Y*.74],[X,Y,Z],0xe3ecf5,id)
-       b.quad([X-Y*.38,-1,Z-3],[X+Y*.38,-1,Z-3],[X+Y*.38,Y,Z-3],[X-Y*.38,Y,Z-3],0xe3ecf5,id)
+       leaves.quad([X,-1,Z],[X,-1,Z-Y*.74],[X,Y,Z-Y*.74],[X,Y,Z],0xe3ecf5,id)
+       leaves.quad([X-Y*.38,-1,Z-3],[X+Y*.38,-1,Z-3],[X+Y*.38,Y,Z-3],[X-Y*.38,Y,Z-3],0xe3ecf5,id)
       }
      }
     }else if(area===3){
@@ -150,8 +152,11 @@ function highway(mat,idx,glow){
  // Translucent details go over the completely drawn skyline, including
  // the delayed sky. Keep all beacon glows in the additive batch.
  const mesh=b.mesh(mat)
+ if(leaves.p.length){
+  const trees=leaves.mesh(detail);trees.renderOrder=0;mesh.add(trees)
+ }
  if(glass.p.length){
-  const panes=glass.mesh(mat);panes.renderOrder=2;mesh.add(panes)
+  const panes=glass.mesh(detail);panes.renderOrder=2;mesh.add(panes)
  }
  if(light.p.length){
   const flares=light.mesh(glow);flares.renderOrder=1100;mesh.add(flares)
@@ -282,7 +287,23 @@ export class Road {
   const surface=(body=true)=>new T.ShaderMaterial({defines:body?{VEHICLE:1}:{},uniforms:U,vertexShader:vert,fragmentShader:frag,side:T.DoubleSide,transparent:true,forceSinglePass:true})
   const mat=this.mat=surface()
   this.vehicleSurface=surface
+  this.silhouetteSurface=()=>{
+   const material=surface()
+   material.fragmentShader=silhouette
+   return material
+  }
   const tile=surface(false),gm=surface(false);gm.depthWrite=false;gm.blending=T.AdditiveBlending
+  // Keep the discard-free geometry opaque. Foliage, glass and halos stay
+  // separate so a tree's alpha test cannot disable early Z on the city.
+  const structures=surface(false)
+  structures.defines.STREET=1
+  structures.transparent=false;structures.blending=T.NoBlending
+  const street=(fragmentShader,transparent=false,glow=false)=>new T.ShaderMaterial({
+   uniforms:U,vertexShader:streetVertex,fragmentShader,side:T.DoubleSide,transparent,forceSinglePass:true,
+   depthWrite:!glow,blending:glow?T.AdditiveBlending:transparent?T.NormalBlending:T.NoBlending
+  })
+  this.roads=[structures,tile,gm]
+  this.fastRoads=[street(express),street(foliage,true),street(foliage,true,true)]
   U.tail={value:new T.Vector4()}
   U.projector={value:new T.Vector3()}
   this.vinyl=new VinylShelf(U)
@@ -290,7 +311,7 @@ export class Road {
   this.installation=new Installation(this)
   this.motion=matchMedia("(prefers-reduced-motion: reduce)")
   this.trails=new Trails(this.scene,U.road.value)
-  this.impact=new Impact(this.scene)
+  this.impact=new Impact(this.scene,U.road.value)
   const scene=this.scene
   // Several cameras see a single pose. Updating the hidden city twelve
   // times in one frame does nothing for the road or mirror.
@@ -307,7 +328,7 @@ export class Road {
   this.r.setRenderTarget(null)
   this.track=[]
   for(let i=0;i<36;i++){
-   const m=highway(tile,i,gm);farIndex(m);this.track.push(m);scene.add(m)
+   const m=highway(structures,i,gm,tile);farIndex(m);this.track.push(m);scene.add(m)
    if(i%6===5)await new Promise(done=>setTimeout(done,0))
   }
   const {low,error}=await traffic
@@ -316,7 +337,7 @@ export class Road {
 
   this.lowShells=low
   this.simple=this.models.map((_,i)=>farCar(mat,i))
-  this.distant=new Distant(this.simple,surface())
+  this.distant=new Distant(this.simple,this.silhouetteSurface())
   scene.add(this.distant.mesh)
   this.footprints=new Footprints(U)
   scene.add(this.footprints.mesh)
@@ -338,7 +359,7 @@ export class Road {
   // Compile the five collision and tyre materials while the linear road
   // target is active. Neither driver should link a shader at first contact.
   const incidents=[this.impact.trails,this.impact.broken,this.impact.smoke,this.trails.dots,this.trails.rubber]
-  const driving=[...incidents,this.models[0],this.distant.mesh,this.footprints.mesh].map(m=>this.r.compileAsync(m,this.cam,this.scene))
+  const driving=[...incidents,this.track[0],new T.Mesh(this.track[0].geometry,this.fastRoads[0]),new T.Mesh(this.track[0].geometry,this.fastRoads[1]),new T.Mesh(this.simple[0].geometry,this.silhouetteSurface()),this.models[0],this.distant.mesh,this.footprints.mesh].map(m=>this.r.compileAsync(m,this.cam,this.scene))
   this.r.setRenderTarget(null)
   await Promise.all([program,...driving])
   // ANGLE can still create the backend pipeline and bind vertex buffers on
@@ -431,7 +452,10 @@ export class Road {
   const scale=Math.min(innerWidth*devicePixelRatio,lim)/innerWidth
   const probeSize=q===1?104:q===0?144:192
   if(this.envRT.width!==probeSize){this.envRT.setSize(probeSize,probeSize);this.probeBuilt=false;this.lastCapture=-10}
-  this.r.setSize(Math.round(innerWidth*scale),Math.round(innerHeight*scale),false)
+  this.canvasWidth=Math.round(innerWidth*scale)
+  this.canvasHeight=Math.round(innerHeight*scale)
+  this.r.setSize(this.canvasWidth,this.canvasHeight,false)
+  this.lightBuffer=false
   this.cabin.lastMirror=-1;this.wetAt=-1
   this.cam.aspect=innerWidth/innerHeight;this.cam.updateProjectionMatrix()
  }
@@ -441,15 +465,17 @@ export class Road {
   for(let i=0;i<this.count;i++){
    const o=this.pool[i]
    if(!o.car.visible)continue
-   o.mainGeometry=o.car.geometry
-   if(o.hero||Math.abs(o.car.position.z)>=radius)o.car.geometry=this.simple[o.id].geometry
+   o.mainGeometry=o.car.geometry;o.mainMaterial=o.car.material
+   if(o.hero||Math.abs(o.car.position.z)>=radius){
+    o.car.geometry=this.simple[o.id].geometry;o.car.material=o.lite
+   }
   }
  }
  restoreMainView(){
   for(let i=0;i<this.count;i++){
    const o=this.pool[i]
    if(!o.mainGeometry)continue
-   o.car.geometry=o.mainGeometry;o.mainGeometry=null
+   o.car.geometry=o.mainGeometry;o.car.material=o.mainMaterial;o.mainGeometry=null
   }
  }
  // Build a driver's rolling version once on join, outside the hot draw
@@ -487,16 +513,25 @@ export class Road {
    // per draw. Instances share the same program, textures and storage.
    // Forcing uniformsNeedUpdate also uploaded the entire set a second time.
    const car=new T.Mesh(this.models[0].geometry,this.vehicleSurface())
-   obj={car}
+   obj={car,body:car.material,lite:this.silhouetteSurface()}
    this.scene.add(car);car.frustumCulled=false
    car.onAfterRender=()=>{
-     if(obj.hero||obj.friend)this.vinyl.restore(this.U)
-     obj.kit?.reset()
+     // A distant silhouette never binds a vinyl or a wheel kit. Restoring an
+     // unbound kit would overwrite the shared uniforms with undefined.
+     if(car.material!==obj.lite){
+      if(obj.hero||obj.friend)this.vinyl.restore(this.U)
+      obj.kit?.reset()
+     }
      this.U.pickupBody.value=0;this.U.modelId.value=-1;this.U.damaged.value=0
      this.U.hero.value=this.U.rival.value=0
    }
    car.onBeforeRender=()=>{
      const u=this.U,bits=obj.damage
+     if(car.material===obj.lite){
+      u.modelId.value=obj.id;u.stopLight.value=obj.brake;u.turn.value=obj.turn
+      rgb(obj.color,u.paint.value)
+      return
+     }
      u.pickupBody.value=+obj.pickup;u.damaged.value=+!!bits;u.modelId.value=obj.id
      const dims=profile[obj.id]
      u.contactFit.value.set(obj.fit?.tail[0]??.593,obj.fit?.tail[1]??dims[4],obj.fit?.L??dims[0])
@@ -528,9 +563,23 @@ export class Road {
   const cheap=this.cfg.quality===1||this.economy||this.scale<.83
   // Preserve the full body throughout passing and side-by-side driving.
   const high=this.cfg.quality===2
-  const limit=obj.fit?(cheap?34:high?78:50):(cheap?42:high?104:65)
+  // Use the projected body width, not the number of cars, to choose the
+  // LOD. At a typical Chromebook FOV a car 25 m away is under 50 px.
+  // Force the detailed shell for friends, close cars, and damaged panels.
+  const limit=this.detailDistance&&!friend&&!damage?this.detailDistance+(obj.fit?0:6):
+   obj.fit?(cheap?34:high?78:50):(cheap?42:high?104:65)
   m.geometry=hero?(!this.room.visible&&(cheap||!high&&speed>21)?this.chaseGeo:this.heroGeo):Math.abs(z)<limit?obj.kit?.mesh??this.models[model].geometry:this.simple[model].geometry
 
+  m.material=!friend&&!hero&&!damage&&m.geometry===this.simple[model].geometry&&cheap?obj.lite:obj.body
+  // Source alpha continues to blend paint and glass normally in RGB.
+  // In the offscreen alpha channel only, store the motion slot. A close
+  // pass can then blur exactly the visible panels without a second draw.
+  if(friend&&friend.slot!=null){
+   m.material.blending=T.CustomBlending
+   m.material.blendSrcAlpha=T.ConstantAlphaFactor
+   m.material.blendDstAlpha=T.OneMinusSrcAlphaFactor
+   m.material.blendAlpha=1-(friend.slot+1)*.125
+  }else m.material.blending=T.NormalBlending
   if(hero||Math.abs(z)<(cheap?57:high?125:81)){
    const led=friend?bulb[friend.lamps]:model===5?0xffddad:model===3||model===2?0xffecd4:0xd8e9ff
    this.footprints.add(x,z,yaw,obj.fit,profile[model],brake,led,obj.spray,hero)
@@ -608,13 +657,19 @@ export class Road {
   const flare=menu?(this.previewFire?.76+.15*Math.sin(time*9):0):d.flare
   U.backfire.value=cfg.car!==14&&cfg.car!==15&&cfg.flames?flare*(cfg.flames===1?.62:1.12)*(.95+.09*Math.sin(time*52)):0
   const speed=d.v/88
-  const cockpit=view===1,hood=view===2
+  const cockpit=view===1,hood=view===2,exterior=!cockpit&&!hood
+  // Fly between the two outside rigs. A switch from a bumper or eye
+  // camera cuts straight to the rig rather than travelling through glass.
+  const targetLift=+(view===3)
+  if(menu||!exterior||this.motion.matches||this.vantage===undefined)this.vantage=targetLift
+  else this.vantage=approach(this.vantage,targetLift,10.25,dt)
+  const overlook=this.vantage
   this.follow=approach(this.follow,menu?0:clamp(d.lat*.064,-.75,.75),15.5,dt)
-  let fov=menu?40:cockpit?64:hood?59:46.85
+  let fov=menu?40:cockpit?64:hood?59:46.85+overlook*2.4
   this.pace=approach(this.pace??speed,speed,6,dt)
   const age=d.age-d.crashAt,scale=this.motion.matches?.13:1
-  const lag=scale*Math.sin(age*(d.wall?16:11))*Math.exp(-5.7*age)
-  const surge=lag*d.impactZ,sway=lag*d.impactX,twist=lag*d.impactTurn
+  const surge=scale*d.pushZ,sway=scale*d.pushX,twist=scale*d.pushRoll
+  this.cabin.motion=scale
   const slide=scale*(Math.sin(d.spin)**2+Math.abs(d.spinRate)*.052)
   const reveal=menu||cockpit||hood?0:clamp(slide+scale*d.force*Math.exp(-age*2.55)*Math.sin(Math.min(Math.PI*.56,age*9)),0,1.1)
   cam.near=.071
@@ -666,8 +721,10 @@ export class Road {
    tilt=.013
   }else{
    cam.clearViewOffset()
-   const buzz=scale*d.shake*(Math.sin(age*(82+19*d.force))+.46*Math.sin(age*141+d.hitX))
-   const j=buzz*.024+speed*.003*Math.sin(time*41)
+   // Keep the visible shock below the aliasing threshold at 20 FPS.
+   // At lower refresh rates the chassis and head mount supply the motion.
+   const buzz=scale*d.shake*Math.sin(age*(26+9*d.force+d.hitX*3))*clamp(1.5-dt*14)
+   const j=buzz*.024+scale*speed*.0026*Math.sin(time*33)
    const high=cfg.car===6||cfg.car===3||cfg.car===15
    // Frame the rear axle and leave visible asphalt under each different
    // bumper, even stationary. The extra height over an SUV needs setback.
@@ -677,12 +734,15 @@ export class Road {
    cam.position.set(d.x+(cockpit?-.32:hood?0:-this.follow)+shift*(sway+.47*twist)+j*d.impactX,
     y+j+scale*d.bounce*(cockpit?.52:1.62)+Math.abs(surge)*.12,
     (cockpit?-.084:hood?-1.31:profile[cfg.car][0]+3.73+this.pace*.114+lift*1.91)+surge*(cockpit?.19:hood?.31:1.24))
-   cam.position.y+=reveal*.72-.046*d.brake
-   cam.position.z+=reveal*1.39
+   // Clear the rear quarter of tall SUVs and stay beneath the tunnel
+   // arch even under braking and during the high part of an impact.
+   cam.position.y+=reveal*.72-.046*d.brake+overlook*(1.92-.64*lift)
+   if(overlook)cam.position.y=Math.min(4.72,cam.position.y)
+   cam.position.z+=reveal*1.39+overlook*2.68
    cam.position.x+=Math.sin(d.spin)*reveal*.35
-   tilt=cockpit?.024:hood?.045:.056
+   tilt=cockpit?.024:hood?.045:.056+overlook*.126
    cam.rotation.order='YXZ'
-   cam.rotation.set(-tilt-.096*reveal+d.pitch*.67+j*.39+surge*.064,-d.yaw*(cockpit?.61:.262)-this.follow*.041-twist*(cockpit?.085:.165)-sway*.079-(cockpit?d.spin:Math.sin(d.spin)*.067)-(cockpit?d.look*.47:0),-d.roll*.52-j*.28+scale*d.kick*.34+sway*.084)
+   cam.rotation.set(-tilt-.096*reveal+d.pitch*(cockpit?.64:.38+.13*scale)+j*.39+surge*.064,-d.yaw*(cockpit?.61:.262)-this.follow*.041-twist*(cockpit?.085:.165)-sway*.079-(cockpit?d.spin:Math.sin(d.spin)*.067)-(cockpit?d.look*.47:0),-d.roll*.52-j*.28+scale*d.kick*.34+sway*.084)
   }
   this.bg.heading.value=menu?0:Math.atan(.1891*Math.cos(d.s*.0072722052)-.07636*Math.sin(d.s*.01272636))
   this.bg.distanceRun.value=menu?0:d.s
@@ -690,17 +750,26 @@ export class Road {
   const paced=cfg.quality!==2&&!menu
   const cheap=cfg.quality===1||!menu&&(this.economy||this.scale<.83)
   const low=cheap&&this.economy
+  const lean=this.lean=low&&!menu&&this.scale<.8
+  if(cheap!==this.quickRoad){
+   this.quickRoad=cheap
+   const [mat,detail,light]=cheap?this.fastRoads:this.roads
+   for(const m of this.track){
+    m.material=mat
+    for(const layer of m.children)layer.material=layer.renderOrder===1100?light:detail
+   }
+  }
   const limit=cheap?(this.scale<.85?245:304):paced?375:480
   // Never update the wet-road mirror and a secondary view together on
   // low settings if we can do the other one on the next display frame.
-  const probeEvery=menu?4:low?.058:cheap?.030:paced?.017:.062
-  const glassDelay=cheap?(low?.057:this.scale<.85?.045:.031):paced?.023:.016
+  const probeEvery=menu?4:lean?.181:low?.058:cheap?.030:paced?.017:.062
+  const glassDelay=lean?.091:cheap?(low?.057:this.scale<.85?.045:.031):paced?.023:.016
   const glassAge=time-(this.wetAt??-1)
   const tube=Math.abs(mod(d.s,1728)-864)<117
   let glass=menu?!seating&&!drivingSeat:U.wet.value>0&&!tube&&(glassAge>glassDelay||this.lastView!==view)
   const probeAge=time-this.lastCapture
-  const mirrorAge=time-this.cabin.lastMirror,mirrorEvery=cheap?.057:.032
-  let probe=(menu||view===0)&&probeAge>probeEvery
+  const mirrorAge=time-this.cabin.lastMirror,mirrorEvery=lean?.092:cheap?.057:.032
+  let probe=(menu||exterior)&&probeAge>probeEvery
   let rear=(drivingSeat||cockpit&&!menu)&&mirrorAge>mirrorEvery
   if(paced&&glass&&(probe||rear)&&this.wasMenu===menu&&this.lastView===view){
    // Never show a newly allocated texture until it has been filled.
@@ -718,6 +787,7 @@ export class Road {
    m.userData.main=z< -(cheap?69:paced?119:183)||z>106?m.userData.far:m.userData.near
    m.geometry=paced?m.userData.far:m.userData.main
   })
+  this.detailDistance=cheap&&!menu?clamp(cam.projectionMatrix.elements[5]*innerHeight*Math.min(1,this.scale)/60-(exterior?5:0),14,29):0
   this.turnAngle=menu?0:d.steer*.126
   this.count=0;this.footprints.reset();this.distant.begin()
   this.nearLights(d,menu)
@@ -725,19 +795,19 @@ export class Road {
   if(!menu)for(const t of d.traffic){
    if(d.follower&&t.synced===false)continue
    let z=d.s-t.s
-   if(z>(rear?116:view===0?9:3)||z< -limit)continue
-   if(cheap&&!rear&&!probe&&Math.abs(d.yaw+d.spin)<.14&&Math.abs(d.look||0)<.08&&Math.abs(t.x-d.x)>Math.max(0,-z+(view===0?7:0))*cam.aspect*.86+4.2)continue
+   if(z>(rear?116:exterior?9+overlook*3:3)||z< -limit)continue
+   if(cheap&&!rear&&!probe&&Math.abs(d.yaw+d.spin)<.14&&Math.abs(d.look||0)<.08&&Math.abs(t.x-d.x)>Math.max(0,-z+(exterior?7+overlook*3:0))*cam.aspect*.86+4.2)continue
    const signal=t.turn&&(d.age-(t.blink||0))%.634<.36?t.turn:0
-   if(paced&&z< -(cheap?57:81)&&this.distant.add(t,z,signal))continue
+   if(paced&&z< -(cheap?(low?45:52):81)&&this.distant.add(t,z,signal))continue
    this.drawCar(t.model,t.x,z,t.rot+t.spin,0,palette[t.color],t.brake,signal,false,t.v,t.damage)
   }
   if(!menu)for(const o of d.remotes){
-   if(o.away||o.pending||o.stale||d.s-o.s>(rear?116:view===0?9:3)||o.s-d.s>limit)continue
+   if(o.away||o.pending||o.stale||d.s-o.s>(rear?116:exterior?9+overlook*3:3)||o.s-d.s>limit)continue
    this.drawCar(o.model,o.x,d.s-o.s,o.yaw,o.roll,o.color,o.brake,0,false,o.v,o.damage,o)
    const shell=this.pool[this.count-1].car
    shell.rotation.x=(o.pitch||0)*.71;shell.position.y=Math.abs(o.pitch||0)*.38+(o.bounce||0)
   }
-  if(!drivingSeat&&(menu||view===0)){
+  if(!drivingSeat&&(menu||exterior)){
    this.drawCar(cfg.car,d.x,0,d.yaw+d.spin,d.roll+d.kick*.63,cfg.bodyColor,d.brake,0,true,d.v,d.damage)
    const body=this.pool[this.count-1].car
    body.rotation.x=d.pitch*.71
@@ -745,11 +815,24 @@ export class Road {
   }
   for(let i=this.count;i<this.pool.length;i++)this.pool[i].car.visible=false
   const r=this.r
+  // The player, overlays and instruments keep their own resolution. In a
+  // constrained fullscreen scene spend the smaller window's pixel budget
+  // on the road and let the browser reconstruct the final small step.
+  const reduce=lean&&this.canvasWidth*this.canvasHeight>790000
+  if(reduce!==this.lightBuffer){
+   const k=reduce?Math.sqrt(790000/(this.canvasWidth*this.canvasHeight)):1
+   r.setSize(Math.round(this.canvasWidth*k),Math.round(this.canvasHeight*k),false)
+   this.lightBuffer=reduce
+  }
   r.getDrawingBufferSize(U.buf.value)
-  const renderScale=menu||cfg.quality===2?1:this.scale
+  const renderScale=menu||cfg.quality===2?1:reduce?Math.min(1,this.scale*this.canvasWidth/U.buf.value.x):this.scale
   if(renderScale<1)U.buf.value.multiplyScalar(renderScale).round()
+  // At the bottom of the adaptive range keep horizontal lane detail intact.
+  // Fullscreen may expose 25% more road pixels than the normal Chrome tab.
+  if(lean&&U.buf.value.x*U.buf.value.y>432000)
+   U.buf.value.y=Math.max(Math.ceil(U.buf.value.y*.84),Math.round(432000/U.buf.value.x))
   for(const object of this.scene.children)if(object.visible)object.updateMatrixWorld()
-  const capture=!drivingSeat&&(menu||view===0)
+  const capture=!drivingSeat&&(menu||exterior)
   U.probeReady.value=0
   if(this.wasMenu!==menu){this.lastCapture=-10;this.wasMenu=menu}
   if(capture&&(probe||time-this.lastCapture>(menu?4:1))){
@@ -772,7 +855,7 @@ export class Road {
     this.envCam.updateMatrixWorld()
     this.face=((this.face??0)+1)%6
     r.setRenderTarget(this.envRT,this.face)
-    r.render(this.scene,this.envCam.children[this.face])
+    r.render(this.scene,this.envCam.children[this.face]);this.lens.finishDepth(r)
     r.setRenderTarget(null)
    }else{
     this.envCam.update(r,this.scene)
@@ -788,7 +871,7 @@ export class Road {
   U.probeReady.value=+capture
   if(glass){
    this.lastView=view;this.wetAt=time
-   const width=cheap?(menu?536:low?352:448):Math.min(paced?560:832,Math.floor(U.buf.value.x*.5))
+   const width=cheap?(menu?536:lean?304:low?352:448):Math.min(paced?560:832,Math.floor(U.buf.value.x*.5))
    this.poolRT.setSize(width,Math.round(width/cam.aspect))
    U.puddles.value=null;U.reflection.value=1
    const trim=this.track.filter(m=>m.visible&&(m.position.z< -(cheap?64:paced?102:158)||m.position.z>120))
@@ -797,43 +880,19 @@ export class Road {
    for(const o of culled){o.car.visible=false}
    if(paced)this.simplifyReflections(cheap?0:13)
    r.setRenderTarget(this.poolRT)
-   r.render(this.scene,cam)
+   r.render(this.scene,cam);this.lens.finishDepth(r)
    if(paced)this.restoreMainView()
    r.setRenderTarget(null)
    for(const m of trim)m.visible=true
    for(const o of culled){o.car.visible=true}
    U.puddles.value=this.poolRT.texture;U.reflection.value=0
   }
-  if(paced)for(const m of this.track)if(m.visible)m.geometry=m.userData.main
-  this.impact.draw(d,menu,U.buf.value.y)
-  const msaa=menu?(cheap?2:4):0
-  if(this.lens.target.samples!==msaa){
-   this.lens.target.dispose();this.lens.target.samples=msaa
-  }
-  this.lens.target.setSize(U.buf.value.x,U.buf.value.y)
-  if(paced&&view&&!(view===2&&cfg.car===15)){
-   // The lower windscreen is occluded by the cabin/bonnet. Keep extra room for head motion.
-   const cut=Math.floor(U.buf.value.y*(cockpit?.226:.19))
-   this.lens.target.scissor.set(0,cut,U.buf.value.x,U.buf.value.y-cut);this.lens.target.scissorTest=true
-  }
-  this.trails.draw(d,menu,this.previewSmoke&&!this.studioView,cfg,dt,time,U.buf.value.y,U.smokeTone.value,profile[cfg.car][1],fit?fit.track[1]:cfg.car===15?pickup.track:profile[cfg.car][2]-.102,cheap)
-  if(!this.studioView&&(menu||view===0)&&U.backfire.value>.02){
-   this.plumes.position.set(d.x,0,0);this.plumes.rotation.y=-d.yaw-d.spin
-   this.plumes.visible=true;this.plumes.updateMatrixWorld()
-  }
-  if(menu&&!d.inspect){
-   this.installation.beforeDraw()
-   if(this.installation.group.visible)this.installation.group.updateMatrixWorld()
-  }
-  this.footprints.show();this.distant.show()
-  this.lens.draw(r,this.scene,cam,d,menu,cheap&&!menu,renderScale)
-  this.footprints.mesh.visible=false;this.distant.mesh.visible=false
-  this.installation.afterDraw()
-  this.plumes.visible=false;this.trails.hide()
-  this.lens.target.scissorTest=false
-  this.impact.hide()
+  // Finish every auxiliary view before touching the screen. On tile GPUs
+  // switching out to the mirror between the lens and dash stores and then
+  // reloads the whole output. Restore wetness before shading the road.
   if(rear){
    this.cabin.lastMirror=time
+   const wet=U.wet.value
    U.wet.value=0
    const m=this.mirror
    m.position.set(d.x,1.35,1.06)
@@ -849,13 +908,42 @@ export class Road {
     for(const m of this.track)if(m.visible)m.geometry=m.userData.far
    }
    r.setRenderTarget(this.cabin.rear)
-   r.render(this.scene,m)
+   r.render(this.scene,m);this.lens.finishDepth(r)
+   U.wet.value=wet
    r.setRenderTarget(null)
    if(paced)this.restoreMainView()
    for(const o of ahead)o.car.visible=true
    for(const m of skip)m.visible=true
   }
-  if(!menu&&view)this.cabin.draw(r,d,view,dt)
+  if(paced)for(const m of this.track)if(m.visible)m.geometry=m.userData.main
+  this.impact.draw(d,menu,U.buf.value.y,cheap)
+  const msaa=menu?(cheap?2:4):0
+  if(this.lens.target.samples!==msaa){
+   this.lens.target.dispose();this.lens.target.samples=msaa
+  }
+  this.lens.target.setSize(U.buf.value.x,U.buf.value.y)
+  if(paced&&!exterior&&!(hood&&cfg.car===15)){
+   // The lower windscreen is occluded by the cabin/bonnet. Keep extra room for head motion.
+   const cut=Math.floor(U.buf.value.y*(cockpit?.226:.19))
+   this.lens.target.scissor.set(0,cut,U.buf.value.x,U.buf.value.y-cut);this.lens.target.scissorTest=true
+  }
+  this.trails.draw(d,menu,this.previewSmoke&&!this.studioView,cfg,dt,time,U.buf.value.y,U.smokeTone.value,profile[cfg.car][1],fit?fit.track[1]:cfg.car===15?pickup.track:profile[cfg.car][2]-.102,cheap)
+  if(!this.studioView&&(menu||exterior)&&U.backfire.value>.02){
+   this.plumes.position.set(d.x,0,0);this.plumes.rotation.y=-d.yaw-d.spin
+   this.plumes.visible=true;this.plumes.updateMatrixWorld()
+  }
+  if(menu&&!d.inspect){
+   this.installation.beforeDraw()
+   if(this.installation.group.visible)this.installation.group.updateMatrixWorld()
+  }
+  this.footprints.show();this.distant.show()
+  this.lens.draw(r,this.scene,cam,d,menu,cheap&&!menu,renderScale)
+  this.footprints.mesh.visible=false;this.distant.mesh.visible=false
+  this.installation.afterDraw()
+  this.plumes.visible=false;this.trails.hide()
+  this.lens.target.scissorTest=false
+  this.impact.hide()
+  if(!menu&&!exterior)this.cabin.draw(r,d,view,dt)
   if(drivingSeat){
    const parked=Object.assign(Object.create(d),{v:0,gear:0,rpm:0,load:0,brake:0,steer:0,age:time,look:0,traffic:[],remote:null,remotes:[],parked:true})
    this.cabin.draw(r,parked,1,dt,this.seatPan||0,this.seatZoom,this.seatRaise)

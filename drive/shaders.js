@@ -26,6 +26,9 @@ varying float type;
  #define modelId trafficPaint.w
 #endif
 void main(){
+ #ifdef STREET
+ if(reflection>.5&&shade.w==1.){gl_Position=vec4(0.,0.,2.,1.);return;}
+ #endif
  vec3 at=position,nn=normal;
 #ifdef FLEET_SIZE
  mat4 data=fleet[int(vehicleId)];
@@ -189,7 +192,7 @@ vec4 badgeSample(vec2 uv,bool word){
 }
 void main(){
  int k=int(type+.5);
-#ifndef VEHICLE
+#if !defined(VEHICLE) && !defined(STREET)
  if(k>=100){
   k-=100;
   // Cut away only the foreground shell, keeping the far room and the
@@ -205,7 +208,9 @@ void main(){
   }
  }
 #endif
+#ifndef STREET
  if(reflection>.5&&(k==1||k==40)) discard;
+#endif
  vec3 eye=wp-cameraPosition;
  float dist=length(eye);
  vec3 dir=eye/max(.01,dist);
@@ -249,6 +254,7 @@ void main(){
  // Compile the road and cars separately. The cost of paint and glass
  // should never fall on a fragment of asphalt or a shop window.
 #ifndef VEHICLE
+#ifndef STREET
  if(k==40){
   vec2 pos=local.xz;
   float r=length(pos);
@@ -275,7 +281,9 @@ void main(){
    vec3 spill=nose?lightTone*vec3(.21,.223,.248):vec3(.191,.019,.009);
    col+=spill*pool*(.61+.93*grain2)/(1.+sq(line/max(.19,width)));
   }
- }else if(k==1){
+ }else
+#endif
+ if(k==1){
   // Worn asphalt, longitudinal aggregate, retroreflective stripes and pools of light.
   vec2 uv=vec2(tc.x,z);
   float noise=texture2D(road,uv*vec2(.36,.19)).r;
@@ -354,12 +362,14 @@ void main(){
    col*=vec3(.971,.966,.952);
   }
   col*=1.-.45*smoothstep(7.83,8.52,x);
+ #ifndef STREET
  }else if(k>=44&&k<=46){
   vec4 leaf=texture2D(forest,vec2(k==44?tc.x*.324+.002:k==45?tc.x*.405+.328:tc.x*.179+.76,tc.y));
   if(leaf.a<.45)discard;
   float rim=smoothstep(.51,.94,tc.y);
   col=leaf.rgb*vec3(.359,.483,.644)*(.61+.38*tc.y)*night;
   col+=vec3(.029,.044,.066)*rim+.094*lit*leaf.rgb*(1.-rim);
+ #endif
  }else if(k==41||k==42||k==43){
   vec2 uv=vec2(z,abs(wp.y));
   vec3 norm=texture2D(grainWall,uv*vec2(.38,.69)).rgb*2.-1.;
@@ -401,6 +411,7 @@ void main(){
   col*=grain*tint*(lux+.27*head)*(.76+.24*max(0.,N.y));
   if(k==3)col*=.65+.45*lit;
   if(k==2&&abs(N.x)>.5&&wp.y<1.3)col*=.57+.51*wp.y;
+ #ifndef STREET
  }else if(k==84){
   vec3 ray=reflect(dir,N);
   vec3 env=texture2D(sky,vec2(.5+ray.x*.455,.336+ray.y*.42)).rgb;
@@ -408,6 +419,7 @@ void main(){
   float rim=smoothstep(.90,.99,abs(tc.y*2.-1.));
   col=env*(.53+.26*graze)+albedo*(.5+.42*lit);
   alpha=.159+.181*graze+.137*rim;
+ #endif
  }else if(k>=66&&k<=83){
   // Single atlas, full image per elevation. Each window is emissive according
   // to its own photographed lights. No procedural squares over brick or trim.
@@ -455,6 +467,7 @@ void main(){
   col=texture2D(signs,vec2(tc.x,(tc.y+55.-float(k))/6.)).rgb*(.91+.2*head);
  }else if(k==5){
   col=texture2D(signs,tc).rgb*(.77+.2*head);
+ #ifndef STREET
  }else if(k==6){
   vec4 sampleTree=texture2D(tree,tc);
   if(sampleTree.a<.52)discard;
@@ -467,6 +480,7 @@ void main(){
   alpha=(.667-.554*direct)*bloom*(1.+.25*mist+.18*storm);
   if(abs(wp.x)>9.)alpha*=.8;
   if(abs(wp.x)<9.)col=mix(col,street*vec3(1.,.85,.771),.51);
+ #endif
  }else
 #else
  if(k==10||k==11||k==25||k==28||k==63){
@@ -1073,7 +1087,9 @@ void main(){
   }else if(k==19||k==20)alpha*=1.-smoothstep(.24,.67,bruise);
  }
 #endif
+#ifndef STREET
  if(alpha<.012)discard;
+#endif
  if(direct>.01){
   if(k==1||k==2||k==41||k==42||k==43||k==10||k==11){
    float span=abs(mod(z+wp.x*.46+wp.y*.32-228.+144.,288.)-144.);

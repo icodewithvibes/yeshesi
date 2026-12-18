@@ -55,7 +55,7 @@ const settings={
  start:['District',...districts.map(s=>s.toLowerCase().replace(/\b\w/g,x=>x.toUpperCase()))],
  car:['Car',...specs.map(x=>x.name)],quality:['Graphics','Adaptive','Chromebook','High'],
  grip:['Handling','Sport','Street'],flow:['Traffic speed','Relaxed','Normal','Fast'],
- density:['Traffic','Light','Regular','Rush hour','Empty'],camera:['Camera','Chase','Cockpit','Hood'],
+ density:['Traffic','Light','Regular','Rush hour','Empty'],camera:['Camera','Chase','Cockpit','Hood','Overlook'],
  manual:['Transmission','Automatic','Manual'],wet:['Weather','Dry','Wet','Rain','Coastal fog','Storm'],light:['Sky','Blue hour','Midnight','Daylight'],
  projection:['Windshield speed','On turns','Always','Off'],units:['Speed','MPH','KM/H'],volume:['Volume','Off','25%','50%','75%','100%'],fps:['Frame counter','Hidden','Show']
 }
@@ -652,7 +652,7 @@ for(let k of ['wet','start','density','mode'])$(k).onclick=()=>choose(k)
 $('drive').onclick=()=>drive();$('setup').onclick=setup;$('pause').onclick=()=>phase==='circuit'?holdRace():pause()
 function mute(){cfg.volume=cfg.volume?0:3;save();updateMenu();if(phase==='run')popup(cfg.volume?'SOUND ON':'MUTED',.65)}
 $('sound').onclick=mute
-$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await body.requestFullscreen()}catch{}}
+$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{}}
 function exitRace(){
  race.leave();document.querySelector('#touch [data-action=KeyH]').textContent='Flash';body.dataset.track='no';section='menu';state('menu');updateMenu()
 }
@@ -868,7 +868,7 @@ function hud(){
  readout('speed',speed(d.v));readout('gear',d.car.ev?'D':d.gear)
  if(cfg.camera!==1)dial(d.rpm,d.car.ev)
  $('pop').style.opacity=+(popUntil>d.age);$('notes').style.opacity=+(d.age<showHint)
- readout('stats',cfg.fps?fps+' FPS  '+road.lens.target.width+'px':'')
+ readout('stats',cfg.fps?fps+' FPS   '+road.lens.target.width+' × '+road.lens.target.height:'')
 }
 function drawMap(){highwayMap(radar,d,arrow)}
 function drawLabels(){driverNames($('driverNames'),road,d)}

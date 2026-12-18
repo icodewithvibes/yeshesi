@@ -576,8 +576,10 @@ export class Cabin{
   }
   const aspect=innerWidth/innerHeight
   eye.aspect=aspect;eye.fov=(cockpit?70:60)+Math.max(0,1.42-aspect)*20+d.v*.022;eye.updateProjectionMatrix()
-  eye.position.set(d.roll*.6+d.kick*.36+d.look*.07,d.pitch*.39+d.shake*.009*Math.sin(d.age*61),.032*d.load-.042*d.brake+d.pitch*.58)
-  eye.rotation.set(-.037+d.pitch*.41,-d.look*.47-d.yaw*.24-d.spin*.26,d.roll*.39+d.kick*.32,'YXZ')
+  const m=this.motion??1
+  eye.position.set(d.roll*.6+d.look*.07+m*(d.kick*.39-.088*d.pushX),d.pitch*.39+d.bounce*.36*m,
+   .032*d.load-.042*d.brake+d.pitch*.58+.11*m*d.pushZ)
+  eye.rotation.set(-.037+d.pitch*.41,-d.look*.47-d.yaw*.24-d.spin*.26-m*d.pushRoll*.061,d.roll*.39+m*d.kick*.32,'YXZ')
   if(previewPan!==null){
    eye.rotation.x=-.219
    eye.position.z+=.069

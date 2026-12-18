@@ -8,19 +8,23 @@ export class Trails{
   const attrib=(g,key,n,size)=>{const a=new T.BufferAttribute(new Float32Array(n*size),size);a.setUsage(T.DynamicDrawUsage);g.setAttribute(key,a);return a}
   const g=new T.BufferGeometry()
   this.p=attrib(g,'position',168,3);this.q=attrib(g,'phase',168,3)
-  const u=this.u={grit:{value:noise},cloud:{value:new T.Color()},height:{value:1},clock:{value:0}}
+  const u=this.u={grit:{value:noise},cloud:{value:new T.Color()},cap:{value:160},height:{value:1},clock:{value:0}}
   const mat=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,
-   vertexShader:`attribute vec3 phase;varying vec3 life;uniform float height;
-   void main(){vec4 p=modelViewMatrix*vec4(position,1.);life=phase;gl_Position=projectionMatrix*p;
-    gl_PointSize=clamp(height*phase.x/max(.2,-p.z),1.,height*.46);}`,
-   fragmentShader:`varying vec3 life;uniform vec3 cloud;uniform float clock;uniform sampler2D grit;
-   void main(){vec2 uv=gl_PointCoord-.5;
-    float a=life.z+clock*.43;
-    uv=mat2(cos(a),sin(a),-sin(a),cos(a))*uv;
-    float n=texture2D(grit,uv*.35+vec2(life.z,clock*.1)).r;
-    float f=texture2D(grit,uv*.72+vec2(clock*.09,life.z)).r;
-    float mask=1.-smoothstep(.03,.51,length(uv)+.23*(n-.42)+.12*(f-.38));
-    gl_FragColor=vec4(cloud*(.76+.34*n+.22*uv.y),mask*mask*life.y*(.34+n+f));}`})
+   vertexShader:`attribute vec3 phase;varying mediump vec4 life;uniform float height,cap,clock;
+   void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    gl_Position=projectionMatrix*p;
+    float a=phase.z+clock*.43;
+    life=vec4(cos(a),sin(a),phase.z,phase.y*smoothstep(.25,1.4,-p.z));
+    gl_PointSize=clamp(height*phase.x/max(.2,-p.z),1.,cap);
+   }`,
+   fragmentShader:`varying mediump vec4 life;uniform vec3 cloud;uniform float clock;uniform sampler2D grit;
+   void main(){
+    mediump vec2 uv=mat2(life.x,life.y,-life.y,life.x)*(gl_PointCoord-.5);
+    mediump float n=texture2D(grit,uv*.35+vec2(life.z,clock*.1)).r;
+    mediump float f=texture2D(grit,uv*.72+vec2(clock*.09,life.z)).r;
+    mediump float mask=1.-smoothstep(.03,.51,length(uv)+.23*(n-.42)+.12*(f-.38));
+    gl_FragColor=vec4(cloud*(.76+.34*n+.22*uv.y),mask*mask*life.w*(.34+n+f));}`})
   const dots=this.dots=new T.Points(g,mat);dots.frustumCulled=false;dots.renderOrder=1100;scene.add(dots)
   const r=new T.BufferGeometry()
   this.path=attrib(r,'position',6*340,3);this.uv=attrib(r,'tread',6*340,3)
@@ -78,10 +82,13 @@ export class Trails{
   }
   if(this.puffs.length>168)this.puffs.splice(0,this.puffs.length-168)
   if(this.lines.length>340)this.lines.splice(0,this.lines.length-340)
+  // Several overlapping slides can cover the same pixels dozens of
+  // times. Preserve the plume, cap each puff's area near the camera.
+  this.u.cap.value=height*(menu?.46:cheap?clamp(1.36/Math.sqrt(this.puffs.length+1),.162,.32):.46)
   let n=0
   for(let a of this.puffs){
    a.age+=dt;const f=a.age/a.life
-   if(f>=1||s-a.z>25)continue
+   if(f>=.91||s-a.z>25)continue
    this.puffs[n]=a
    a.vx+=dt*(Math.sin(t*4+a.seed)*1.38-a.vx*1.24);a.vz*=Math.exp(-1.74*dt)
    a.x+=a.vx*dt;a.y+=dt*(a.vy+.66*f);a.z+=a.vz*dt
@@ -89,7 +96,7 @@ export class Trails{
    this.q.setXYZ(n++,scale*(.29+2.07*Math.sqrt(f)),a.weight*(1-f)**2.1*clamp(a.age*20),a.seed)
   }
   this.puffs.length=n
-  if(n){this.p.needsUpdate=this.q.needsUpdate=true;this.dots.geometry.setDrawRange(0,n);this.dots.visible=true}
+  if(n){this.upload(this.p,n);this.upload(this.q,n);this.dots.geometry.setDrawRange(0,n);this.dots.visible=true}
   n=0
   for(let l of this.lines){
    l.life+=dt
@@ -104,6 +111,7 @@ export class Trails{
    n++
   }
   this.lines.length=n
-  if(n){this.path.needsUpdate=this.uv.needsUpdate=true;this.rubber.geometry.setDrawRange(0,n*6);this.rubber.visible=true}
+  if(n){this.upload(this.path,n*6);this.upload(this.uv,n*6);this.rubber.geometry.setDrawRange(0,n*6);this.rubber.visible=true}
  }
+ upload(a,n){a.clearUpdateRanges();a.addUpdateRange(0,n*a.itemSize);a.needsUpdate=true}
 }

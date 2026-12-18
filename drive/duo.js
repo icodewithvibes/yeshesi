@@ -1,5 +1,5 @@
 import {Relay} from './relay.js'
-import {apply,betweenFrames,saveHull,unseat} from './contact.js'
+import {apply,betweenFrames,saveHull,unseat,holdContact} from './contact.js'
 import {clamp,lane} from './sim.js'
 import {card,validCard,actor,pose,validPose,packTraffic,unpackTraffic,seats} from './replication.js'
 import {advertise} from './match.js'
@@ -367,7 +367,11 @@ export class Duo{
   const o=this.cars.get(slot)
   if(!o)return
   if(!this.host&&validImpulse(m.impact)&&Number.isSafeInteger(m.id)&&m.id>this.lastHit){
-   this.lastHit=m.id;d.impulse(m.impact);return
+   this.lastHit=m.id
+   const peer=this.cars.get(m.by)
+   if(peer&&m.impact[7]>0)holdContact(d,peer,m.nx,m.nz,true)
+   d.impulse(m.impact,peer?.slot)
+   return
   }
   if(this.host&&validImpulse(m.tap)&&Number.isInteger(m.car)){
    const t=d.traffic[m.car]
@@ -452,6 +456,8 @@ export class Duo{
   ;[d.s,d.x,d.v]=this.space(this.slot,o)
   d.start=d.s-traveled;d.clear();this.splitTime=0
   d.sliding=d.spin=d.spinRate=d.steer=d.lateralG=d.lat=d.yaw=d.roll=0
+  d.releaseMount();d.pulse=d.shake=d.force=d.impact=d.kick=d.kickRate=d.bounce=d.bounceRate=0
+  d.crashAt=-10
   for(const t of d.traffic){t.passed=t.s<=d.s;t.min=9;t.whoosh=t.passed}
   this.ui.status('REGROUPED')
  }
@@ -462,11 +468,14 @@ export class Duo{
   if(lock&&now<lock.until)return
   const hit=betweenFrames(a,b,dt,!lock||now>=lock.next)
   if(!hit)return
-  const send=(o,q)=>{
-   if(o===this.d)o.impulse(q)
-   else if(o.channel?.open)o.channel.send({impact:q,id:++this.hitSeq,epoch:this.epoch})
+  const send=(o,q,other,sign)=>{
+   if(o===this.d){
+    if(q[7]>0)holdContact(o,other,hit.nx,hit.nz,true)
+    o.impulse(q,other.slot)
+   }else if(o.channel?.open)o.channel.send({impact:q,id:++this.hitSeq,epoch:this.epoch,
+    by:other===this.d?0:other.slot,nx:sign*hit.nx,nz:sign*hit.nz})
   }
-  send(a,hit.a);send(b,hit.b)
+  send(a,hit.a,b,1);send(b,hit.b,a,-1)
   const rtt=Math.max(this.links.get(a.channel)?.ping||0,this.links.get(b.channel)?.ping||0)
   this.locks.set(key,{until:now+clamp(rtt+68,95,360),next:hit.speed>.32?now+460+Math.min(1,hit.speed/20)*420:lock?.next||0})
  }
@@ -491,6 +500,20 @@ export class Duo{
    saveHull(d)
    for(const o of d.remotes){if(o.uncertain)o.lastHull=null;else saveHull(o)}
   }else{
+   // Preview contact only on a crossing. Keep the remote's simulation
+   // position untouched until the host sends the authoritative impulse.
+   if(!d.away){
+    for(const o of d.remotes){
+     if(!o.pending&&!o.away&&!o.uncertain&&!o.stale&&!o.discontinuous&&
+        Math.abs(o.s-d.s)<6.2+Math.min(span,.1)*150&&Math.abs(o.x-d.x)<5&&
+        (!o.guard||d.age<o.guard.at||d.age>o.guard.until+.18)){
+      const touch=betweenFrames(d,o,span)
+      if(touch&&touch.speed>.32)holdContact(d,o,touch.nx,touch.nz)
+     }
+     if(o.uncertain)o.lastHull=null;else saveHull(o)
+    }
+    saveHull(d)
+   }
    const lead=this.cars.get(0)
    // A correction or a pause can leave a single old packet far away.
    // Only regroup when the pack has actually separated.

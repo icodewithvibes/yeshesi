@@ -190,7 +190,7 @@ export function truckInstruments(cabin,d,v){
   const gap=t.s-d.s,y=286-gap*2.74
   if(y<44||y>376)return
   const w=t.width*(41+y*.077)
-  trafficGlyph(g,road(t.x,y),y,w,friend?1:t.brake>.1?2:0)
+  trafficGlyph(g,road(t.x,y),y,w,friend?1:t.brake>.1?2:0,t.model)
  }
  for(const t of d.traffic)marker(t,false)
  for(const o of d.remotes||[])if(!o.away&&!o.pending&&!o.stale)marker(o,true)

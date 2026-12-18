@@ -1,4 +1,4 @@
-import {chassis,crush,apply,solve,settle,unseat,edge} from './contact.js'
+import {mass,chassis,crush,apply,solve,settle,unseat,edge} from './contact.js'
 import {buildStats} from './upgrades.js'
 export const clamp=(v,lo=0,hi=1)=>Math.max(lo,Math.min(hi,v))
 export const approach=(x,y,k,dt)=>x+(y-x)*(1-Math.exp(-dt*k))
@@ -57,6 +57,12 @@ export class Drive {
   if(kit.speed!==1)this.car={...this.car,limit:this.car.limit*kit.speed}
   this.tank=kit.tank;this.jet=0;this.spool=0;this.firing=false;this.refillAt=0;this.depleted=false
   Object.assign(this,chassis(c.car),{wallTime:0,impactX:0,impactZ:0,impactTurn:0,bounce:0,bounceRate:0,hitX:0,lateralG:0,assist:0})
+  const tall=c.car===6||c.car===15||c.car===3
+  // The same contact on a tall, heavy body takes longer to settle than
+  // on a low track car. Actual momentum transfer is handled by contact.js.
+  this.frequency=clamp((tall?.91:1.035)*Math.pow(1610/(mass[c.car]*kit.weight),.17),.826,1.18)
+  this.lever=tall?1.19:this.half<2.22?.89:1
+  this.releaseMount()
   this.start=c.start*576+64
   Object.assign(this,{s:this.start,x:lane(1),v:29,lat:0,steer:0,roll:0,yaw:0,rpm:4600,gear:3,cut:0,
    combo:1,chain:0,ttl:0,points:0,passes:0,hits:0,bestChain:0,peak:29,close:0,
@@ -95,10 +101,13 @@ export class Drive {
   this.damage=0
   this.emit('repair')
  }
+ releaseMount(){
+  this.pushX=this.pushZ=this.pushRoll=this.rateX=this.rateZ=this.rateRoll=0
+ }
  hit(d,side,z=0,wall=false,x=-side,q=null){
   this.clear();this.hits++;this.impact=1.45;this.shake=clamp(d/21,.12,1)
   this.lateralG=0;this.assist=0
-  this.crashAt=this.age;this.hitSide=side;this.force=this.shake;this.hitZ=z;this.hitX=x;this.wall=wall
+  this.crashAt=this.age;this.hitSide=side;this.force=this.shake;this.hitZ=z;this.hitX=x;this.wall=wall;this.hitPeer=null
   // Contact impulse separates a glancing scrape from a bumper load.
   const dx=q?q[2]:side*d,dz=q?q[3]:-d*.19
   const scale=this.force/Math.max(.2,Math.hypot(dx,dz))
@@ -107,14 +116,24 @@ export class Drive {
   this.impactSpeed=this.v
   this.contactS=this.s;this.contactX=this.x
   this.pulse=((this.hits%128)<<24)|Math.round(this.force*63)|(Math.round((x+1)*31)<<6)|(Math.round((clamp(z/this.half,-1,1)+1)*31)<<12)|(Math.round((this.impactTurn+1)*15)<<18)|(+wall<<23)
-  this.kickRate+=this.impactX*(1.47+.59*this.car.steer)+this.impactTurn*.38
-  this.pitchRate+=this.impactZ*1.48-Math.abs(this.impactX)*z*.18
-  this.bounceRate+=this.force*(.43+Math.abs(this.impactTurn)*.53+Math.abs(z)*.19)
-  this.emit('hit',this.shake,-side,wall?2:Math.abs(this.impactX)>Math.abs(this.impactZ)?1:0)
+  // Apply at the actual corner of contact. The three camera mount
+  // springs retain momentum from successive hits during a pile-up.
+  const axle=clamp(z/this.half,-1,1),corner=Math.abs(x*axle)
+  const body=this.lever,weight=clamp(.83+.21*Math.abs(this.impactZ)+.13*corner,.8,1.15)
+  this.kickRate=clamp(this.kickRate+body*(this.impactX*1.84+this.impactTurn*.4-x*this.impactZ*.38),-3.55,3.55)
+  this.pitchRate=clamp(this.pitchRate+body*(this.impactZ*(1.31+.27*Math.abs(axle))-Math.abs(this.impactX)*axle*.39),-2.4,2.4)
+  this.bounceRate=clamp(this.bounceRate+this.force*(.3+.41*Math.abs(axle)+corner*.35+Math.abs(this.impactTurn)*.33),-.65,1.72)
+  this.rateX=clamp(this.rateX+this.impactX*(wall?17.4:12.7)+this.impactTurn*2.21,-19,19)
+  this.rateZ=clamp(this.rateZ+this.impactZ*weight*(10.65+this.v*.036),-17,17)
+  this.rateRoll=clamp(this.rateRoll+this.impactTurn*14.1+this.impactX*axle*2.24,-17,17)
+  this.emit('hit',this.shake,clamp(.82*x-.18*side,-1,1),wall?2:Math.abs(this.impactX)>Math.abs(this.impactZ)?1:0)
  }
- impulse(q){
+ impulse(q,peer=null){
   apply(this,q);unseat(this,q,this.cfg.wet)
-  if(q[7]>0)this.hit(q[7]*21,Math.sign(q[2])||-Math.sign(q[5]),q[6]*this.half,false,q[5],q)
+  if(q[7]>0){
+   this.hit(q[7]*21,Math.sign(q[2])||-Math.sign(q[5]),q[6]*this.half,false,q[5],q)
+   this.hitPeer=peer
+  }
   this.confine()
  }
  confine(){
@@ -138,12 +157,20 @@ export class Drive {
  }
  suspension(dt){
   settle(this,dt)
-  this.bounceRate-=dt*(211*this.bounce+12.2*this.bounceRate)
+  const f=this.frequency,step=dt*f,spring=step*f
+  if(this.pushX||this.pushZ||this.pushRoll||this.rateX||this.rateZ||this.rateRoll){
+   this.rateX-=this.pushX*212*spring+this.rateX*13.8*step
+   this.rateZ-=this.pushZ*165*spring+this.rateZ*10.8*step
+   this.rateRoll-=this.pushRoll*121*spring+this.rateRoll*9.9*step
+   this.pushX+=this.rateX*dt;this.pushZ+=this.rateZ*dt;this.pushRoll+=this.rateRoll*dt
+   if(this.age-this.crashAt>2.1)this.releaseMount()
+  }
+  this.bounceRate-=211*this.bounce*spring+12.2*this.bounceRate*step
   this.bounce+=this.bounceRate*dt
-  this.kickRate-=dt*(165*this.kick+12*this.kickRate)
+  this.kickRate-=165*this.kick*spring+12*this.kickRate*step
   this.kick+=this.kickRate*dt
   const target=.011*this.load-.025*this.brake-.009*+(this.cut>.09)
-  this.pitchRate+=dt*(156*(target-this.pitch)-14*this.pitchRate)
+  this.pitchRate+=156*(target-this.pitch)*spring-14*this.pitchRate*step
   this.pitch+=this.pitchRate*dt
  }
  driver(dt,k){

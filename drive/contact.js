@@ -85,7 +85,7 @@ export function solve(a,b,fresh=true){
   return [sign*push*nx*o.inv,sign*push*nz*o.inv,sign*fx*o.inv,sign*fz*o.inv,
     sign*(z*fx-x*fz)*o.inertia,limit((x*o.c-z*o.s)/o.w,-1,1),limit((x*o.s+z*o.c)/o.h,-1,1),severity]
  }
- return {a:delta(A,ax,az,-1),b:delta(B,bx,bz,1),speed,slide}
+ return {a:delta(A,ax,az,-1),b:delta(B,bx,bz,1),speed,slide,nx,nz}
 }
 // Remote cars update at display cadence, unlike local traffic at 100 Hz.
 // Check the path through a long frame so a fast rear-end collision cannot
@@ -129,6 +129,38 @@ export function betweenFrames(a,b,dt,fresh=true){
   return hit
  }
  return solve(a,b)
+}
+// Temporary visual constraint only. A guest may draw one or two more
+// frames with the old velocity before receiving the host impulse. Limit
+// overlap at the struck faces without changing either car's simulation,
+// transmitted pose, steering, scoring or damage.
+export function holdContact(d,o,nx,nz,confirmed=false){
+ if(!o||!Number.isFinite(nx)||!Number.isFinite(nz)||Math.abs(nx*nx+nz*nz-1)>.001)return
+ const old=o.guard
+ if(old&&d.age>=old.at&&d.age<old.until&&!confirmed)return
+ const same=old&&old.x*nx+old.z*nz>.9&&d.age>=old.at&&d.age-old.at<.34
+ o.guard={x:nx,z:nz,at:d.age,until:d.age+(confirmed?.29:.107),amount:same?old.amount:0,confirmed}
+}
+export function showContact(d,o,dt){
+ const g=o.guard
+ if(!g)return
+ if(o.uncertain||o.pending||o.stale||o.away||o.discontinuous||d.away||d.age<g.at||
+    d.age>g.until+.4||Math.abs(o.s-d.s)>14){o.guard=null;return}
+ const {x:nx,z:nz}=g,dx=o.x-d.x,dz=o.s-d.s
+ let amount=0
+ if(d.age<=g.until){
+  const A=body(d),B=body(o)
+  const along=dx*nx+dz*nz,across=dx*nz-dz*nx
+  const width=radius(A,nz,-nx)+radius(B,nz,-nx)
+  // Slide free over the last few cm instead of snagging at a corner.
+  const side=limit((width+.085-Math.abs(across))/.19,0,1)
+  amount=limit(radius(A,nx,nz)+radius(B,nx,nz)-along-.015,0,1.57+4.63*Math.abs(nz))*side
+ }
+ // Release gradually if the server saw a clean pass or the cars separate.
+ g.amount=Math.max(amount,g.amount-Math.max(.001,dt)*(5+17*Math.abs(nz)))
+ if(g.amount<=0){if(d.age>g.until)o.guard=null;return}
+ o.s+=nz*g.amount
+ o.x=limit(o.x+nx*g.amount,-7.44,7.44)
 }
 // A corner impact can exceed the tyres' restoring torque. Let angular
 // momentum carry the chassis until it can regain grip. A centered impact

@@ -157,7 +157,7 @@ function laneScreen(g,d,x,y,w,h){
   const yy=h*(.827-(t.s-d.s)/85)
   if(yy< -20||yy>h+20)return
   const size=(sx(t.x+t.width,yy)-sx(t.x-t.width,yy))*.893
-  trafficGlyph(g,sx(t.x,yy),yy,size,kind)
+  trafficGlyph(g,sx(t.x,yy),yy,size,kind,t.model)
  }
  for(const t of d.traffic)vehicle(t,t.brake>.1?2:0)
  for(const o of d.remotes||[])if(!o.away&&!o.pending&&!o.stale)vehicle(o,1)

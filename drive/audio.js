@@ -1,3 +1,4 @@
+import {impactSound} from './impact-audio.js'
 import {underground,clamp} from './sim.js'
 import {loadBank,TrafficAudio,loop,baseRate} from './flyby.js'
 const change=(p,v,t,k=.04)=>p.setTargetAtTime(v,t,k)
@@ -48,7 +49,11 @@ export class Motor{
  prepare(context){
   if(this.ready)return this.ready
   if(!context&&typeof OfflineAudioContext==='undefined')return
-  this.ready=loadBank(context||new OfflineAudioContext(1,1,24000)).then(bank=>{
+  const decoder=context||new OfflineAudioContext(1,1,24000)
+  this.contactReady=loadBank(decoder,'drive/contacts.ogg',27).then(bank=>{
+   this.contacts=bank;return true
+  },()=>false)
+  this.ready=loadBank(decoder).then(bank=>{
    this.bank=bank;return true
   },()=>{this.fallback=true;return false})
   return this.ready
@@ -153,16 +158,7 @@ export class Motor{
   }
   // Keep a fail-soft pass if the bank could not decode on this device.
   if(name==='pass'&&!this.bank&&Math.abs(a)<7)this.burst((920+9*b)*variety,147,clamp(b/64,.08,.6)*(1-Math.abs(a)/8),clamp(19/b,.28,.79),-Math.sign(a)*.82)
-  if(name==='hit'){
-   const metal=kind===2?1.61:kind===1?1.29:.88
-   this.accent(26,metal*variety,.47,1.46*a,.305,b*.86)
-   this.accent(26,.67,.34,.82*a,.47,b*-.32,.078)
-   if(kind&&a>.16)this.accent(27,1.61,.61,.32*a,.71,b*.69,.033)
-   this.burst(240*variety,43,1.56*a,.53,b*.32);this.burst(2250,146,.73*a,.32,b*.76)
-   this.burst(6200,810,.28*a,.82,b*.9);this.burst(118,52,1.6*a,.69)
-   if(kind===2||kind===1)this.burst(kind===2?3600:1950,364,.48*a,.47+.76*a,b*.84,.022)
-   if(a>.38)for(let i=0;i<3+Math.round(a*3);i++)this.burst(1200+Math.random()*6600,210+Math.random()*1900,(.07+Math.random()*.21)*a,.047+Math.random()*.121,b*(.3+Math.random()*.6),.073+.071*i+Math.random()*.06)
-  }
+  if(name==='hit'||name==='nearbyHit')impactSound(this,a,b,kind,name==='nearbyHit')
  }
  mute(){
   if(!this.ctx)return
@@ -197,6 +193,7 @@ export class Motor{
   const t=this.ctx.currentTime,v=Math.abs(d.v)/86,l=d.load,r=d.rpm/60,order=d.car.voice
   const id=this.model=d.cfg.car,inside=!d.cfg.formula&&underground(d.s)
   this.wet=d.cfg.formula||inside?0:[0,.65,.89,.06,1][d.cfg.wet]||0
+  this.speed=Math.abs(d.v);this.cabin=cockpit
   const mechanical=d.car.ev?0:(id===9||id===6||id===7?1:0)
   const cabin=cockpit?.68:1,jet=d.jet||0
   change(this.master.gain,volume*.86,t)
