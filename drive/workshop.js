@@ -128,7 +128,7 @@ export function upgradePanel(root,cfg,career,changed,preview){
     key==='power'||key==='turbo'?old[0]+' → '+next[0]+' HP   ·   '+old[2]+' → '+next[2]+(cfg.units?' km/h':' mph'):
     key==='light'?old[1]+' → '+next[1]+' kg   ·   '+to+'% lighter':
     from+'% → '+to+'% '+p.unit+'   ·   '+names(p)+' '+numeral[choice]
-   changed(cost);render('[data-stage="'+choice+'"]',current)
+   changed(cost,key);render('[data-stage="'+choice+'"]',current)
    const confirm=root.querySelector('#install')
    confirm.classList.add('purchased')
    confirm.innerHTML='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m3 10 4 4 10-10"/></svg>Installed'+(cost?' · '+fmt(cost)+' CR paid':choice?' · Owned':' · Stock')

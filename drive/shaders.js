@@ -238,9 +238,16 @@ void main(){
 #ifdef VEHICLE
  if(seatCamera>.5&&hero>.5&&tc.y< -3.)discard;
  if(inspection.w>0.&&hero>.5&&inStudio>.5){
-  vec3 at=abs(local-inspection.xyz)/bounds;
-  vec3 edge=at-vec3(inspection.w-.141);
-  if(length(max(edge,0.))<.141)discard;
+  vec3 offset=local-inspection.xyz;
+  if(bounds.x<0.){
+   // A wheel opening follows the tire, with extra space only above the
+   // upright when a spring and damper are being changed.
+   offset.y-=clamp(offset.y,0.,max(0.,bounds.y-bounds.z));
+   if(abs(offset.x)<-bounds.x&&length(offset.yz)<bounds.z*inspection.w)discard;
+  }else{
+   vec3 edge=abs(offset)/bounds-vec3(inspection.w-.205);
+   if(length(max(edge,0.))<.205)discard;
+  }
  }
 #endif
  float alpha=1.;

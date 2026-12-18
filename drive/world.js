@@ -364,13 +364,15 @@ export class Road {
   // Compile the five collision and tyre materials while the linear road
   // target is active. Neither driver should link a shader at first contact.
   const incidents=[this.impact.trails,this.impact.broken,this.impact.smoke,this.trails.dots,this.trails.rubber]
-  const driving=[...incidents,this.track[0],new T.Mesh(this.track[0].geometry,this.fastRoads[0]),new T.Mesh(this.track[0].geometry,this.fastRoads[1]),new T.Mesh(this.simple[0].geometry,this.silhouetteSurface()),this.models[0],this.distant.mesh,this.footprints.mesh].map(m=>this.r.compileAsync(m,this.cam,this.scene))
+  const assembly=this.installation.primer()
+  const driving=[assembly,...incidents,this.track[0],new T.Mesh(this.track[0].geometry,this.fastRoads[0]),new T.Mesh(this.track[0].geometry,this.fastRoads[1]),new T.Mesh(this.simple[0].geometry,this.silhouetteSurface()),this.models[0],this.distant.mesh,this.footprints.mesh].map(m=>this.r.compileAsync(m,this.cam,this.scene))
   this.r.setRenderTarget(null)
   await Promise.all([program,...driving])
   // ANGLE can still create the backend pipeline and bind vertex buffers on
   // first draw after compileAsync succeeds. Issue the actual primitives on
   // the offscreen 1x1 scene target once, before anyone touches the road.
   const prime=new T.Scene()
+  prime.add(assembly)
   for(const item of incidents){
    const copy=item.clone(false)
    copy.visible=true;copy.position.z=-3
@@ -380,6 +382,7 @@ export class Road {
   this.r.setRenderTarget(this.lens.target)
   this.r.render(prime,this.cam)
   this.r.setRenderTarget(null)
+  assembly.geometry.dispose()
   // A slow mesh can finish during program linking. Resolve the actual
   // selection after the last await so that full detail always replaces it.
   this.rebuild()

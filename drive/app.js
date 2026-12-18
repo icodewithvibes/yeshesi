@@ -291,9 +291,13 @@ function trim(show){
  for(const b of ui.querySelectorAll('[data-page]'))b.onclick=()=>{group=+b.dataset.page;trim(true);ui.querySelector('[data-page="'+group+'"]').focus({preventScroll:true})}
  const target=ui.querySelector('.parts')
  if(group===4)paintPanel(target,cfg,()=>{save();paintInfo()})
- if(group===5)upgradePanel(target,cfg,career,charge=>{
+ if(group===5)upgradePanel(target,cfg,career,(charge,key)=>{
   if(charge)lounge.play('buy')
-  d.reset();road.rebuild();save();updateMenu();paintInfo(charge)
+  d.reset()
+  // Only the active wing changes exterior geometry. Tire and rotor
+  // upgrades are uniforms, the other parts live in the drivetrain.
+  if(key==='aero')road.rebuild()
+  save();updateMenu();paintInfo(charge)
  },(title,key,choice,current,removed)=>{
   $('workshopMark').textContent=title
   const toggle=$('partView'),replay=$('replayPart')

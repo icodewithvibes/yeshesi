@@ -34,8 +34,11 @@
 #custom .partTabs button:is(:hover,:focus-visible){background:#ffffff0a;color:white}
 #custom .partTabs button[aria-pressed=true]{background:linear-gradient(#f7fbff25,#d7e5fd07);box-shadow:inset 0 1px #ffffff52;color:#f9fbff}
 #custom .partTabs button[aria-pressed=true]:after{content:'';position:absolute;bottom:-13px;width:76%;height:2px;background:linear-gradient(90deg,#fff0,#e1ecff 32%,white 50%,#e1ecff 68%,#fff0);box-shadow:0 1px 12px #d7eaff65}
-#custom .parts{width:100%;animation:yh-part .34s var(--yta-ease)}
-@keyframes yh-part{from{opacity:.2;transform:translateY(5px);filter:blur(1.6px)}}
+/* Keep the glass on the outer shell. A changing blur on the scrollable
+   inner layer stalled compositing for up to 250 ms in Chrome. */
+#custom .parts{width:100%;animation:yh-part .29s var(--yta-ease)}
+@keyframes yh-part{from{opacity:.32;transform:translate3d(0,5px,0)}}
+@media(prefers-reduced-motion:reduce){#custom .parts{animation:none}}
 #custom .actions{display:flex;gap:6px;align-items:center;margin-top:11px}
 #custom .actions button{padding:10px 5px;min-height:36px;flex:1;border-radius:12px;letter-spacing:-.01em}
 #custom .actions .primary{flex:1.6;background:linear-gradient(#fff,#cbd1dd);color:#101115;font-weight:620}
