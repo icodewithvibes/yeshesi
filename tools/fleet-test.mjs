@@ -9,7 +9,8 @@ import {chassis} from '../drive/contact.js'
 const inches=[
  [189.8,76.5,67.9,114.7],[188.3,74.7,52.4,110.7],[182.3,76.1,48.6,107.2],
  [201,78.3,57.6,120],[178.5,74.8,50.9,96.5],[196.7,76.8,58.6,115.3],
- [185.4,74.6,53.9,109.4],[178.9,80.2,47.7,106.7],[197.7,78.2,56.3,116.5]
+ [185.4,74.6,53.9,109.4],[178.9,80.2,47.7,106.7],[197.7,78.2,56.3,116.5],null,
+ [190.75,79.92,47.64,106.3],[183.7,77.17,44.53,110.24],[187.25,80.75,42,105.2]
 ]
 function near(a,b,epsilon=1e-5){
  assert(Math.abs(a-b)<epsilon,'Expected '+a+' to match '+b+' within '+epsilon)
@@ -18,7 +19,8 @@ const original=globalThis.fetch
 globalThis.fetch=async path=>new Response(readFileSync(new URL('../'+path,import.meta.url)))
 let checks=0
 try{
- for(let id=6;id<=14;id++){
+ for(let id=6;id<inches.length+6;id++){
+  if(!inches[id-6])continue
   const d=fitted[id],{width,half}=chassis(id)
   const measures=[2*half,2*width,d.H,d.rear-d.front]
   inches[id-6].forEach((v,i)=>near(measures[i],v*.0254))
@@ -79,7 +81,7 @@ try{
       }
       if(mat===47||mat===48)badges++
       if(uv.getX(j)<3){
-       if(mat===25&&position.getY(j)<.35&&position.getZ(j)>d.rear)exhaust++
+       if(mat===25&&Math.abs(position.getY(j)-(d.outletY??.237))<.107&&position.getZ(j)>d.rear)exhaust++
        continue
       }
       const z=uv.getX(j)-5,hub=uv.getY(j),a=+(z>0)
@@ -93,7 +95,7 @@ try{
       patch[2]=Math.max(patch[2],y)
      }
      assert.equal(lamps,16)
-     assert.equal(badges,traffic?0:12)
+     assert.equal(badges,traffic?0:id===10?8:12)
      assert.equal(exhaust>0,id!==14)
      patches.forEach(([n,y,top],k)=>{
       assert(n>100);near(y,0,.006);near(top,2*d.radius[k%2],.006)
@@ -104,4 +106,4 @@ try{
   }
  }
 }finally{globalThis.fetch=original}
-console.log('Nine wheelbases, identity, seat materials, lights, badges, exhausts and four tire contacts passed on '+checks+' builds')
+console.log('Twelve wheelbases, identity, seat materials, lights, badges, exhausts and four tire contacts passed on '+checks+' builds')

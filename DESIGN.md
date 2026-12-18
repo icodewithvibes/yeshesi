@@ -1,6 +1,38 @@
 # YesHesi · Pacific Loop
 
-## Production brief
+## Current build
+
+The [player guide](README.md) covers the current roster, settings and controls. The earlier build notes below document the changes that led here.
+
+### Night lighting
+
+The road and car shaders share a metric lamp layout. Window brightness comes from each elevation. Cold office glass can reflect the moving sky while warm interior lights illuminate the façades. Streetlight reflections use the height and spacing of the actual fixture rows. The hood transitions through the same tunnel entrances as the environment. Lamps on passing vehicles add color to the body. Taillight streaks respond to surface water and brake pressure. Contact, light pools and spray are instanced together.
+
+The sky uses a view-dependent dome and a second cloud layer driven by wind, distance travelled and storm intensity. The skyline has slower parallax than roadside structures. New sky, tower, canopy and grandstand artwork, and eight independent livery prints, were made with Image Gen for this build. The launch reel is a capture of the game. Lobby photos, gauges and time displays are kept separate from art.
+
+Chromebook and Adaptive schedule the mirror, reflection probe and wet road on different frames. Cars in secondary views need only a silhouette. Most of the cabin uses two consolidated groups for the fixed fittings and steering assembly. Trim grain lives on separate mipmapped texture layers and each panel retains its own color, gloss and specular response. The driver instruments and mirror stay independent. A highlight curve keeps white paint below clipping. The final image uses the adjacent samples to resolve the roofline separately from the peripheral speed blur.
+
+The main view reuses up to 22 slots for distant undamaged traffic. Each slot stores the car silhouette once. The renderer updates the transforms, paint and lamps every frame. When the depth order changes it writes the sorted indices for the same geometry so the glass still blends from back to front. An impact or a close car switches to an individual draw.
+
+The adaptive budget looks at sustained frame rate. A single long compilation frame doesn't force a lower resolution. The frame counter and benchmark keep the full interval. Both driving and map positions advance together between simulation ticks and revert together before the next physics step.
+
+The rear image in the cabin uses the road renderer's display color directly. The mirror estimates surface glare from the top of the same view on wet roads. The moving wheels and machined exhaust tips share vertex rings across sectors, keeping their hard edges and removing zero-area triangles at the hubs.
+
+### Traffic and multiplayer
+
+[Traffic 2.0](https://nohesi.gg/garage/huge-traffic-2-0-update-1-v3vx3gh) informed the yielding, following and overtake behavior. Each driver in YesHesi checks available lanes on a staggered clock. Wrecks, closing speed, indicator lead time and possible conflicts with simultaneous mergers affect the decision. Steering edges are queued against the 100 Hz highway simulation. The top map shares the rendered cars’ longitudinal and lateral positions and the contact hull dimensions.
+
+Up to six guests connect to one highway host. Pose packets carry timestamps and sequence numbers. Clients interpolate a short history, estimate movement across short gaps and skip stale cars in collision checks. A regroup starts a new motion history. Between slow display frames the host checks the path of a closing car to keep a bumper hit from turning into a missed impact. A packed traffic update costs 17 bytes per vehicle before transport encoding. Player names and visual options travel with the roster. A solo driver can upgrade to a room without restarting the run. Invitations and the public match queue expire separately from the active session.
+
+### Road cars and Formula
+
+The three additional road cars are original interpretations informed by the [Jesko Absolut specifications](https://www.koenigsegg.com/technical-specifications-jesko-absolut), [Venom F5 specifications](https://www.ultimatecarpage.com/spec/8081/Hennessey-Venom-F5.html) and [Tuatara specifications](https://sscnorthamerica.com/model/tuatara). Top speeds, tuning, steering, collision deformation and synthesized sound are game parameters. The 911 Turvo S has reworked fenders, inset four-point lighting and a shaped rear valance. Each car keeps its save slot across display-name changes.
+
+The circuit is an original 3D interpretation of [Monza](https://www.formula1.com/en/information/italy-autodromo-nazionale-monza.FiJN1jnQlRLeHqOxIt13m) using a [licensed centerline](drive/CIRCUIT-LICENSE.txt). Drivers control their own heading. Surface, camber, load and speed feed grip and braking. The CPU pilot has its own target line, braking and passing strategy. The four open-wheel designs draw on the [FIA regulations](https://api.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_c_technical_-_iss11_-_2025-02-26.pdf#page=11) and the [MCL40](https://www.mclaren.com/racing/formula-1/2026/mcl40-launch/), [W17](https://www.mercedesamgf1.com/news/mercedes-amg-f1-2026-challenger-w17-revealed) and [RB22](https://www.redbullracing.com/int-en/races/season-launch-2026/season-launch-2026-recap) reveals. All geometry and liveries were made for this game.
+
+The circuit projects the grandstands, trusses, barriers and actual tree silhouettes along a common sun direction. A single-channel texture stores the result on first entry. The road and four Formula liveries use that texture at their own world positions. Each car's existing underbody pass also projects its tires, sidepods and wings over the surface. The shadow follows the banking and fades when scenery already blocks the sun.
+
+## Earlier production brief
 
 Build an original highway driving game that opens in a browser and still plays with the network disabled. The first screen is a working showroom. Give the player a clear view of their car, fast switching across sixteen distinct silhouettes, and a single Drive action. Remember each car’s paint, finish, livery, accents, badges, wheels, glass tint and spoiler. Keep the Wackhawk, Dinero, Hellcat and Vivet recognizable through proportions and detail even with all marks switched off.
 

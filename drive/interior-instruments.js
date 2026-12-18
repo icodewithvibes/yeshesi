@@ -1,12 +1,13 @@
 import {clamp,specs,mod,lane,zone,districts} from './sim.js'
+import {dashboardSong} from './radio.js'
 import {trafficGlyph} from './radar.js'
 
 // Display artwork is built once per car/units change. The instrument cover,
 // bezels, dial wells and screens themselves are meshes in interiors.js.
 const tau=Math.PI*2
 const ice='#c4daef',white='#f4f7fa',muted='#99a7b7'
-const faceColor=['#bedcff','#f6f8ff','#f0f4ff','#f1f4fa','#eeece6','#ebf0ff','#f0e4cd','#e5dbc8','#deecf6']
-const gaugeColor=['#b32525','#343942','#222a32','#8e0e1c','#32373d','#253445','#a33023','#172027','#132130']
+const faceColor=['#bedcff','#f6f8ff','#f0f4ff','#f1f4fa','#eeece6','#ebf0ff','#f0e4cd','#e5dbc8','#deecf6',null,'#dbe4ee','#c4d8ea','#f2f4ff']
+const gaugeColor=['#b32525','#343942','#222a32','#8e0e1c','#32373d','#253445','#a33023','#172027','#132130',null,'#2b333c','#1e252f','#2c2329']
 const ticks=(g,x,y,r,start,end,color,weight)=>{
  g.beginPath();g.strokeStyle=color;g.lineWidth=weight;g.arc(x,y,r,start,end);g.stroke()
 }
@@ -40,10 +41,10 @@ function face(g,id,x,y,r,value,segments,name){
  label(g,name==='RPM'?'× 1000':name,x,y+.44*r,16,muted,590)
 }
 export function makeCluster(cabin,id,display,metric){
- const main=cabin.readout=display(828,318)
+ const main=cabin.readout=display(828,318,.72)
  const texture=document.createElement('canvas');texture.width=828;texture.height=318
- const g=texture.getContext('2d')
- const type=id===14?'electric':id===8||id===11?'display':id===10||id===13?'single':'twin'
+ const g=texture.getContext('2d',{alpha:false})
+ const type=id===14?'electric':id===8||id===11||id>=17?'display':id===10||id===13||id===16?'single':'twin'
  const top=metric?(id===13?500:360):(id===13?300:220)
  gradient(g,828,318,'#0c1017','#020509')
  if(type==='twin'){
@@ -74,7 +75,7 @@ export function makeCluster(cabin,id,display,metric){
  }else{
   gradient(g,828,318,'#182534','#050a12')
   label(g,'P O W E R',685,116,21,muted)
-  label(g,'V O L T   S',148,92,23,ice)
+  label(g,'M O D U L   S',148,92,23,ice)
  }
  const cast=g.createLinearGradient(125,0,438,318)
  cast.addColorStop(0,'#9aaec313');cast.addColorStop(.57,'#e7f0fc08');cast.addColorStop(.58,'#e7f0fc00')
@@ -139,7 +140,7 @@ function instruments(cabin,d,v){
   label(g,kW+' kW',685,183,43,white,540,190)
   fill(593,220,184,(kW/761+.17)/1.17,ice)
  }
- cabin.readout.map.needsUpdate=true
+ cabin.readout.upload()
 }
 
 function laneScreen(g,d,x,y,w,h){
@@ -159,7 +160,7 @@ function laneScreen(g,d,x,y,w,h){
   trafficGlyph(g,sx(t.x,yy),yy,size,kind)
  }
  for(const t of d.traffic)vehicle(t,t.brake>.1?2:0)
- if(d.remote)vehicle(d.remote,1)
+ for(const o of d.remotes||[])if(!o.away&&!o.pending&&!o.stale)vehicle(o,1)
  const yy=.827*h
  g.translate(sx(d.x,yy),yy);g.rotate(d.yaw+d.spin);g.fillStyle='#a8dafe';g.strokeStyle=white;g.lineWidth=2.6
  g.beginPath();g.moveTo(0,-15);g.lineTo(13,11);g.lineTo(0,7);g.lineTo(-13,11);g.closePath();g.fill();g.stroke();g.restore()
@@ -167,11 +168,9 @@ function laneScreen(g,d,x,y,w,h){
 
 function consoleScreen(cabin,d){
  const id=d.cfg.car,g=cabin.screen.g,car=specs[id]
- const W=g.canvas.width,H=g.canvas.height
+ const W=cabin.screen.upload?584:g.canvas.width,H=cabin.screen.upload?296:g.canvas.height
  g.save();g.scale(W/584,H/296)
  gradient(g,584,296,'#17202e','#070c14')
- const title=document.querySelector('#radioDock:not([hidden]) strong')?.textContent
- const artist=title&&document.querySelector('#radioDock .songInfo small')?.textContent
  const region=districts[zone(d.s)]
  const distance=(Math.max(0,d.s-d.start)/(d.cfg.units?1000:1609.344)).toFixed(1)+(d.cfg.units?' km':' mi')
  if(d.parked){
@@ -187,12 +186,13 @@ function consoleScreen(cabin,d){
   laneScreen(g,d,0,52,270,244)
   label(g,region,15,34,24,white,590,425,'left')
   label(g,distance,562,34,22,muted,540,158,'right')
-  label(g,title||car.name,294,101,29,white,560,267,'left')
+  if(!dashboardSong(g,282,56,292,229)){
+  label(g,car.name,294,101,29,white,560,267,'left')
   // These clusters already show numeric RPM or power. Use the slower
   // centre screen for lateral acceleration, sampled from the tire model.
-  const meter=id===8||id===13||id===14
+  const meter=id===8||id===13||id===14||id>=16
   const lateral=d.lateralG/9.81
-  label(g,artist||(meter?'Cornering force':'Engine speed'),294,136,20,muted,530,267,'left')
+  label(g,(meter?'Cornering force':'Engine speed'),294,136,20,muted,530,267,'left')
   label(g,meter?Math.abs(lateral).toFixed(2)+' g':Math.round(d.rpm/10)*10+' RPM',294,199,42,white,610,259,'left')
   const n=meter?clamp(lateral/2,-1,1):clamp(d.rpm/8000)
   for(let k=0;k<26;k++){
@@ -202,11 +202,12 @@ function consoleScreen(cabin,d){
   }
   if(meter)stroke(g,422,211,422,231,white,2)
   label(g,d.points.toLocaleString('en-US')+' pts',294,268,24,muted,580,247,'left')
+  }
  }
  const glass=g.createLinearGradient(70,60,537,269)
  glass.addColorStop(0,'#e7f3ff19');glass.addColorStop(.38,'#e7f3ff09');glass.addColorStop(.383,'#e7f3ff00')
  g.fillStyle=glass;g.fillRect(0,0,584,296)
- g.restore();cabin.screen.map.needsUpdate=true
+ g.restore();if(cabin.screen.upload)cabin.screen.upload();else cabin.screen.map.needsUpdate=true
 }
 export function refreshCabin(cabin,d,v){
  const cheap=d.cfg.quality===1
@@ -220,7 +221,7 @@ export function refreshCabin(cabin,d,v){
  if(changes||d.age-cabin.lastText>(cheap?.079:.044)||cabin.lastText<0||v!==cabin.lastV||d.gear!==cabin.lastGear){
   instruments(cabin,d,v);cabin.lastText=d.age;cabin.lastV=v;cabin.lastGear=d.gear
  }
- if(cabin.screen&&(changes||d.age-cabin.lastScreen>(cheap?.157:.087)||cabin.lastScreen<0)){
+ if(cabin.screen&&(changes||d.age-cabin.lastScreen>(cheap?.157:.087)||cabin.lastScreen<0)&&(!cheap||cabin.lastText!==d.age||changes||d.age-cabin.lastScreen>.2)){
   consoleScreen(cabin,d);cabin.lastScreen=d.age
  }
 }

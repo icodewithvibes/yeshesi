@@ -1,13 +1,15 @@
+import {trimArray,trimSurface,groupFinishes,paintFinishes} from './cabin-surfaces.js'
 import {roadCabin} from './interiors.js'
+import {dashboardSong} from './radio.js'
 import {refreshCabin} from './interior-instruments.js'
 import {truckCabin,truckInstruments} from './truck-cabin.js'
 import {badge} from './marks.js'
 import {dent} from './contact.js'
 import * as T from './three.js'
-import {specs,clamp,approach,underground,districts,zone} from './sim.js'
+import {specs,clamp,approach,districts,zone} from './sim.js'
 const pi=Math.PI
 // Consolidate stationary fittings by finish. Keep the wheel, pointers and screens independent.
-function batch(group,indexed=false,shadeFootwell=false){
+function batch(group,indexed=false,shadeFootwell=false,surface=null){
  const parts=new Map()
  for(const m of group.children.slice()){
   if(!m.isMesh||m.userData.live)continue
@@ -27,6 +29,7 @@ function batch(group,indexed=false,shadeFootwell=false){
   parts.get(m.material).push(geo)
   group.remove(m)
  }
+ const layers=surface?groupFinishes(parts,surface):null
  for(const [mat,list] of parts){
   const g=new T.BufferGeometry()
   for(const k of ['position','normal','uv']){
@@ -63,10 +66,24 @@ function batch(group,indexed=false,shadeFootwell=false){
    }
    g.setAttribute('color',new T.BufferAttribute(colors,3,true))
   }
+  if(mat===surface?.material)paintFinishes(g,layers,surface.seat)
   group.add(new T.Mesh(g,mat))
  }
 }
-function display(w,h){
+function display(w,h,stream=0){
+ if(stream){
+  // Keep the dashboard on the compositor. Reading the entire canvas
+  // back to JavaScript stalls the frame that updates a gauge.
+  const canvas=document.createElement('canvas')
+  canvas.width=Math.round(w*stream);canvas.height=Math.round(h*stream)
+  const g=canvas.getContext('2d',{alpha:false})
+  const map=new T.CanvasTexture(canvas)
+  map.colorSpace=T.SRGBColorSpace;map.generateMipmaps=false
+  map.minFilter=map.magFilter=T.LinearFilter
+  function upload(){map.needsUpdate=true}
+  g.scale(canvas.width/w,canvas.height/h)
+  return {g,map,upload,material:new T.MeshBasicMaterial({map})}
+ }
  const canvas=document.createElement('canvas');canvas.width=w;canvas.height=h
  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
  map.generateMipmaps=false;map.minFilter=T.LinearFilter
@@ -74,7 +91,7 @@ function display(w,h){
 }
 // Bake the weave, perforations and brushed alloy once. Mipmaps keep them
 // stable around the steering rim when the driver's head moves.
-function swatch(type){
+function swatch(type,atlas,layer){
  const c=document.createElement('canvas');c.width=c.height=256
  const g=c.getContext('2d'),pixels=g.createImageData(256,256)
  let seed=23934
@@ -95,6 +112,7 @@ function swatch(type){
   const j=4*(y*256+x)
   pixels.data[j]=l;pixels.data[j+1]=l;pixels.data[j+2]=l;pixels.data[j+3]=255
  }
+ for(let y=0;y<256;y++)atlas.set(pixels.data.subarray(y*1024,(y+1)*1024),(256*layer+255-y)*1024)
  g.putImageData(pixels,0,0)
  const map=new T.CanvasTexture(c)
  map.colorSpace=T.SRGBColorSpace;map.wrapS=map.wrapT=T.RepeatWrapping
@@ -155,7 +173,11 @@ function speedGlass(pane,d,dt){
 export class Cabin{
  constructor(leather,sky){
   this.skyMap=sky
-  this.trimMaps=Object.fromEntries(['weave','brushed','grip','hide','walnut','ceramic'].map(k=>[k,swatch(k)]))
+  this.roadLight={value:new T.Vector4()}
+  this.exposure={value:new T.Vector2()}
+  this.halogen=new T.Color(0xffb879)
+  this.skylight=new T.Color(0xc7ddff)
+  this.trimArray=trimArray(this,swatch)
   this.leather=leather;leather.colorSpace=T.SRGBColorSpace
   this.rear=new T.WebGLRenderTarget(448,112)
   this.eye=new T.PerspectiveCamera(70,1,.025,6)
@@ -170,19 +192,41 @@ export class Cabin{
   this.glass.children[0].frustumCulled=false
   this.last=-1;this.lastMirror=-1
  }
+ rearMaterial(){
+  return new T.ShaderMaterial({
+   // The road pass already supplies display RGB. A basic material would
+   // apply the display curve twice and leave the rear view milky at dusk.
+   uniforms:{rear:{value:this.rear.texture},route:this.roadLight},
+   vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+   fragmentShader:`varying vec2 st;
+    uniform sampler2D rear;uniform vec4 route;
+    void main(){
+     vec3 c=texture2D(rear,st).rgb;
+     // In a small mirror the broad reflected band can reuse the upper
+     // part of the rear image. Leave lanes and following cars readable.
+     float road=(1.-smoothstep(.18,.555,st.y))*(1.-smoothstep(.28,.51,abs(st.x-.5)));
+     float ripple=sin(162.*st.y+2.*sin(6.*st.x)+.89*route.x);
+     vec3 gleam=texture2D(rear,vec2(st.x+.0031*ripple,.953-st.y*.719+.018*ripple)).rgb;
+     c+=road*route.w*((.33+.057*ripple)*gleam-.371*c);
+     vec2 q=st-.5;
+     c*=vec3(.904,.958,1.)*(1.04-.39*dot(q,q));
+     gl_FragColor=vec4(c+vec3(.016,.019,.023),1.);
+    }`
+  })
+ }
  build(d){
   if(this.scene){
    const materials=new Set()
    this.scene.traverse(m=>{if(m.isMesh){m.geometry.dispose();materials.add(m.material)}})
    for(let m of materials){if(m.map&&m.map!==this.rear.texture&&m.map!==this.leather&&!Object.values(this.trimMaps).includes(m.map))m.map.dispose();m.dispose()}
   }
-  const cfg=d.cfg,id=cfg.car,classic=id===5,truck=id===15||id===3||id===6,sport=id===13||id===10||id===8||id===1||id===4
+  const cfg=d.cfg,id=cfg.car,classic=id===5,truck=id===15||id===3||id===6,sport=id>=16||id===13||id===10||id===8||id===1||id===4
   const scene=this.scene=new T.Scene(),dash=new T.Group(),wheel=this.wheel=new T.Group(),hood=this.hood=new T.Group()
   scene.add(dash,wheel,hood);this.dash=dash
   const phong=(color,shine=12,specular=0x30343b,map=null)=>new T.MeshPhongMaterial({color,shininess:shine,specular,map,side:T.DoubleSide})
   const black=phong(0x2a2b32,17,0x191b1f),leather=phong(0x7383a1,22,0x333337,this.leather)
   const trim=phong(0x444953,35,0x777c83),metal=phong(0x90959d,48,0xf5f6f9),rubber=phong(0x25272c,6,0x16171a)
-  const accent=phong([0x6388bb,0xbd2725,0x9aa9c1,0x776859,0xb43027,0x764524,0x9299a3,0xea5426,0xb32721,0xb22622,0x809eb6,0xb6b9be,0xf9a458,0x6a86b8,0xcdced1,0xa1aab7][id],29)
+  const accent=phong([0x6388bb,0xbd2725,0x9aa9c1,0x776859,0xb43027,0x764524,0x9299a3,0xea5426,0xb32721,0xb22622,0x809eb6,0xb6b9be,0xf9a458,0x6a86b8,0xcdced1,0xa1aab7,0xc9c1ae,0x3d6c9d,0xac2326][id],29)
   const muscle=id===7||id===9,wood=classic||id===3
   function grain(mat,map,scale){
    mat.map=map;mat.userData.scale=scale
@@ -199,16 +243,44 @@ export class Cabin{
   this.crush={value:new T.Vector2()}
   this.paint.onBeforeCompile=shader=>{
    shader.uniforms.bends=this.crush
-   shader.vertexShader='uniform vec2 bends;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   shader.vertexShader='uniform vec2 bends; varying vec3 bonnetPoint;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
     vec3 transformed=position;
     float depth=mix(bends.x,bends.y,smoothstep(-.02,.66,position.x))*smoothstep(1.33,2.23,-position.z);
     transformed.y+=depth*(.18+.068*sin(18.*position.z+position.x*6.)+.041*sin(14.*position.x));
-    transformed.z+=depth*.21;`)
+    transformed.z+=depth*.21;
+    bonnetPoint=(modelMatrix*vec4(transformed,1.)).xyz;`)
    shader.uniforms.bg=this.skyMap
-   shader.fragmentShader='uniform sampler2D bg;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-    vec3 reflected=reflect(-normalize(vViewPosition),normal);
+   shader.uniforms.roadLight=this.roadLight
+   shader.uniforms.exposure=this.exposure
+   shader.fragmentShader='uniform sampler2D bg; uniform vec4 roadLight; uniform vec2 exposure; varying vec3 bonnetPoint;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+    // The near-field hood has its own camera. Transform back to road
+    // coordinates so a head turn can't take the ceiling lights with it.
+    vec3 reflected=reflect(-normalize(vViewPosition),normal)*mat3(viewMatrix);
+    float tube=roadLight.z;
+    float wetness=roadLight.w;
     vec3 skyColor=texture2D(bg,vec2(.5+reflected.x*.41,.36+reflected.y*.65)).rgb;
-    outgoingLight+=.33*skyColor*skyColor;
+    vec3 lamp=mix(vec3(.81,.88,1.),vec3(1.,.617,.338),tube);
+    float distanceZ=roadLight.x-bonnetPoint.z;
+    float along=roadLight.y+bonnetPoint.x;
+    // Intersect both sets of lights, then crossfade through the portal.
+    vec2 height=vec2(7.41,4.48)/max(.14,reflected.y);
+    vec2 dx=abs(along+reflected.x*height)-vec2(6.55,6.87);
+    vec2 dz=mod(distanceZ-reflected.z*height+vec2(12.,0.),vec2(24.,8.))-vec2(12.,4.);
+    vec2 halo=1./(1.+dx*dx*.49+dz*dz*vec2(.413,.199));
+    vec2 filament=1./(1.+dx*dx*12.+dz*dz*vec2(12.,1.31));
+    vec2 light=halo*.118+filament*.79;
+    float spark=mix(light.x*(1.-exposure.y),light.y,tube)*smoothstep(.13,.35,reflected.y);
+    vec3 roof=mix(.33*skyColor*skyColor*exposure.x,vec3(.057,.034,.018),tube);
+    outgoingLight+=roof+lamp*spark*(.74+.46*wetness);
+    if(wetness>.01){
+     vec2 cells=bonnetPoint.xz*vec2(119.,93.);
+     vec2 ip=floor(cells),j=fract(ip*vec2(.1031,.1030));
+     j+=dot(j,j.yx+33.33);
+     vec2 h=fract(j*vec2(j.y+.29,j.x+.51));
+     vec2 offset=fract(cells)-.22-.56*h;
+     float bead=(1.-smoothstep(.001,.036,dot(offset,offset)))*smoothstep(.58,.98,h.y);
+     outgoingLight+=bead*wetness*(roof*.6+lamp*(.055+spark));
+    }
     #include <opaque_fragment>`)
   }
   const mesh=(group,geo,m,x=0,y=0,z=0)=>{
@@ -383,13 +455,14 @@ export class Cabin{
   block(mirror,rubber,0,.066,-.051,.038,.119,.045,.011)
   block(mirror,trim,0,0,0,.292,.087,.038,.018)
   block(mirror,black,0,0,.017,.286,.081,.018,.016)
-  mesh(mirror,new T.PlaneGeometry(.263,.064),new T.MeshBasicMaterial({map:this.rear.texture}),0,0,.033)
+  mesh(mirror,new T.PlaneGeometry(.263,.064),this.rearMaterial(),0,0,.033)
   batch(mirror)
   const bonnet=mesh(hood,new T.SphereGeometry(1,44,16),this.paint,.319,-.463,-1.642)
   bonnet.scale.set(.99,.172,.83)
   for(let s of [-1,1])pipe(hood,this.paint,.029,[.32+s*.689,-.362,-1.987],[.32+s*.598,-.321,-1.51],[.32+s*.42,-.326,-1.015])
   }
-  batch(dash,coachbuilt,coachbuilt&&id!==15);batch(wheel,coachbuilt);batch(hood,coachbuilt)
+  const finish=trimSurface(this)
+  batch(dash,coachbuilt,coachbuilt&&id!==15,finish);batch(wheel,coachbuilt,false,finish);batch(hood,coachbuilt)
   // Material instances are shared between the wheel and stationary pieces.
   // Supply a white vertex tint to fittings outside the footwell.
   if(coachbuilt&&id!==15){
@@ -420,7 +493,7 @@ export class Cabin{
   if(d.age-this.lastText<.066&&d.age>=this.lastText&&v===this.lastV)return
   this.lastText=d.age;this.lastV=v
   const a=this.readout.g,b=this.screen.g
-  const accent=['#9cbef4','#ff9185','#a9ccff','#c2d3da','#ffe2b2','#ebbf8c','#b1caff','#f7b295','#fba898','#efb0ad','#9dc8f4','#ecf5fa','#ffc168','#aaddff','#e8f3fb','#acbace'][cfg.car]
+  const accent=['#9cbef4','#ff9185','#a9ccff','#c2d3da','#ffe2b2','#ebbf8c','#b1caff','#f7b295','#fba898','#efb0ad','#9dc8f4','#ecf5fa','#ffc168','#aaddff','#e8f3fb','#acbace','#f4f5fa','#b7ceea','#c7cee1'][cfg.car]
   const gradient=a.createLinearGradient(0,0,0,244)
   gradient.addColorStop(0,'#202b3a');gradient.addColorStop(1,'#06090d')
   a.fillStyle=gradient;a.fillRect(0,0,144,244);a.textAlign='center'
@@ -452,7 +525,7 @@ export class Cabin{
    b.fillStyle=color;b.beginPath();b.roundRect(roadX(x,y)-w/2,y-w*.78,w,w*1.56,4);b.fill()
   }
   for(const t of d.traffic)marker(t.x,t.s,t.brake?'#ed7266':'#8396ac')
-  if(d.remote)marker(d.remote.x,d.remote.s,'#8eb9ff')
+  for(const o of d.remotes||[])if(!o.away&&!o.pending&&!o.stale)marker(o.x,o.s,'#8eb9ff')
   marker(d.x,d.s,'white');b.restore()
   b.textAlign='left';b.fillStyle='#b4c7df';b.font='bold 20px Arial'
   b.fillText(specs[cfg.car].name.toUpperCase(),252,85,242)
@@ -463,6 +536,7 @@ export class Cabin{
    b.fillRect(253+i*8.8,155,6,19)
   }
   b.fillStyle=accent;b.font='bold 24px Arial';b.fillText(d.points.toLocaleString()+' PTS',252,217,226)
+  dashboardSong(b,237,52,274,190)
   const glass=b.createLinearGradient(0,0,512,244)
   glass.addColorStop(0,'#f7fcff1c');glass.addColorStop(.48,'#c9e0ff09');glass.addColorStop(.49,'#c9e0ff00')
   b.fillStyle=glass;b.fillRect(0,0,512,244)
@@ -482,13 +556,19 @@ export class Cabin{
   }
   if(cfg.car===15)this.hood.position.set(cockpit?0:-.38,cockpit?-.204:-.144,cockpit?0:.971)
   else this.hood.position.set(cockpit?0:-.32,cockpit?-.16:-.109,cockpit?0:.53)
-  const tube=underground(d.s),day=cfg.light===2
-  const light=d.parked?2.19:tube?1.55:day?2.33:cfg.light===1?.91:1.42
+  const day=cfg.light===2,travel=(d.s%3456+3456)%3456
+  const q=d.parked?0:clamp((297-Math.abs(travel%1728-864))/18)
+  const tube=q*q*(3-2*q)
+  const exterior=d.parked?2.19:(day?2.33:cfg.light===1?.91:1.42)*(cfg.wet===4?.77:1)
+  const light=exterior+tube*(1.44-exterior)
+  this.roadLight.value.set(travel,d.x,tube,d.parked||!cfg.wet?0:cfg.wet===3?.34:cfg.wet===1?.75:1)
+  this.exposure.value.set(exterior/1.48,day||d.parked?1:0)
   this.sky.intensity=approach(this.sky.intensity,light,12,dt)
-  this.key.color.setHex(tube?0xffae72:0xc7ddff)
-  this.key.intensity=d.parked?3.14:light*(1.17+.64*Math.cos(d.s*pi/(tube?4:12)))
-  this.key.position.z=1.45+Math.sin(d.s*pi/12)*1.35
-  this.key.position.x=d.parked?1.16:1.8*Math.sin(d.s*pi/24)
+  this.key.color.lerpColors(this.skylight,this.halogen,tube)
+  const street=Math.cos(travel*pi/12),overhead=Math.cos((travel-4)*pi/4)
+  this.key.intensity=d.parked?3.14:light*(1.17+(day?.08:.39)*street*(1-tube)+.186*overhead*tube)
+  this.key.position.z=1.45+Math.sin(travel*pi/12)*(.94-.56*tube)
+  this.key.position.x=d.parked?1.16:1.36*Math.sin(travel*pi/24)
   this.wheel.rotation.z=-d.steer*1.13-d.yaw*.5-d.spin*.68
   if(this.needles.length){
    this.needles[0].rotation.z=-2.37-4.68*d.rpm/8000

@@ -75,7 +75,9 @@ cancel.x=lane(lead.to);cancel.v=51;lead.s=cancel.s+31
 run(cancel,40,{...k,gas:0})
 assert.equal(lead.x,lane(1));assert.equal(lead.to,1)
 console.log('Split counted once, traffic abort, unscored cruise and both timers passed')
-for(const frames of [20,26]){
+// Releasing the steering earlier stops the old 260 ms overrun. One more
+// 10 ms step at the new edge of this gap still clips the second bumper.
+for(const frames of [20,26,29,30,33]){
 const weave=new Drive({...base,car:9}),scores=[]
 weave.traffic=[];weave.x=0;weave.v=50
 weave.emit=(type,tag)=>{if(type==='score')scores.push(tag)}
@@ -85,7 +87,8 @@ for(const [distance,x] of [[10,-2.2],[34,3.7]]){
  Object.assign(car,{x,l:x<0?1:2,to:x<0?1:2,v:24,cruise:24,width:.92,half:2.2,next:99})
 }
 run(weave,61);run(weave,frames,{...k,steer:1});run(weave,80)
-assert.equal(weave.hits,frames===20?0:1);assert.equal(weave.cuts,frames===20?1:0)
+assert.equal(weave.hits,frames<30?0:1);assert.equal(weave.cuts,frames<30?1:0)
+if(frames===26)assert(weave.traffic[1].min>.3&&weave.traffic[1].min<.4)
 console.log('Hellcat controlled weave',frames,scores)
 }
 

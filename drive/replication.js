@@ -1,0 +1,170 @@
+import {readWrap,validWrap} from './vinyl.js'
+import {chassis} from './contact.js'
+import {clamp,approach,specs} from './sim.js'
+
+export const seats=7
+const integer=(n,hi)=>Number.isSafeInteger(n)&&n>=0&&n<=hi
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
+const dec=x=>Math.round(x*100)/100
+// A build is sent once at admission and with the infrequent roster.
+// Per-frame motion packets stay the same size regardless of customization.
+const palette=['rims','rimColor','polish','caliper','lamps','fiber','tint','wing','tipFinish','tips','insignia','logo','logoScale','aero']
+const defaults=[6,0x999fa8,1,0x90969d,0,0,1,0,1,0x8b959f,1,-1,100,0]
+const ceiling=[6,0xffffff,2,0xffffff,3,6,2,2,2,0xffffff,3,0xffffff,122,3]
+const inRange=(v,i)=>Number.isInteger(v)&&v>=(i===11?-1:i===12?45:0)&&v<=ceiling[i]
+const custom=cfg=>palette.map((key,i)=>{
+ const value=key==='aero'?cfg.upgrades?.aero:cfg[key]
+ return inRange(value,i)?value:defaults[i]
+})
+function appearance(payload){
+ const a=payload||defaults
+ return Object.fromEntries(palette.map((key,i)=>[key,a[i]]))
+}
+export function card(slot,cfg,profile){
+ const [driver,rank,name]=profile
+ return [slot,cfg.car,cfg.bodyColor,driver,rank,name,cfg.upgrades?.light||0,cfg.finish||0,cfg.accent??0xffffff,cfg.design||0,cfg.flip??0x5bcade,readWrap(cfg.graphics),cfg.wrapScale??100,custom(cfg)]
+}
+export function validCard(a){
+ return Array.isArray(a)&&(a.length===13||a.length===14&&Array.isArray(a[13])&&a[13].length===palette.length&&a[13].every(inRange))&&validWrap(a[11])&&integer(a[12],160)&&a[12]>=50&&integer(a[0],seats-1)&&integer(a[1],specs.length-1)&&integer(a[2],0xffffff)&&
+  typeof a[3]==='string'&&/^[a-z0-9]{8}$/.test(a[3])&&integer(a[4],6)&&typeof a[5]==='string'&&/^[a-zA-Z0-9_]{3,16}$/.test(a[5])&&
+  integer(a[6],3)&&integer(a[7],5)&&integer(a[8],0xffffff)&&integer(a[9],9)&&integer(a[10],0xffffff)
+}
+export function actor(a){
+ const [slot,id,color,driver,rank,name,light,finish,accent,design,flip,graphics,wrapScale]=a
+ return {...chassis(id),...appearance(a[13]),slot,color,driver,rank,name,finish,accent,design,flip,graphics,wrapScale,kit:{weight:1-light*.03},
+  x:0,s:0,yaw:0,roll:0,brake:0,v:0,points:0,stream:new Motion(),pending:true}
+}
+export function pose(o,rank){
+ return [dec(o.s),dec(o.x),dec(o.v),dec(o.lat),dec(wrap(o.yaw+o.spin)),dec(o.roll+(o.kick||0)*.61),dec(o.brake),o.points,o.damage>>>0,rank,+(o.jet>.25),+!!o.away,o.age!=null?(o.age-o.crashAt<.68?o.pulse:0):o.pulse||0,dec(o.pitch||0),dec(o.bounce||0)]
+}
+export function validPose(a,s){
+ return Array.isArray(a)&&a.length===15&&a.every(Number.isFinite)&&integer(a[12],2147483647)&&Math.abs(a[13])<1&&Math.abs(a[14])<1&&Math.abs(a[0]-s)<5000&&Math.abs(a[1])<8.5&&
+  a[2]>=0&&a[2]<=170&&Math.abs(a[3])<22&&Math.abs(a[4])<4&&Math.abs(a[5])<1&&a[6]>=0&&a[6]<=1&&
+  integer(a[7],999999999)&&integer(a[8],4294967295)&&integer(a[9],6)&&integer(a[10],1)&&integer(a[11],1)
+}
+// A small, timestamped history replaces chasing the latest network position.
+// Sender clocks have different origins. Estimate their offset from inter-packet
+// spacing and RTT. A late packet must never make the target run backwards.
+export class Motion{
+ constructor(){
+  this.samples=[];this.rx=-1;this.jitter=0;this.lastAt=-1;this.time=-1
+ }
+ add(p,n,stamp,now,ping,clockOffset){
+  if(!Number.isSafeInteger(n)||n<=this.rx||!Number.isFinite(stamp)||stamp<0||stamp>1e12)return false
+  const queue=this.samples,last=queue.at(-1)
+  if(last&&last.stamp>=stamp)return false
+  const measured=Number.isFinite(clockOffset)&&Math.abs(now-stamp-clockOffset)<950
+  const offset=measured?clockOffset:now-stamp-clamp(ping*.5,0,145)
+  // Never interpolate a regroup through cars between the old and new spot.
+  // A correction larger than a car length beyond the integrated motion is
+  // a new trajectory. Keep the sequence check and clock estimate intact.
+  const span=last?(stamp-last.stamp)*.001:0
+  const jump=last&&(Math.abs(p[0]-last.s-span*(p[2]+last.v)*.5)>5.8+span*16||
+                     Math.abs(p[1]-last.x-span*(p[3]+last.lat)*.5)>2.5+span*8)
+  if(!last||now-this.lastAt>1200||Math.abs(offset-this.offset)>550||jump){
+   this.cut=true
+   this.offset=offset;this.time=-1;this.jitter=0;queue.length=0
+  }else{
+   const err=(now-this.lastAt)-(stamp-last.stamp)
+   this.jitter+=.135*(Math.min(140,Math.abs(err))-this.jitter)
+   this.offset+=clamp((offset-this.offset)*(measured?.23:offset<this.offset?.17:.035),-8,4)
+  }
+  this.rx=n;this.lastAt=now
+  const [s,x,v,lat,yaw,roll,brake,points,damage,rank,jet,away,pulse,pitch,bounce]=p
+  this.current={s,x,v,lat,yaw,roll,brake,points,damage,rank,jet,away,pulse,pitch,bounce,stamp}
+  queue.push(this.current)
+  if(queue.length>10)queue.shift()
+  return true
+ }
+ sample(o,now,dt,relay=false){
+  const q=this.samples,b=this.current
+  if(!b)return
+  const wait=clamp((relay?31:8)+this.jitter*1.15,8,88)
+  const target=Math.max(this.time,now-this.offset-wait)
+  this.time=target
+  let s,x,v,lat,yaw,roll
+  if(target<b.stamp&&q.length>1){
+   let i=q.length-1
+   while(i>1&&target<q[i-1].stamp)i--
+   const a=q[i-1],c=q[i],span=c.stamp-a.stamp,t=clamp((target-a.stamp)/span)
+   const blend=t*t*(3-2*t),left=span*.001*t*(1-t)*(1-t),right=span*.001*t*t*(1-t)
+   s=a.s+(c.s-a.s)*blend+left*a.v-right*c.v
+   x=a.x+(c.x-a.x)*blend+left*a.lat-right*c.lat
+   v=a.v+(c.v-a.v)*t;lat=a.lat+(c.lat-a.lat)*t
+   yaw=a.yaw+wrap(c.yaw-a.yaw)*t;roll=a.roll+(c.roll-a.roll)*t
+  }else{
+   // Predict smoothly through brief Wi-Fi gaps, reducing lateral extrapolation
+   // first. Stop treating a stalled connection as a solid obstacle.
+   const age=clamp((target-b.stamp)*.001,0,.64)
+   const ahead=Math.min(.14,age),prev=q.at(-2)
+   const acc=prev?clamp((b.v-prev.v)*1000/(b.stamp-prev.stamp),-13,12):0
+   const turn=prev?clamp((b.lat-prev.lat)*1000/(b.stamp-prev.stamp),-21,21):0
+   v=Math.max(0,b.v+acc*ahead);lat=b.lat+turn*ahead
+   s=b.s+age*(b.v+v)*.5
+   x=b.x+(b.lat+lat)*.5*Math.min(.19,age);yaw=b.yaw;roll=b.roll
+  }
+  // Interpolate noisy measurements in the past, then advance along the
+  // smoothed tangent so a straight overtake stays aligned at highway speed.
+  const latency=Math.min(wait*.001,.062)
+  s+=v*latency
+  x+=lat*Math.min(latency,.039)
+  const first=this.cut||o.pending||o.stale||o.away&&!b.away
+  this.cut=false
+  o.discontinuous=first
+  const delta=s-o.s
+  if(first||Math.abs(delta)>32){
+   o.s=s;o.x=x;o.yaw=yaw;o.roll=roll
+  }else{
+   // Advance between packets even at low receive rates. Limit corrections
+   // relative to the frame duration, never to a fixed number of pixels.
+   const predicted=o.s+v*dt,side=o.x+lat*dt
+   const k=1-Math.exp(-(relay?18:29)*dt)
+   o.s=predicted+clamp((s-predicted)*k,-dt*23,dt*23)
+   o.x=side+clamp((x-side)*k,-dt*9,dt*9)
+   o.yaw=wrap(o.yaw+wrap(yaw-o.yaw)*(1-Math.exp(-28*dt)));o.roll=approach(o.roll,roll,23,dt)
+  }
+  o.x=clamp(o.x,-7.44,7.44);o.v=v;o.lat=lat
+  o.stale=now-this.lastAt>580;o.pending=false;o.away=!!b.away
+  o.pulse=b.pulse;o.pitch=approach(o.pitch||0,b.pitch,32,dt);o.bounce=approach(o.bounce||0,b.bounce,32,dt)
+  o.brake=b.brake;o.damage=b.damage;o.rank=b.rank;o.points=b.points;o.jet=b.jet
+ }
+}
+// One packed snapshot shared by all seats. Distances are relative to the
+// host. Sending 17 bytes per car keeps the normal traffic update under 1 KiB.
+const stride=17
+export function packTraffic(d){
+ const a=new Uint8Array(d.traffic.length*stride),v=new DataView(a.buffer)
+ let j=0
+ for(const t of d.traffic){
+  v.setInt16(j,clamp(Math.round((t.s-d.s)*25),-32767,32767))
+  v.setInt16(j+2,Math.round(t.x*1000));v.setUint16(j+4,Math.round(t.v*100))
+  a[j+6]=(t.model&15)<<4|t.color
+  v.setInt16(j+7,Math.round(wrap(t.rot+t.spin)*1000))
+  a[j+9]=(t.turn+1)|(+!!t.brake<<2)|(t.model&16);v.setUint32(j+10,t.damage)
+  v.setUint16(j+14,t.generation&65535)
+  v.setInt8(j+16,clamp(Math.round(((t.lat||0)+Math.sin(t.rot)*t.v)*10),-127,127))
+  j+=stride
+ }
+ return btoa(String.fromCharCode(...a))
+}
+export function unpackTraffic(d,payload,origin,lag){
+ if(typeof payload!=='string'||payload.length!==4*Math.ceil(d.traffic.length*stride/3))return false
+ let s
+ try{s=atob(payload)}catch{return false}
+ if(s.length!==stride*d.traffic.length)return false
+ const a=new Uint8Array(s.length),v=new DataView(a.buffer)
+ for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i)
+ for(let i=0;i<d.traffic.length;i++){
+  const t=d.traffic[i],j=i*stride,model=(a[j+6]>>4)|(a[j+9]&16),color=a[j+6]&15,speed=v.getUint16(j+4)/100
+  const x=v.getInt16(j+2)/1000,gen=v.getUint16(j+14),side=v.getInt8(j+16)/10
+  if(model>=specs.length||color>8||Math.abs(x)>8||speed>105||Math.abs(v.getInt16(j+7))>4000)continue
+  const pos=origin+v.getInt16(j)/25+speed*lag
+  if(!t.synced||t.generation!==gen||model!==t.model||Math.abs(t.s-pos)>22){
+   Object.assign(t,chassis(model),{s:pos,x,color,passed:pos<d.s,whoosh:false,min:9,hit:0,drift:0,generation:gen,synced:true})
+  }
+  t.damage=v.getUint32(j+10);t.v=speed;t.error=pos-t.s
+  t.side=side;t.targetX=clamp(x+side*lag,-7.4,7.4);t.since=0
+  t.rot=v.getInt16(j+7)/1000;t.brake=+!!(a[j+9]&4);t.turn=(a[j+9]&3)-1
+ }
+ return true
+}

@@ -14,7 +14,7 @@ export_specs(base)
 selection=next((set(map(int,arg[9:].split(','))) for arg in sys.argv if arg.startswith('--models=')),None)
 if '--truck-only' in sys.argv:selection={15}
 lens=(27,0xc1ddff)
-kinds={89:('Horizontal seat pad',0x383942),87:('Grained leather',0x292a2c),88:('Double topstitch',0x939cab),85:('Intake mesh',0x17191d),86:('Perforated hide',0x4b4b51),27:('Polycarbonate lens',0xbcd9ec),10:('Enamel',0x699dce),11:('Privacy glass',0x162535),12:('LED',0xffffff),13:('Composite',0x202227),16:('Rear lens',0xff2010),25:('Brightwork',0xa5b0bc),26:('Brake',0xff3312)}
+kinds={63:('Woven carbon',0x272930),89:('Horizontal seat pad',0x383942),87:('Grained leather',0x292a2c),88:('Double topstitch',0x939cab),85:('Intake mesh',0x17191d),86:('Perforated hide',0x4b4b51),27:('Polycarbonate lens',0xbcd9ec),10:('Enamel',0x699dce),11:('Privacy glass',0x162535),12:('LED',0xffffff),13:('Composite',0x202227),16:('Rear lens',0xff2010),25:('Brightwork',0xa5b0bc),26:('Brake',0xff3312)}
 slots={}
 for k,(name,v) in kinds.items():
  m=bpy.data.materials.new(name)
@@ -83,8 +83,23 @@ def export_shell():
  out=bytearray();style=[None]*len(pts)
  for p,mat in zip(me.polygons,styles):
   for i in p.vertices:style[i]=mat
+ assert len(pts)<=65535,(name,'exceeds unsigned short vertex limit',len(pts))
+ # Painted surfaces are sampled on the same boundary stations. Share the
+ # shading normal there while retaining the distinct Blender panel meshes.
+ smooth={}
+ if V in cars:
+  for v,(k,c) in zip(me.vertices,style):
+   if k!=10:continue
+   key=tuple(round(a*50000) for a in v.co)
+   n=v.normal
+   if key in smooth:
+    q=smooth[key]
+    smooth[key]=(q+n if q.dot(n)>=0 else q-n).normalized()
+   else:smooth[key]=n.copy()
  for v,(k,c) in zip(me.vertices,style):
-  p=v.co;n=v.normal
+  p=v.co
+  n=smooth[tuple(round(a*50000) for a in p)] if k==10 and smooth else v.normal
+  if n.dot(v.normal)<0:n=-n
   out.extend(struct.pack('<3h3b4B',*[round(x*9000) for x in (p.x,p.z,-p.y)],*[round(x*127) for x in (n.x,n.z,-n.y)],c>>16,c>>8&255,c&255,k))
  for tri in sorted(me.loop_triangles,key=lambda t:list(slots)[t.material_index] in (11,27)):out.extend(struct.pack('<3H',*tri.vertices))
  if lite:
@@ -95,11 +110,11 @@ def export_shell():
   bpy.data.objects.remove(obj,do_unlink=True)
   bpy.data.meshes.remove(me)
 
-for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo S','Falcon 69','Wackhawk','Dinero','Vivet','Hellcat','Alpen R','Avantor 6','Kaizen 35','Chicane 16','Volt S','Cyphertruck']*2):
- V=index%16;lite=index>=16
+models=["Tupra","458 Italis","Lancor Evo","Range Rovor","Boxstar S","Musteng ’69","Trackhauk","Camero","Korvette","Hellcat","911 Turvo S","RS 6 Avont","GT-X R35","Chyron","Modul S","Kybertruck","Jesco Absolut","Venon F5","Tuatera"]
+for index,name in enumerate(models*2):
+ V=index%len(models);lite=index>=len(models)
  if selection is not None and V not in selection:continue
  # Chassis family determines trim construction, variant owns the body dimensions.
- M=V if V<10 else [0,2,0,1,2,3][V-10]
  pts=[];faces=[];styles=[]
  if V in cars:
   L=sculpt.build(V,lite,pts,faces,styles,solid,tube)
@@ -110,6 +125,7 @@ for index,name in enumerate(['Kairo RS','Vesper V8','Strada 4','Atlas 8','Cielo 
   pickup(lite,pts,faces,styles,solid,tube)
   export_shell()
   continue
+ M=V
  L=[2.29,2.255,2.128,2.45,2.018,2.435,2.404,2.416,2.316,2.55][M];H=[1.345,1.16,1.422,1.746,1.24,1.31,1.683,1.334,1.235,1.479][M];W=[.963,1.005,.918,1.01,.933,.992,.972,.957,.967,1.014][M];axle=[1.37,1.365,1.264,1.483,1.198,1.444,1.458,1.407,1.359,1.526][M]
  zs=[[-1.132,-.198,.395,1.748],[-1.438,-.344,.224,1.426],[-1.096,-.29,.589,1.736],[-1.234,-.31,1.608,2.322],[-1.005,-.248,.427,.817],[-.868,-.124,.699,1.755],[-1.278,-.36,1.624,2.252],[-1.04,-.206,.59,1.777],[-1.425,-.208,.26,1.576],[-1.256,-.299,.689,1.946]][M]
  if V==10:L,H,W,axle,zs=2.278,1.291,.952,1.226,[-1.143,-.229,.182,1.878]

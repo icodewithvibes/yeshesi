@@ -1,14 +1,23 @@
+import {wrapPanel,readWrap} from './vinyl.js'
 import {highwayMap} from './radar.js'
-import {Race} from './race.js'
+import {Race,format as lapTime} from './race.js'
 import {dial,award,arrow} from './instruments.js'
-import {radioMenu,stopRadio,nextSong} from './radio.js'
+import {Requests} from './requests.js'
+import {pauseSheet,settingsUI,panelPad,menuAction} from './menus.js'
+import {carStyles,displayCars,nextCar} from './fleet.js'
+import {Budget,present,sustainedRate,measuredWindow} from './pacing.js'
+import {radioMenu,toggleRadio,nextSong,playerState,closeMusic} from './radio.js'
 import {search} from './match.js'
-import {Live,validName,named} from './live.js'
+import {Steering} from './input.js'
+import {driverNames} from './tags.js'
+import {Live,validName} from './live.js'
 import {Career,ranks} from './career.js'
 import {standings} from './standings.js'
 let storage
 try{storage=localStorage}catch{}
 const career=new Career(storage)
+import {paintPanel,tabButton,upgradePanel} from './workshop.js'
+import {buildStats} from './upgrades.js'
 import {mass} from './contact.js'
 import {Duo,roomCode,parseRoom} from './duo.js'
 import {badge} from './marks.js'
@@ -20,18 +29,20 @@ import {finishes} from './mesh.js'
 const $=id=>document.getElementById(id),body=document.body
 const live=new Live(career,$('onlineCount'))
 body.style.setProperty('--chrome','url("'+(window.media?.['drive/chrome.webp']||new URL('drive/chrome.webp',document.baseURI).href)+'")')
-const defaults={projection:0,upholstery:-1,launch:0,tipFinish:1,flameColor:0xff813d,flames:1,plume:100,polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:0,mode:0,car:10,paint:-1,finish:0,design:0,rims:3,caliper:0x90969d,wing:0,insignia:1,tint:1,bodyColor:0x181e28,accent:0xc9d1dc,rimColor:0x999fa8,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
+const defaults={graphics:readWrap(),invites:0,lyrics:0,flip:0x5bcade,projection:0,upholstery:-1,launch:0,tipFinish:1,flameColor:0xff813d,flames:1,plume:100,polish:1,fiber:0,tips:0x8b959f,smoke:0xe1e5ed,cloud:1,lamps:0,logo:-1,logoScale:100,wrapScale:100,start:0,mode:0,car:10,paint:-1,finish:0,design:0,rims:3,caliper:0x90969d,wing:0,insignia:1,tint:1,bodyColor:0x181e28,accent:0xc9d1dc,rimColor:0x999fa8,quality:0,grip:0,flow:1,density:1,camera:0,manual:0,wet:1,light:0,units:0,volume:3,fps:0}
 if(/CrOS/.test(navigator.userAgent))defaults.quality=1
 const cfg={...defaults},best={}
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('yeshesi.settings')));Object.assign(best,JSON.parse(localStorage.getItem('yeshesi.records')))}catch{}
-let duo,restoreRoad,presets={}
+let duo,requests,restoreRoad,presets={}
 try{presets=JSON.parse(localStorage.getItem('yeshesi.builds'))||{}}catch{}
-const parts=['upholstery','tipFinish','flameColor','flames','plume','polish','fiber','tips','smoke','cloud','lamps','logo','logoScale','wrapScale','caliper','insignia','bodyColor','accent','rimColor','rims','wing','tint','finish','design','paint']
-const save=()=>{try{presets[cfg.car]=Object.fromEntries(parts.map(k=>[k,cfg[k]]));localStorage.setItem('yeshesi.builds',JSON.stringify(presets));localStorage.setItem('yeshesi.settings',JSON.stringify({...cfg,...restoreRoad,...duo?.saved}));localStorage.setItem('yeshesi.records',JSON.stringify(best))}catch{}}
+const parts=['graphics','flip','upholstery','tipFinish','flameColor','flames','plume','polish','fiber','tips','smoke','cloud','lamps','logo','logoScale','wrapScale','caliper','insignia','bodyColor','accent','rimColor','rims','wing','tint','finish','design','paint']
+let portrait,portraitCar=-1,portraitDirty=true
+const save=()=>{if(body.dataset.state==='menu')portraitDirty=true;try{presets[cfg.car]=Object.fromEntries(parts.map(k=>[k,cfg[k]]));localStorage.setItem('yeshesi.builds',JSON.stringify(presets));localStorage.setItem('yeshesi.settings',JSON.stringify({...cfg,...restoreRoad,...duo?.saved,upgrades:undefined}));localStorage.setItem('yeshesi.records',JSON.stringify(best))}catch{}}
 const settings={
+ invites:['Join requests','Ask me','Off'],lyrics:['Music display','Both','Corner','Cockpit'],
  insignia:['Badges','Off','Factory','Signature','Blackout'],wing:['Spoiler','None','Ducktail','Track wing'],design:['Livery','Solid','Twin stripe','Wave','Offset','Slashes','Pinstripe','Checkered','Asymmetric','Rising belt','Ripples'],
  launch:['Free drive start','Rolling','Standing'],tipFinish:['Pipe finish','Satin','Chrome','Burnt titanium'],flames:['Backfire','Off','Short','Long'],polish:['Rim surface','Brushed','Polished','Mirror'],fiber:['Carbon fiber','Off','Hood','Roof','Wing','Hood + wing','Full kit','Full body'],lamps:['Headlights','Neutral LED','Warm white','Ice blue','Amber'],cloud:['Tire smoke','Off','Light','Dense'],
- finish:['Finish','Clear coat','Satin','Chrome'],tint:['Window tint','Light','Smoke','Deep'],
+ finish:['Finish','Clear coat','Satin','Chrome','Metallic','Pearl','Color shift'],tint:['Window tint','Light','Smoke','Deep'],
  rims:['Wheel design','Five spoke','Turbine','Split seven','Mesh','Track six','Split five','Factory'],
  mode:['Event','Free drive','Daily 90 s','Sprint 3 min','Endurance 10 min','Cruise'],
  start:['District',...districts.map(s=>s.toLowerCase().replace(/\b\w/g,x=>x.toUpperCase()))],
@@ -42,9 +53,13 @@ const settings={
  projection:['Windshield speed','On turns','Always','Off'],units:['Speed','MPH','KM/H'],volume:['Volume','Off','25%','50%','75%','100%'],fps:['Frame counter','Hidden','Show']
 }
 for(let [k,s] of Object.entries(settings))if(!s[1+cfg[k]])cfg[k]=defaults[k]
+cfg.upgrades=career.build(cfg.car).fitted
+cfg.graphics=readWrap(cfg.graphics)
 let shownKeys=false
-let race,road,d,phase='load',section='menu',last=0,timer=0,acc=0,popUntil=0,showHint=0,lastStamp=0,frames=0,fps=0,slow=0,previous=0,frameTimes=[]
+let race,road,d,phase='load',section='menu',last=0,timer=0,worst=0,acc=0,popUntil=0,showHint=0,lastStamp=0,frames=0,fps=0,previous=0,frameTimes=[]
+const budget=new Budget()
 const storm=new Storm($('rain'))
+const wheelInput=new Steering()
 const keys=new Set(),audio=new Motor(),panel=$('panel')
 const speed=v=>Math.round(v*(cfg.units?3.6:2.23694))
 const label=k=>k==='rims'&&cfg.car===15&&cfg.rims>=4?['Aero shield','Trail split'][cfg.rims-4]:k==='finish'&&cfg.car===15&&cfg.finish===1?'Brushed steel':k==='insignia'&&(cfg.car===6||cfg.car===9)?['Off','Factory','Quarter vinyl','Blackout'][cfg.insignia]:k==='wing'&&(cfg.car===3||cfg.car===6||cfg.car===11)?['None','Roof lip','Roof wing'][cfg.wing]:settings[k][cfg[k]+1]
@@ -55,8 +70,9 @@ function record(){
  if(d.points>(best[k]||0)){best[k]=d.points;save()}
 }
 function state(value){
+ if(value!=='menu')road?.installation?.clear(true)
  if(value!=='menu'&&road?.studioView)studio(0)
- phase=value;body.dataset.state=value;keys.clear();acc=0
+ phase=value;body.dataset.state=value;keys.clear();wheelInput.clear();acc=0
  if(phase!=='run')audio.mute()
  if(panel.open)panel.close()
 }
@@ -68,25 +84,24 @@ function centerCar(){
  strip.scrollLeft+=dx+(el.offsetWidth-strip.clientWidth)*.5
 }
 function updateMenu(){
+ const spec=buildStats(cfg.upgrades,cfg.car)
  body.dataset.newFleet=cfg.car>=6?'yes':'no'
  if(road?.studioView&&cfg.car<6)studio(0)
  for(const k of ['mode','start','density','wet'])$(k).innerHTML=row(k)
- $('chassis').textContent=['01    /    Sport coupe','02    /    Supercar','03    /    Sport sedan','04    /    Performance SUV','05    /    Open roadster','06    /    Classic muscle','07    /    Super SUV','08    /    Muscle coupe','09    /    Mid-engine coupe','10    /    Widebody sedan','11    /    Rear-engine coupe','12    /    Performance wagon','13    /    Grand tourer','14    /    Hypercar','15    /    Electric sedan','16    /    Electric pickup'][cfg.car]
+ $('chassis').textContent=String(cfg.car+1).padStart(2,'0')+'    /    '+carStyles[cfg.car]
  const mark=$('crest').getContext('2d')
  mark.clearRect(0,0,144,144);badge(mark,cfg.car,144)
  $('specname').textContent=specs[cfg.car].name
- $('numbers').innerHTML='<div><b>'+[586,714,408,685,484,511,707,650,495,717,646,623,592,1479,1020,845][cfg.car]+'</b><small>HP</small></div><div><b>'+mass[cfg.car]+'</b><small>KG</small></div><div><b>'+[6,8,4,8,6,8,8,8,8,8,6,8,6,16,3,3][cfg.car]+'</b><small>'+(cfg.car>=14?'Motors':'Cylinders')+'</small></div>'
- $('cars').innerHTML=specs.map((car,i)=>'<button class="'+(cfg.car===i?'active':'')+'"><img src="drive/car'+i+'.jpg" alt=""><b>'+car.name.split(' ')[0]+'</b></button>').join('')
- Array.from($('cars').children).forEach((el,i)=>el.onclick=()=>cycle('car',i-cfg.car))
- centerCar()
- $('specinfo').textContent=specs[cfg.car].label+'  ·  '+speed(specs[cfg.car].limit)+' '+label('units')
+ $('numbers').innerHTML='<div><b>'+spec.horsepower+'</b><small>HP</small></div><div><b>'+Math.round(mass[cfg.car]*spec.weight)+'</b><small>KG</small></div><div><b>'+[6,8,4,8,6,8,8,8,8,8,6,8,6,16,3,3,8,8,8][cfg.car]+'</b><small>'+(specs[cfg.car].ev?'Motors':'Cylinders')+'</small></div>'
+ displayCars(cfg,i=>cycle('car',i-cfg.car),centerCar)
+ $('specinfo').textContent=specs[cfg.car].label+'  ·  '+speed(specs[cfg.car].limit*spec.speed)+' '+label('units')
  body.dataset.cruise=cfg.mode===4?'yes':'no'
  $('record').textContent=cfg.mode===4?'UNSCORED':'Personal best    /    '+(best[recKey()]||0).toLocaleString()
  $('balance').textContent=ranks[career.rank]+'   ·   '+career.credits.toLocaleString()+' CR'
  $('sound').textContent=cfg.volume?'Sound on':'Sound off'
  $('colors').innerHTML=finishes.map((c,i)=>'<button style="--p:#'+c.toString(16).padStart(6,'0')+'" aria-label="'+['Silver','Graphite','Red','Blue','White'][i]+'" class="'+(cfg.paint===i?'active':'')+'"></button>').join('')
  Array.from($('colors').children).forEach((el,i)=>el.onclick=()=>{cfg.paint=i;cfg.bodyColor=finishes[i];save();updateMenu()})
- body.dataset.camera=cfg.camera;$('unit').textContent=label('units');$('dash').toggleAttribute('data-metric',!!cfg.units)
+ body.dataset.lyrics=cfg.lyrics;body.dataset.camera=cfg.camera;$('unit').textContent=label('units');$('dash').toggleAttribute('data-metric',!!cfg.units)
 }
 function cycle(k,delta=1){
  cfg[k]=mod(cfg[k]+delta,k==='rims'&&(cfg.car<6||cfg.car===15)?6:settings[k].length-1)
@@ -96,7 +111,7 @@ function cycle(k,delta=1){
  }
  if(k==='insignia')road.aimView={angle:1.48,zoom:1.08,lift:.02}
  if(k==='wing'||k==='rims')road.rebuild()
- if(k==='quality'){road.scale=1;road.resize()}
+ if(k==='quality'){budget.reset();road.scale=1;road.economy=false;road.resize()}
  if(['car','start','density','flow','mode'].includes(k))d.reset()
 
 
@@ -106,7 +121,7 @@ function popup(msg,seconds=1.12){
  award($('pop'),msg);popUntil=d.age+seconds
 }
 function event(type,a,b,c){
- audio.event(type,a,b)
+ audio.event(type,a,b,c)
  if(type==='trafficHit')duo?.trafficHit(a,b,c)
  if(type==='hit')popup('CONTACT   /   CHAIN LOST')
  if(type==='repair')popup('BODY REPAIRED',1)
@@ -122,12 +137,14 @@ function event(type,a,b,c){
  if(type==='finish'){career.finish(cfg.car);live.sync();record();state('result');summary()}
 }
 function applyBuild(reset){
- const standard={...defaults,caliper:[0xd7dae1,0xf34927,0xc4422a,0xabb2c3,0xd65831,0x5b6068,0xffed00,0xe91e11,0xe62721,0x9b151a,0xe8bb36,0xcc3729,0xf17a26,0x4786cd,0xca3a33,0x42474b][cfg.car],insignia:1,paint:3,tint:0,bodyColor:0x2c69be,rimColor:0xcdd4de,accent:0xeff4ff,...[{}, {bodyColor:0xc32b34,paint:2,rims:0,wing:2,design:3}, {bodyColor:0xeeeae3,paint:4,rims:1,wing:0,accent:0xd4271a},{bodyColor:0x26303e,paint:1,rims:3,wing:1},{bodyColor:0xefede6,paint:4,rims:0,wing:0,accent:0xca3c21},{bodyColor:0xb43a1d,paint:2,rims:0,wing:0,design:1,accent:0x121212},{bodyColor:0x545962,paint:-1,rims:2,rimColor:0x34363c,wing:1,insignia:2,tint:1,accent:0xffed00},{bodyColor:0xf26019,paint:-1,rims:1,rimColor:0x2e3239,wing:2,accent:0xd21d13},{bodyColor:0xe22114,paint:-1,rims:2,rimColor:0x535967,wing:1,accent:0xd42918},{bodyColor:0xe31018,paint:-1,tint:1,insignia:2,rims:2,rimColor:0x373941,wing:1,accent:0x151618},{paint:-1,bodyColor:0x181e28,wing:0,rims:3,rimColor:0x989a9e},{paint:-1,bodyColor:0x20453f,wing:1,rims:5,rimColor:0xb9c0ca,tint:1},{paint:-1,bodyColor:0xb7b9c1,wing:2,rims:4,rimColor:0x353944,fiber:3},{bodyColor:0x1747aa,accent:0x11182a,paint:-1,rims:3,wing:0,polish:2},{bodyColor:0xa80c1d,paint:-1,wing:0,rims:1,rimColor:0x353538},{bodyColor:0xb7bcc3,paint:-1,insignia:0,wing:0,rims:4,rimColor:0x282c30,finish:1,tint:2}][cfg.car]}
- if(cfg.car>=6&&cfg.car<=14){
+ cfg.upgrades=career.build(cfg.car).fitted
+ const standard={...defaults,caliper:[0xd7dae1,0xf34927,0xc4422a,0xabb2c3,0xd65831,0x5b6068,0xffed00,0xe91e11,0xe62721,0x9b151a,0xe8bb36,0xcc3729,0xf17a26,0x4786cd,0xca3a33,0x42474b,0xdd7523,0xaec1dd,0xc33025][cfg.car],insignia:1,paint:3,tint:0,bodyColor:0x2c69be,rimColor:0xcdd4de,accent:0xeff4ff,...[{}, {bodyColor:0xc32b34,paint:2,rims:0,wing:2,design:3}, {bodyColor:0xeeeae3,paint:4,rims:1,wing:0,accent:0xd4271a},{bodyColor:0x26303e,paint:1,rims:3,wing:1},{bodyColor:0xefede6,paint:4,rims:0,wing:0,accent:0xca3c21},{bodyColor:0xb43a1d,paint:2,rims:0,wing:0,design:1,accent:0x121212},{bodyColor:0x545962,paint:-1,rims:2,rimColor:0x34363c,wing:1,insignia:2,tint:1,accent:0xffed00},{bodyColor:0xf26019,paint:-1,rims:1,rimColor:0x2e3239,wing:2,accent:0xd21d13},{bodyColor:0xe22114,paint:-1,rims:2,rimColor:0x535967,wing:1,accent:0xd42918},{bodyColor:0xe31018,paint:-1,tint:1,insignia:2,rims:2,rimColor:0x373941,wing:1,accent:0x151618},{paint:-1,bodyColor:0x181e28,wing:0,rims:3,rimColor:0x989a9e},{paint:-1,bodyColor:0x20453f,wing:1,rims:5,rimColor:0xb9c0ca,tint:1},{paint:-1,bodyColor:0xb7b9c1,wing:2,rims:4,rimColor:0x353944,fiber:3},{bodyColor:0x1747aa,accent:0x11182a,paint:-1,rims:3,wing:0,polish:2},{bodyColor:0xa80c1d,paint:-1,wing:0,rims:1,rimColor:0x353538},{bodyColor:0xb7bcc3,paint:-1,insignia:0,wing:0,rims:4,rimColor:0x282c30,finish:1,tint:2},{paint:-1,bodyColor:0xbac4cc,wing:0,accent:0x2e3239,rimColor:0x303038,finish:1},{paint:-1,bodyColor:0x1859b2,wing:0,accent:0x1c1e26,rimColor:0x535964,finish:4},{paint:-1,bodyColor:0xe1e3eb,wing:0,accent:0x841e2a,rimColor:0x262b30,finish:4}][cfg.car]}
+ if(cfg.car>=6&&cfg.car!==15){
   standard.rims=6
   if(cfg.car===7||cfg.car===12)standard.wing=1
  }
  for(let part of parts)cfg[part]=(!reset&&presets[cfg.car]?presets[cfg.car][part]:null)??standard[part]
+ cfg.graphics=readWrap(cfg.graphics)
  road.rebuild()
  if(road.cabin.last!==cfg.car)road.cabin.build(d)
 }
@@ -184,7 +201,7 @@ function studio(mode){
  if(!road.motion.matches)$('game').animate([{opacity:.31,filter:'blur(4px)'},{opacity:1,filter:'blur(0px)'}],{duration:305,easing:'cubic-bezier(.22,1,.36,1)'})
 }
 function studioStep(delta){
- const n=6+mod(cfg.car-6+delta,10)
+ const n=6+mod(cfg.car-6+delta,specs.length-6)
  cycle('car',n-cfg.car);studio(road.studioView)
 }
 $('seatPrev').onclick=()=>studioStep(-1)
@@ -192,17 +209,27 @@ $('seatNext').onclick=()=>studioStep(1)
 $('interiorView').onclick=$('seatLook').onclick=()=>studio(1)
 $('dashLook').onclick=()=>studio(2)
 $('seatBack').onclick=()=>studio(0)
-let group=0
+let group=4,undoBuild=null
+const rememberLooks=()=>({car:cfg.car,...Object.fromEntries(parts.map(key=>[key,cfg[key]]))})
+function paintInfo(){
+ $('workshopName').textContent=specs[cfg.car].name
+ $('workshopMark').textContent=cfg.car<9?'0'+(cfg.car+1)+'   /   Workshop':(cfg.car+1)+'   /   Workshop'
+ $('workshopDetail').textContent=group===5?buildStats(cfg.upgrades,cfg.car).horsepower+' HP   ·   '+Math.round(mass[cfg.car]*buildStats(cfg.upgrades,cfg.car).weight)+' kg':label('finish')+'   ·   '+hex(cfg.bodyColor).toUpperCase()
+ if($('workshopBalance'))$('workshopBalance').textContent=career.credits.toLocaleString()+' CR'
+}
 const hex=v=>'#'+v.toString(16).padStart(6,'0')
 const colors={flameColor:'Flame color',bodyColor:'Paint',accent:'Graphics',logo:'Logo color',rimColor:'Wheel finish',caliper:'Calipers',tips:'Exhaust tips',smoke:'Smoke color'}
 const scales={plume:['Smoke size',60,165],wrapScale:['Pattern size',50,160],logoScale:['Logo size',45,122]}
 const pages=[
- ['Body',['bodyColor','finish','fiber','wing','tint','lamps'],2.36,1.02,.23],
+ ['Body',['fiber','wing','tint','lamps'],2.36,.95,.23],
  ['Graphics',['design','accent','wrapScale','insignia','logo','logoScale'],1.49,1.08,.01],
  ['Wheels',['rims','polish','rimColor','caliper'],1.17,1,.05],
- ['Exhaust',['tips','tipFinish','flames','flameColor','cloud','smoke','plume'],.49,.97,-.43]
+ ['Exhaust',['tips','tipFinish','flames','flameColor','cloud','smoke','plume'],.49,.97,-.43],
+ ['Paint',[],2.24,.917,.233],
+ ['Upgrades',[],.61,.933,.09]
 ]
 function trim(show){
+ if(!show||group!==5)road.installation.clear()
  if(road?.studioView)studio(0)
  road.previewLightsOff=false
  $('lampView').textContent='Lights on'
@@ -212,22 +239,41 @@ function trim(show){
  road.aimView=null;road.previewFire=false;road.previewSmoke=false
  body.dataset.trim=show?'yes':'no'
  $('mainTab').classList.toggle('chosen',!show);$('styleTab').classList.toggle('chosen',show)
- if(!show)return
+ if(!show){undoBuild=null;return}
+ if(!undoBuild||undoBuild.car!==cfg.car)undoBuild=rememberLooks()
+ body.dataset.part=pages[group][0]
  const [,baseList,angle,zoom,lift]=pages[group]
- const list=cfg.car>=14&&group===3?['cloud','smoke','plume']:baseList
+ const list=specs[cfg.car].ev&&group===3?['cloud','smoke','plume']:baseList
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)Object.assign(road,{angle,zoom,lift})
  else road.aimView={angle,zoom,lift}
  if(group===2)focusWheel(true)
  road.previewSmoke=group===3;road.previewFire=group===3
  const ui=$('custom')
- ui.innerHTML='<div class="partTabs">'+pages.map(([name],i)=>'<button data-page="'+i+'" aria-pressed="'+(i===group)+'">'+(i===3&&cfg.car>=14?'Smoke':name)+'</button>').join('')+'</div><div class="parts"></div>'+
- '<div class="actions"><button id="resetCustom">Factory reset</button><button id="trimDone" class="primary">Done</button></div>'
+ ui.innerHTML='<div class="partTabs">'+[4,0,1,2,3,5].map(i=>tabButton(i===3&&specs[cfg.car].ev?'Smoke':pages[i][0],i,group)).join('')+'</div><div class="parts"></div>'+
+ '<div class="actions">'+(group===5?'<span id="workshopBalance"></span>':'<button id="undoCustom" aria-label="Undo session changes" title="Revert to the look you came in with">Revert</button><button id="resetCustom">Factory</button>')+'<button id="trimDone" class="primary">Done</button></div>'
+ paintInfo()
  for(const b of ui.querySelectorAll('[data-page]'))b.onclick=()=>{group=+b.dataset.page;trim(true);ui.querySelector('[data-page="'+group+'"]').focus({preventScroll:true})}
  const target=ui.querySelector('.parts')
- const tones=group===2?[0xf4f7ff,0xb4c0d4,0x6b7078,0x202329,0xaa7347,0xeabb78,0x9f352c,0x215797,0x485d4f]:[0xe8ebef,0x9ca4ac,0x282a31,0x0f121a,0xd51a28,0xe87925,0xf5d140,0x155896,0x76c4db]
- function control(k){
+ if(group===4)paintPanel(target,cfg,()=>{save();paintInfo()})
+ if(group===5)upgradePanel(target,cfg,career,()=>{
+  d.reset();road.rebuild();save();updateMenu();paintInfo()
+ },(title,key,choice,current,removed)=>{
+  $('workshopMark').textContent=title
+  const toggle=$('partView'),replay=$('replayPart')
+  const show=(full,compare)=>{
+   toggle.setAttribute('aria-pressed',String(!full))
+   toggle.textContent=full?'View part':'Full car'
+   if(full)road.installation.clear()
+   else road.installation.show(key,choice,current,compare)
+  }
+  show(false,removed)
+  toggle.onclick=()=>show(road.installation.active)
+  replay.onclick=()=>show(false,removed??current)
+ })
+ const tones=group===2?[0xffffff,0xb4c0d4,0x6b7078,0x202329,0xaa7347,0xeabb78,0x9f352c,0x215797,0x485d4f]:[0xffffff,0x9ca4ac,0x282a31,0x0f121a,0xd51a28,0xe87925,0xf5d140,0x155896,0x76c4db]
+ function control(k,host=target){
   const el=document.createElement('div')
-  target.append(el)
+  host.append(el)
   if(colors[k]){
    const color=hex(cfg[k]<0?cfg.accent:cfg[k])
    el.className='paintControl'
@@ -265,23 +311,37 @@ function trim(show){
    })
   }
  }
- list.forEach(control)
- if(group===3)target.insertAdjacentHTML('beforeend',cfg.car>=14?'<small>Electric drive. Tire smoke appears under hard braking or when sliding.</small>':'<small>Hard braking and slides make smoke. Shift or lift at high RPM for flames.</small>')
- $('resetCustom').onclick=()=>{applyBuild(true);save();trim(true);updateMenu()}
+ if(group===1){
+  wrapPanel(target,cfg,save,index=>{
+   road.aimView=index===1?{angle:3.14,zoom:.425,lift:2.57,bonnet:true}:index===2?{angle:1.49,zoom:1.08,lift:.01}:{angle:1.57,zoom:.933,lift:-.31}
+  },details=>list.forEach(key=>control(key,details)))
+ }else list.forEach(key=>control(key))
+ if(group===3)target.insertAdjacentHTML('beforeend',specs[cfg.car].ev?'<small>Electric drive. Tire smoke appears under hard braking or when sliding.</small>':'<small>Hard braking and slides make smoke. Shift or lift at high RPM for flames.</small>')
+ if(group!==5){
+  $('resetCustom').onclick=()=>{applyBuild(true);save();trim(true);updateMenu()}
+  $('undoCustom').onclick=()=>{Object.assign(cfg,undoBuild);road.rebuild();save();trim(true);updateMenu()}
+ }
  $('trimDone').onclick=()=>{trim(false);updateMenu()}
  $('garage').scrollTop=0
 }
 
-$('edit').onclick=$('styleTab').onclick=()=>trim(true)
+$('edit').onclick=$('styleTab').onclick=()=>{group=4;trim(true)}
+$('upgrade').onclick=()=>{group=5;trim(true)}
 $('mainTab').onclick=()=>{trim(false);updateMenu()}
 $('fleet').onclick=()=>{body.dataset.fleet=body.dataset.fleet==='yes'?'no':'yes';updateMenu()}
-$('build').onclick=()=>trim(true)
+$('build').onclick=()=>{group=4;trim(true)}
 $('tune').onclick=()=>setup()
 $('find').onclick=()=>rooms()
 let orbit=null
 $('game').style.pointerEvents='auto'
 $('game').onpointerdown=e=>{if(phase==='menu'||phase==='inspect'){focusWheel(false);road.aimView=null;orbit=[e.clientX,e.clientY];$('game').setPointerCapture(e.pointerId)}}
 $('game').onpointermove=e=>{if(orbit!==null){
+ if(road.installation.active){
+  const lens=road.installation
+  lens.orbit=clamp(lens.orbit+(e.clientX-orbit[0])*.008,-1.36,1.36)
+  lens.pitch=clamp(lens.pitch+(e.clientY-orbit[1])*.006,-.41,.7)
+  orbit=[e.clientX,e.clientY];return
+ }
  if(road.studioView){
   road.seatPan=clamp(road.seatPan+(e.clientX-orbit[0])*.0015,-.36,.36)
   road.seatRaise=clamp(road.seatRaise+(e.clientY-orbit[1])*.0008,-.09,.149)
@@ -290,13 +350,14 @@ $('game').onpointermove=e=>{if(orbit!==null){
  road.angle+=(e.clientX-orbit[0])*.009;road.lift=clamp(road.lift+(e.clientY-orbit[1])*.01,-.85,3.5);orbit=[e.clientX,e.clientY]}}
 $('game').onlostpointercapture=()=>orbit=null
 $('game').onwheel=e=>{
+ if(road.installation.active){road.installation.dolly=clamp(road.installation.dolly+e.deltaY*.00067,.68,1.52);return}
  if(road.studioView){road.seatZoom=clamp(road.seatZoom+e.deltaY*.00058,.61,1.11);return}
  if(phase==='menu'||phase==='inspect'){road.aimView=null;road.zoom=clamp(road.zoom+e.deltaY*.00068,.73,1.45)}}
 function garage(){
  const inRoom=!!(duo.active||duo.saved||restoreRoad)
  duo.close()
  if(restoreRoad){Object.assign(cfg,restoreRoad);restoreRoad=null}
- $('signal').textContent=''
+ $('signal').textContent='';driverNames($('driverNames'),road,d)
  trim(false)
  if(!inRoom)record()
  state('menu');d.reset();updateMenu()
@@ -336,13 +397,14 @@ function drive(restart=true,remote=false){
  if(document.activeElement instanceof HTMLElement)document.activeElement.blur()
  road.previewSmoke=false;road.aimView=null
  if(restart){record();career.start(cfg.mode,duo.active||!!duo.saved||!!restoreRoad);d.reset();if(cfg.launch&&!duo.active&&cfg.mode===0)Object.assign(d,{v:0,peak:0,gear:1,rpm:d.car.ev?0:940});popUntil=0;road.follow=0;showHint=shownKeys?0:2.4;shownKeys=true}
- audio.start();state('run');updateMenu();last=performance.now();timer=last;frames=0;frameTimes=[];slow=0
- $('notes').textContent='WASD    Drive     /     C    Camera     /     L    Lights     /     H    Flash     /     Esc    Pause'
+ audio.start();state('run');updateMenu();last=performance.now();timer=0;frames=0;worst=0;frameTimes=[];budget.reset()
+ $('notes').textContent='WASD    Drive     /     C    Camera     /     '+(d.kit.tank?'Shift    Boost':'L    Lights')+'     /     H    Flash     /     Esc    Pause'
 }
 function stats(){
  return '<div class="numbers">'+d.points.toLocaleString()+' pts</div><p>'+d.passes+' passes &nbsp; · &nbsp; '+d.close+' close &nbsp; · &nbsp; '+d.hits+' contacts<br>'+d.cuts+' cuts &nbsp; · &nbsp; '+d.splits+' splits<br>Best chain '+d.bestChain+' &nbsp; · &nbsp; Peak '+speed(d.peak)+' '+label('units')+' &nbsp; · &nbsp; '+((d.s-d.start)/1000).toFixed(2)+' km</p>'+ (career.mode<0?'':'<div class="payout">'+ranks[career.rank]+' &nbsp; · &nbsp; +'+career.gained.toLocaleString()+' XP &nbsp; · &nbsp; +'+career.earned.toLocaleString()+' CR</div>')
 }
 function dialog(html){
+ panel.dataset.sheet=section
  panel.innerHTML=html;if(!panel.open)panel.showModal()
 }
 function summary(){
@@ -355,21 +417,44 @@ function pause(remote=false){
  if(duo.active&&remote!==true)duo.hold(true)
  state('pause');paused()
 }
+// Keep a small snapshot of the actual build for Pause. Copy the garage
+// framebuffer only when the car changes, before WebGL discards it. No
+// additional 3D pass, readPixels or image encoding in the driving loop.
+function rememberPaint(){
+ if(!portraitDirty&&portraitCar===cfg.car)return
+ if(body.dataset.trim==='yes'||body.dataset.fleet==='yes'||road.studioView||road.wheelView||
+    road.installation.active||road.installation.mix>.035||road.closeUp>.035||road.fleetMix>.025)return
+ if(!road.shells[cfg.car]||cfg.graphics.some(([id])=>id&&!road.vinyl.loaded.get(id)?.ready))return
+ if(!portrait){
+  portrait=document.createElement('canvas')
+  portrait.width=560;portrait.height=284
+ }
+ const frame=$('game'),w=frame.width,h=frame.height,wide=innerWidth/innerHeight>1.2
+ const ratio=portrait.width/portrait.height
+ const sw=Math.min(w*(wide?.81:.99),h*(cfg.car===15?1.63:1.38)/Math.max(.7,road.zoom))
+ const sh=sw/ratio
+ const ctx=portrait.getContext('2d',{alpha:false})
+ ctx.drawImage(frame,(wide?.595:.5)*w-sw*.5,(wide?.51:.35)*h-sh*.5,sw,sh,0,0,portrait.width,portrait.height)
+ portraitCar=cfg.car;portraitDirty=false
+}
 function paused(){
  section='paused'
- dialog('<h2>Paused</h2>'+(duo.saved?'<p>'+(duo.code.startsWith('m')?'Quick match':'Room '+duo.code)+(duo.active?(duo.channel?.relay?' · Relay':' · Direct'):' · Open for rejoin')+'</p>':'')+stats()+'<button class="wide" id="inspectBody">Inspect &amp; repair body</button><button class="wide" id="pauseMusic">Music &amp; game audio</button><div class="actions"><button id="resume" class="primary">Resume</button><button id="config">Setup</button></div><div class="actions"><button id="restart">Restart</button><button class="primary" id="home">Garage</button></div>')
+ const roomList=duo.saved?'<div class="crew"><div><strong>'+(duo.code.startsWith('m')?'Highway match':'Room '+duo.code)+'</strong><small>'+duo.count+' / 7 drivers</small></div>'+d.remotes.map(o=>{
+  const link=duo.host?duo.links.get(o.channel):duo.links.get(duo.channel)
+  return '<div><b>'+o.name+'</b><span>'+specs[o.model].name+'</span><small>'+(o.away?'Paused':o.stale?'Reconnecting':duo.host||o.slot===0?(link?.c.relay?'Relay':'Direct')+' · '+Math.round(link?.ping||0)+' ms':o.points.toLocaleString()+' pts')+'</small></div>'
+ }).join('')+(!duo.active?'<small>Open for rejoin</small>':'')+'</div>':''
+ dialog(pauseSheet(d,duo,career,speed,label,roomList))
+ if(portraitCar===cfg.car&&portrait)$('panel').querySelector('.session img')?.replaceWith(portrait)
+ if(duo.active&&duo.count>2)$('restart').textContent=duo.host?'Restart all':'Regroup'
  $('pauseMusic').onclick=music
  $('inspectBody').onclick=inspect
  $('resume').onclick=()=>drive(false);$('config').onclick=setup;$('restart').onclick=()=>drive();$('home').onclick=garage
 }
-function setup(){
+function setup(initial){
  section='setup'
- const options=[...(phase==='menu'?['density','flow','grip','launch']:[]),...(phase==='menu'||cfg.mode===0?(duo.active?['manual']:['manual','wet']):[]),'camera','quality',...(duo.active?[]:['light']),'units',...(cfg.car>=6?['projection']:[]),'volume','fps']
- dialog('<h2>Settings</h2><div id="opts">'+options.map(k=>'<div class="setting"><span>'+settings[k][0]+'</span><button aria-label="Previous '+settings[k][0]+'" id="prev-'+k+'">‹</button><button id="o-'+k+'">'+label(k)+'</button><button aria-label="Next '+settings[k][0]+'" id="next-'+k+'">›</button></div>').join('')+'</div>'+
- '<p>Sport responds faster. Street takes longer to change direction and loses steering grip under braking. Flash high beams to request space. A driver needs a clear lane to move.</p>'+
- '<p>WASD or arrows drive · C camera · Z/X look left/right in cockpit · L beams · H flash · J music · N skip · Q/E down/up · B repair · V inspect damage · M mute · R restart · F fullscreen · Esc pause<br>Controller uses the left stick, triggers, face buttons and bumpers.</p><button id="back" class="primary wide">Done</button>')
- for(let k of options)for(const id of ['prev-','o-','next-'])$(id+k).onclick=e=>{cycle(k,id==='prev-'||e.shiftKey?-1:1);$('o-'+k).textContent=label(k)}
- $('back').onclick=back
+ const options=[...(phase==='menu'?['density','flow','grip','launch']:[]),...(phase==='menu'||cfg.mode===0?(duo.active?['manual']:['manual','wet']):[]),'camera','quality',...(duo.active?[]:['light']),'units',...(cfg.car>=6?['projection']:[]),'volume','fps','lyrics','invites']
+ dialog('<div class="settingsHead"><h2>Settings</h2><button id="back" class="primary">Done</button></div><div id="setupTabs" role="group" aria-label="Settings"></div><div id="opts"></div>')
+ settingsUI({options,cfg,settings,cycle,label,done:back,initial})
 }
 let recentCode=''
 function music(){
@@ -386,17 +471,17 @@ function stopSearch(){
 }
 function findMatch(){
  stopSearch();duo.close();section='room'
- dialog('<h2>Finding a driver</h2><p id="status">Searching for another driver…</p><button class="wide" id="cancel">Cancel search</button>')
+ dialog('<h2>Find a highway match</h2><p id="status">Searching for open seats…</p><button class="wide" id="cancel">Cancel search</button>')
  $('cancel').onclick=back
  cancelSearch=search(career.driver,(code,host)=>{
   $('status').textContent='Match found · Connecting…'
   duo.open(code,host)
   retrySearch=setTimeout(()=>{if(!duo.active&&cancelSearch)findMatch()},17000)
- },msg=>{if($('status'))$('status').textContent=msg})
+ },msg=>{if($('status'))$('status').textContent=msg},{name:live.name,model:cfg.car})
 }
 function rooms(){
  section='room'
- dialog('<h2>Drive together</h2><p>Pick a car first. The host sets the district, sky, weather and traffic. Both cars can collide. Repair your own car for free. Your partner sees your username, rank and score.</p><button id="findMatch" class="wide primary">Find match</button><button id="create" class="wide">Create private room</button><p>Or join with a room code</p><input id="code" placeholder="5 digits" inputmode="numeric" spellcheck="false" maxlength="5" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">Two drivers · WebRTC with Firebase relay fallback</p>')
+ dialog('<h2>Drive together</h2><p>Join an open highway or ask to enter a private or solo drive. Up to seven drivers can share the road.</p><button id="findMatch" class="wide primary">Find match</button><button id="create" class="wide">Create private room</button><p>Or join with a room code</p><input id="code" placeholder="5 digits" inputmode="numeric" spellcheck="false" maxlength="5" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">7 drivers · Direct connection with automatic relay</p>')
  $('cancel').onclick=back
  $('findMatch').onclick=findMatch
  $('create').onclick=()=>connect(true)
@@ -451,32 +536,33 @@ function registration(){
 }
 let newsTimer
 function preview(manual){
- const key='yeshesi.notes.19'
+ const key='yeshesi.notes.20'
  if(!manual){
   try{if(storage?.getItem(key))return;storage?.setItem(key,'seen')}catch{}
  }
  const box=$('preview')
  const updates=[
-  ['car6.jpg','Nine new shapes','Drag to see the new rear lights and trim.'],
-  ['seats.jpg','New interiors','Choose a seat color for each car.'],
-  ['cockpit.jpg','Windshield speed','See your speed through turns in cockpit view.']
+  ['drive20.jpg','Bring six friends','Find match can ask a solo driver to let you in.'],
+  ['build20.jpg','Open the hood','Spend credits on 12 upgrades. Hold Shift for boost.'],
+  ['formula1.jpg','Race at Monza','Four Formula cars. You steer every turn.'],
+  ['wrap20.jpg','Make it yours','Eight new prints for the doors and hood.']
  ]
  let i=0
  const next=()=>{
   clearTimeout(newsTimer)
   if(i===updates.length||phase!=='menu'){box.hidden=true;return}
   const [image,title,detail]=updates[i++],url='drive/'+image
-  box.hidden=false;box.innerHTML='<img alt=""><span><b>'+title+'</b><small>'+detail+'</small></span><button aria-label="Skip updates">×</button>'
+  box.hidden=false;box.innerHTML='<img alt=""><span><b>'+title+'</b><small>'+detail+'</small></span><button aria-label="Skip updates">×</button><i></i>'
   box.firstChild.src=window.media?.[url]||url
-  box.lastChild.onclick=()=>{clearTimeout(newsTimer);box.hidden=true}
-  newsTimer=setTimeout(next,3150)
+  box.querySelector('button').onclick=()=>{clearTimeout(newsTimer);box.hidden=true}
+  newsTimer=setTimeout(next,3450)
  }
  next()
 }
 $('news').onclick=()=>preview(true)
 function movie(){
  section='movie'
- dialog('<small>NIGHTSHIFT EXPRESS &nbsp; / &nbsp; YESHESI</small><h2>We rebuilt the whole game.</h2><video id="reel" playsinline muted autoplay controls aria-label="Original and rebuilt gameplay"></video><p>Sixteen cars. New lighting, cockpit views and live races. Your garage is ready.</p><button class="wide primary" id="skipFilm">Enter garage</button>')
+ dialog('<small>NIGHTSHIFT EXPRESS &nbsp; / &nbsp; YESHESI</small><h2>We rebuilt the whole game.</h2><video id="reel" playsinline muted autoplay controls aria-label="Original and rebuilt gameplay"></video><p>19 road cars, four Formula cars and highway rooms for seven. Earn credits and watch your upgrades go in.</p><button class="wide primary" id="skipFilm">Enter garage</button>')
  const video=$('reel')
  video.src=window.media?.['drive/rebuilt.mp4']||'drive/rebuilt.mp4'
  video.muted=true
@@ -500,7 +586,7 @@ function back(){
  if(section==='movie'){$('reel').pause();panel.close();section='menu';preview(false);return}
  if(section==='race'){exitRace();return}
  if(section==='raceHold'){resumeRace();return}
- if(section==='music'){if(phase==='pause')paused();else{panel.close();section='menu'}return}
+ if(section==='music'){closeMusic();if(phase==='pause')paused();else{panel.close();section='menu'}return}
  if(section==='career'){live.stop?.();panel.close();panel.classList.remove('career');section='menu';updateMenu();return}
  if(section==='room'){stopSearch();duo.close();section='menu';panel.close();return}
  if(section==='choice'){panel.close();section='menu'}
@@ -529,17 +615,24 @@ function mute(){cfg.volume=cfg.volume?0:3;save();updateMenu();if(phase==='run')p
 $('sound').onclick=mute
 $('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await body.requestFullscreen()}catch{}}
 function exitRace(){
- race.leave();body.dataset.track='no';section='menu';state('menu');updateMenu()
+ race.leave();document.querySelector('#touch [data-action=KeyH]').textContent='Flash';body.dataset.track='no';section='menu';state('menu');updateMenu()
 }
 function holdRace(){
- if(section==='raceHold')return
+ if(section==='raceHold'||!race.active)return
  section='raceHold'
  if(!race.mine){race.held=Date.now();race.active=false;audio.mute()}
- dialog('<h2>'+(race.mine?'Race in progress':'Paused')+'</h2><button class="primary wide" id="continueRace">Continue</button><button class="wide" id="leaveRace">Leave race</button>')
+ const me=race.me
+ dialog('<div class="pauseHead"><div><div class="overline">Monza &nbsp; / &nbsp; '+me.car.name+'</div><h2>'+(race.mine?'Race in progress':'Paused')+'</h2></div><div class="sessionTime">Lap '+Math.min(me.lap,race.lapCount)+' / '+race.lapCount+'<span>'+Math.max(0,race.elapsed).toFixed(2)+' s</span></div></div>'+
+  '<div class="pauseSplit"><div class="session"><img alt="" src="'+(window.media?.['drive/formula'+me.type+'.jpg']||'drive/formula'+me.type+'.jpg')+'"><span class="sessionCar">'+me.car.name+'</span></div>'+
+  '<div class="pauseActions">'+menuAction('continueRace','resume','Resume','Esc')+menuAction('resetRace','retry','Recover car','R')+menuAction('changeRaceView','inspect','Switch view','C')+
+  menuAction('leaveRace','garage','Leave race')+'</div></div><p>WASD or arrows to drive. Hold the brake after stopping to reverse.'+(race.mine?' Drivers stay live while this menu is open.':'')+'</p>')
+ $('resetRace').onclick=()=>{race.recover();resumeRace()}
+ $('changeRaceView').onclick=()=>{race.viewKey();resumeRace()}
  $('continueRace').onclick=resumeRace;$('leaveRace').onclick=exitRace
 }
 function resumeRace(){
  if(!race.mine){race.go+=Date.now()-race.held;race.active=true}
+ keys.clear();wheelInput.clear()
  section='racing';panel.close();last=performance.now()
 }
 $('raceMenu').onclick=()=>{
@@ -547,13 +640,18 @@ $('raceMenu').onclick=()=>{
  race??=new Race(road,audio,live,{
   dialog,exit:exitRace,
   run(){
-   section='racing';state('circuit');body.dataset.track='yes';body.dataset.camera=0;body.dataset.cruise='no'
+   section='racing';state('circuit');document.querySelector('#touch [data-action=KeyH]').textContent='Reset';body.dataset.track='yes';body.dataset.camera=0;body.dataset.cruise='no'
    $('rain').getContext('2d')?.clearRect(0,0,$('rain').width,$('rain').height)
    last=performance.now()
   },
-  result(order){
+  result(order,reward){
    section='race'
-   dialog('<h2>Race results</h2>'+order.map((r,i)=>'<div class="row"><b>'+(i+1)+' &nbsp; '+r.name+'</b><span>'+(r.finish?r.finish.toFixed(2)+' s':'Racing')+'</span></div>').join('')+'<div class="actions"><button id="repeatGT">Race menu</button><button class="primary" id="endGT">Garage</button></div>')
+   const rows=order.map((r,i)=>{
+    const gap=Math.max(1,Math.round(race.total-r.s))
+    const mark=r.finish?lapTime(r.finish):gap>=1000?(gap/1000).toFixed(2)+' km back':gap+' m back'
+    return '<div class="row"'+(r===race.me?' aria-current="true"':'')+'><b>'+(i+1)+' &nbsp; '+r.name+'</b><span>'+r.car.badge+' &nbsp; · &nbsp; '+mark+(r.finish&&r.penalty?' (+'+r.penalty+' s)':'')+'</span></div>'
+   }).join('')
+   dialog('<div class="overline">Monza &nbsp; / &nbsp; +'+reward+' CR</div><h2>Race results</h2><p>At the flag · Times include penalties</p>'+rows+'<div class="actions"><button id="repeatGT">Race menu</button><button class="primary" id="endGT">Garage</button></div>')
    $('repeatGT').onclick=()=>{exitRace();$('raceMenu').click()};$('endGT').onclick=exitRace
   }
  })
@@ -573,9 +671,10 @@ function action(code){
   return
  }
  if(code==='KeyN')nextSong()
- if(code==='KeyJ'&&!$('radioDock').hidden){stopRadio();return}
+ if(code==='KeyJ'&&toggleRadio())return
  if(phase==='circuit'){
-  if(code==='KeyC')race.hood=!race.hood
+  if(code==='KeyC')race.viewKey()
+  if(code==='KeyR'||code==='KeyH'||code==='KeyB')race.recover()
   if(code==='Escape'||code==='KeyP')holdRace()
   if(code==='KeyM')mute()
   return
@@ -590,13 +689,16 @@ function action(code){
    if(code==='ArrowRight'||code==='ArrowLeft')studioStep(code==='ArrowRight'?1:-1)
    return
   }
-  if(code==='KeyI'&&cfg.car>=6)studio(1)
+  if(code==='KeyI'){
+   if(body.dataset.trim==='yes'&&group===5)$('partView').click()
+   else if(cfg.car>=6)studio(1)
+  }
   if(code==='KeyJ')music()
   if(code==='KeyU')preview(true)
   if(code==='KeyL')$('career').click()
   if(code==='Escape')trim(false)
   if(['Enter','Space'].includes(code))drive()
-  if(code==='ArrowRight'||code==='ArrowLeft'){cycle('car',code==='ArrowRight'?1:-1);if(body.dataset.trim==='yes')trim(true)}
+  if(code==='ArrowRight'||code==='ArrowLeft'){cycle('car',nextCar(cfg.car,code==='ArrowRight'?1:-1)-cfg.car);if(body.dataset.trim==='yes')trim(true)}
   return
  }
  if(phase!=='run')return
@@ -614,30 +716,54 @@ function action(code){
 }
 addEventListener('keydown',e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return
- if(panel.open&&e.code!=='Escape')return
- if(phase==='menu'&&e.target.matches?.('input')&&e.code!=='Escape')return
+ if(requests?.current&&!e.repeat&&!e.target.matches?.('input,textarea')&&(e.code==='KeyY'||e.code==='KeyU')){
+  e.preventDefault();requests.answer(e.code==='KeyY');return
+ }
+ if(panel.open&&e.code!=='Escape'){
+  if(section==='paused'&&['KeyJ','KeyR','KeyV','KeyP'].includes(e.code)&&!e.repeat)$({KeyJ:'pauseMusic',KeyR:'restart',KeyV:'inspectBody',KeyP:'resume'}[e.code]).click()
+  return
+ }
+ if(e.target.matches?.('input,textarea,select')&&e.code!=='Escape')return
+ if(phase==='menu'&&!panel.open&&e.target.matches?.('#custom button')&&['Enter','Space'].includes(e.code))return
  if(phase==='inspect'&&document.activeElement.matches('button:focus-visible')&&['Enter','Space'].includes(e.code))return
  if(!panel.open&&phase==='menu'&&document.activeElement.matches('a:focus-visible,button:focus-visible')&&['Enter','Space'].includes(e.code))return
  if(['Space','Escape','Enter','ArrowDown','ArrowUp','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
  if(!e.repeat)action(e.code)
+ if((phase==='run'||phase==='circuit')&&!e.repeat)wheelInput.key(e.code,true,e.timeStamp)
  keys.add(e.code)
 })
-addEventListener('keyup',e=>keys.delete(e.code))
-addEventListener('blur',()=>{keys.clear();if(!$('radioDock').contains(document.activeElement))pause()})
+addEventListener('keyup',e=>{keys.delete(e.code);wheelInput.key(e.code,false,e.timeStamp)})
+addEventListener('blur',()=>{keys.clear();wheelInput.clear();if(!$('radioDock').contains(document.activeElement))pause()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden){if(phase==='circuit'&&race.active&&!race.mine)holdRace();else pause()}})
 for(let el of $('touch').children){
- el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);if(el.dataset.key)keys.add(el.dataset.key);else action(el.dataset.action)}
- el.onlostpointercapture=()=>keys.delete(el.dataset.key)
+ el.onpointerdown=e=>{el.setPointerCapture(e.pointerId);if(el.dataset.key){keys.add(el.dataset.key);wheelInput.key(el.dataset.key,true,e.timeStamp)}else action(el.dataset.action)}
+ el.onlostpointercapture=e=>{keys.delete(el.dataset.key);wheelInput.key(el.dataset.key,false,e.timeStamp)}
 }
-let lastBtns=[]
-function controls(dt){
- const p=Array.from(navigator.getGamepads?.()||[]).find(p=>p&&p.mapping==='standard')
+let lastBtns=[],checkPadAt=0
+// Poll connected pads on every frame. Chrome emits a connection event on
+// first input, so keyboard players can skip the device scan between checks.
+addEventListener('gamepadconnected',()=>{checkPadAt=0})
+function controller(t){
+ if(t<checkPadAt)return
+ try{
+  const pads=navigator.getGamepads?.()
+  if(pads)for(let i=0;i<pads.length;i++)if(pads[i]?.mapping==='standard')return pads[i]
+ }catch{ /* Some embedded browsers only permit keyboard input. */ }
+ checkPadAt=t+1000
+}
+function controls(dt,t){
+ const p=controller(t)
  if(p){
   const garage=phase==='menu'&&!panel.open,inside=garage&&road.studioView
   const binds=inside?{0:'KeyC',1:'Escape',2:'KeyC',3:'KeyI',4:'ArrowLeft',5:'ArrowRight',14:'ArrowLeft',15:'ArrowRight'}
    :garage?{1:'Escape',3:'KeyI',4:'ArrowLeft',5:'ArrowRight',9:'Enter',14:'ArrowLeft',15:'ArrowRight'}
-   :{0:'KeyH',2:'KeyC',3:'KeyB',4:'KeyQ',5:'KeyE',9:phase==='run'?'Escape':'Enter'}
+   :{0:'KeyH',2:'KeyC',3:'KeyB',4:'KeyQ',5:'KeyE',9:phase==='run'||phase==='circuit'?'Escape':'Enter'}
   const pressed=i=>p.buttons[i]?.pressed&&!lastBtns[i]
+  if(panel.open){
+   panelPad(panel,pressed,back)
+   lastBtns=p.buttons.map(b=>b.pressed)
+   return {gas:0,brake:0,steer:0,boost:false}
+  }
   if(inside){
    const axis=i=>Math.sign(p.axes[i]||0)*clamp((Math.abs(p.axes[i]||0)-.16)/.84)
    road.seatPan=clamp(road.seatPan+axis(0)*dt*.53,-.36,.36)
@@ -647,11 +773,12 @@ function controls(dt){
   }
   for(const i in binds)if(pressed(i)){action(binds[i]);break}
   lastBtns=p.buttons.map(b=>b.pressed)
- }else lastBtns=[]
+ }else if(lastBtns.length)lastBtns=[]
  const axis=p?.axes[0]||0
- return {gas:keys.has('KeyW')||keys.has('ArrowUp')?1:p?.buttons[7]?.value||0,
+ return {boost:keys.has('ShiftLeft')||keys.has('ShiftRight')||!!p?.buttons[1]?.pressed,
+ gas:keys.has('KeyW')||keys.has('ArrowUp')?1:p?.buttons[7]?.value||0,
  brake:keys.has('KeyS')||keys.has('ArrowDown')||keys.has('Space')?1:p?.buttons[6]?.value||0,
- steer:clamp((keys.has('KeyD')||keys.has('ArrowRight'))-(keys.has('KeyA')||keys.has('ArrowLeft'))+Math.sign(axis)*clamp((Math.abs(axis)-.105)/.895)**1.4,-1,1)}
+ steer:clamp((phase==='run'||phase==='circuit'?0:(keys.has('KeyD')||keys.has('ArrowRight'))-(keys.has('KeyA')||keys.has('ArrowLeft')))+Math.sign(axis)*clamp((Math.abs(axis)-.085)/.915)**1.24,-1,1)}
 }
 const radar=$('map').getContext('2d')
 // Paint the reusable gauge and map layers once, out of the first turn.
@@ -663,64 +790,91 @@ function primeInstruments(){
  if(window.requestIdleCallback)requestIdleCallback(prepare,{timeout:720})
  else setTimeout(prepare,70)
 }
+// Avoid replacing identical text nodes or invalidating layout every 26 ms.
+function readout(id,value){
+ const el=$(id),next=String(value)
+ if(el.textContent!==next)el.textContent=next
+}
 function hud(){
+ const tank=$('nitro')
+ if(d.kit.tank){
+  tank.hidden=false
+  tank.style.setProperty('--charge',(d.tank/d.kit.tank*100).toFixed(1)+'%')
+  tank.toggleAttribute('data-burn',d.firing)
+  const value=(d.car.ev?'Overboost':'Nitrous')+'  '+d.tank.toFixed(1)+' s'
+  if(tank.firstChild.textContent!==value)tank.firstChild.textContent=value
+ }else if(!tank.hidden)tank.hidden=true
  $('checkBody').hidden=!d.damage
  if(d.remote){
-   const t=d.remote,gap=t.s-d.s
-   $('signal').textContent=(duo.profile?named(duo.profile)+'  ·  '+t.points.toLocaleString()+' pts':specs[t.model].name)+'   ·   '+(gap>=0?'+':'')+Math.round(gap)+' m   ·   '+Math.round(duo.ping)+' ms'
- }else $('signal').textContent=''
- $('where').textContent=districts[zone(d.s)]
+   const crew=d.remotes
+   const name=duo.code.startsWith('m')?'Highway':'Room '+duo.code
+   const nearest=crew.reduce((a,b)=>Math.abs(a.s-d.s)<Math.abs(b.s-d.s)?a:b)
+   const gap=Math.round(nearest.s-d.s)
+   const display=name+'   ·   '+duo.count+'/7   ·   '+nearest.name+' '+(gap>=0?'+':'')+gap+' m'
+   if($('signal').textContent!==display)$('signal').textContent=display
+ }else readout('signal','')
+ readout('where',districts[zone(d.s)])
  const miles=!cfg.units
  $('dist').textContent=((d.s-d.start)/(miles?1609.344:1000)).toFixed(1)+(miles?' MI':' KM')+'  /  '+String(Math.floor(d.age/60)).padStart(2,'0')+':'+(d.age%60).toFixed(3).padStart(6,'0')
  const left=Math.max(0,Math.ceil(d.duration-d.age))
- $('challenge').textContent=d.duration?['','DAILY','SPRINT','ENDURANCE'][cfg.mode]+'   '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):''
- $('score').textContent=d.points.toLocaleString('en-US');$('points').toggleAttribute('data-wide',d.points>=1000000)
- $('chain').textContent='×'+d.combo.toFixed(1)
+ readout('challenge',d.duration?['','DAILY','SPRINT','ENDURANCE'][cfg.mode]+'   '+Math.floor(left/60)+':'+String(left%60).padStart(2,'0'):'')
+ readout('score',d.points.toLocaleString('en-US'));$('points').toggleAttribute('data-wide',d.points>=1000000)
+ readout('chain','×'+d.combo.toFixed(1))
  $('ttl').style.setProperty('--ttl',100-clamp(d.ttl/6.5)*100+'%')
- $('speed').textContent=speed(d.v);$('gear').textContent=d.car.ev?'D':d.gear
+ readout('speed',speed(d.v));readout('gear',d.car.ev?'D':d.gear)
  if(cfg.camera!==1)dial(d.rpm,d.car.ev)
  $('pop').style.opacity=+(popUntil>d.age);$('notes').style.opacity=+(d.age<showHint)
- $('stats').textContent=cfg.fps?fps+' FPS  '+road.r.domElement.width+'px':''
+ readout('stats',cfg.fps?fps+' FPS  '+road.lens.target.width+'px':'')
 }
+function drawMap(){highwayMap(radar,d,arrow)}
 function loop(t){
  requestAnimationFrame(loop)
  const elapsed=Math.max(0,t-last),dt=Math.min(.1,elapsed/1000)
  if((phase==='menu'||phase==='inspect')&&elapsed<(cfg.quality===1?31:15))return
  last=t
  if(phase==='load'||document.hidden)return
- const input=controls(dt)
+ const input=controls(dt,t)
+ let moved=false
  if(phase==='inspect'){road.render(inspection,0,true,t*.001,dt);return}
- if(phase==='circuit'){race.tick(dt,input);return}
- if(phase==='pause'||phase==='result'||(panel.open&&(section==='career'||section==='music'||section==='room')))return
+ if(phase==='circuit'){
+  if(!panel.open)input.steer=clamp(input.steer+wheelInput.sample(t),-1,1)
+  if(panel.open)Object.assign(input,{steer:0,gas:0,brake:.46})
+  race.tick(dt,input)
+  return
+ }
+ if(phase==='pause'||phase==='result'||(panel.open&&!portraitDirty&&(section==='career'||section==='music'||section==='room')))return
  if(phase==='run'){
   acc+=dt
-  const moved=acc>=.01
-  while(acc>=1/100&&phase==='run'){acc-=.01;d.step(.01,input)}
+  moved=acc>=.01
+  const axis=input.steer
+  while(acc>=.01&&phase==='run'){
+   acc-=.01
+   input.steer=clamp(axis+wheelInput.sample(t-acc*1000),-1,1)
+   d.step(.01,input)
+  }
   if(phase!=='run')return
   if(duo.active)duo.tick(dt)
   if(t-previous>20){audio.tick(d,cfg.volume*.25,cfg.camera===1);previous=t}
   d.look+=((cfg.camera===1?Number(keys.has('KeyX'))-Number(keys.has('KeyZ')):0)-d.look)*(1-Math.exp(-9*dt))
-  if(moved||duo.active)highwayMap(radar,d,arrow)
   if(t-lastStamp>26){hud();lastStamp=t}
-  if(window.bench)frameTimes.push(elapsed);frames++
-  if(t-timer>=1100){
-   fps=Math.round(frames*1000/(t-timer));timer=t;frames=0
-   if(cfg.quality!==2){
-    slow=fps<(cfg.quality===1?55:49)?Math.max(1,slow+1):fps>=58?Math.min(-1,slow-1):0
-    let s=road.scale
-    if(slow>=2||slow<=-8){
-     road.scale=clamp(s+(slow>0?-.125:.0625),cfg.quality===1?.62:.5,1);slow=0
-     if(s!==road.scale)road.resize()
-    }
-   }
+  if(window.bench)frameTimes.push(elapsed)
+  // Use the actual RAF intervals for both counters. The first timestamp
+  // can precede the click that opened this run.
+  timer+=elapsed;worst=Math.max(worst,elapsed);frames++
+  if(measuredWindow(frames,timer,worst)){
+   fps=Math.round(frames*1000/timer)
+   budget.observe(road,cfg.quality,sustainedRate(frames,timer,worst))
+   timer=0;frames=0;worst=0
   }
  }
  storm.draw(dt,d,phase==='menu',cfg.camera,cfg)
- road.render(d,cfg.camera,phase==='menu',t*.001,dt)
+ if(phase==='run')present(road,d,cfg.camera,t*.001,dt,acc,moved||duo.active?drawMap:null)
+ else {road.render(d,cfg.camera,true,t*.001,dt);rememberPaint()}
+ if(phase==='run')driverNames($('driverNames'),road,d)
 }
 async function boot(){
  try{
-  if(!presets[cfg.car]&&cfg.car>=6&&cfg.car<15&&cfg.rims===defaults.rims)cfg.rims=6
+  if(!presets[cfg.car]&&cfg.car>=6&&cfg.car!==15&&cfg.rims===defaults.rims)cfg.rims=6
   road=new Road($('game'),cfg,text=>$('loadStatus').textContent=text)
   d=new Drive(cfg,event);await road.ready
   window.addEventListener('contextmenu',e=>{if(e.target===$('game'))e.preventDefault()})
@@ -732,15 +886,27 @@ async function boot(){
    paused:()=>phase==='pause'||phase==='inspect',
    code(s){recentCode=s;if($('code')&&panel.open){$('code').value=s;$('copy').disabled=$('invite').disabled=!(duo.peer?.open||duo.relayReady)}},
    profile:()=>[career.driver,career.rank,live.name],
+   name(id,name){live.names.set(id,name)},
+   roster(){if(phase==='pause'&&section==='paused')paused()},
    rival:(driver,rank,car,points)=>career.rival(driver,rank,car,points),
    start(){stopSearch();drive(true,true)},
+   upgrade(){stopSearch();career.mode=4;body.dataset.cruise='no';d.duration=0;updateMenu()},
+   ask(m,link){requests?.packet(m,link)},
    restore(s){restoreRoad=s},
    hold(on){if(on)pause(true);else if(phase==='pause'||phase==='inspect')drive(false,true)},
    status(s){if(duo.code?.startsWith('m')&&s.includes(duo.code))s=phase==='run'?'Driver left · Solo':'Connecting drivers…';if($('status')&&panel.open)$('status').textContent=s;else popup(s)},
    lost(s){if(cancelSearch)return findMatch();if(phase==='menu'){rooms();$('status').textContent=s}else{popup(s,3);$('signal').textContent='';if(phase==='pause'){$('panel').querySelector('h2').textContent='Driver left · Solo'}}}
   })
+  requests=new Requests(duo,allowMember=>{
+   if(!live.name||!live.connected||cfg.invites||location.protocol==='file:'||document.hidden)return false
+   if(duo.active&&(!duo.host&&!allowMember||duo.count>=7))return false
+   if(duo.code?.startsWith('m')&&(duo.active||duo.ready))return false
+   if(phase==='menu')return section==='room'&&duo.host&&duo.ready&&!cancelSearch
+   if(phase!=='run'&&phase!=='pause')return false
+   return cfg.mode===0||cfg.mode===4
+  })
   addEventListener('pagehide',()=>{stopSearch();duo.close()})
-  if(location.search.includes('bench'))window.bench={get race(){return race},live,career,duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio}
+  if(location.search.includes('bench'))window.bench={requests,get race(){return race},live,career,duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio,playerState}
   road.render(d,cfg.camera,true,0,0);state('menu');updateMenu();requestAnimationFrame(loop)
   document.fonts.ready.then(primeInstruments)
   if(!live.name)registration()

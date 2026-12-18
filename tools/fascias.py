@@ -110,10 +110,19 @@ def install_rear(o):
         light=mirror([(.657,.871),(.798,.845),(.818,.797),(.801,.746),(.635,.724),(.433,.724)])
         pipe(o,o.rear,light,.015,red,.032,.143)
     if i==10:
-        shape=mirror([(.52,.792),(.739,.791),(.721,.715),(.574,.681),(.393,.682)])
-        lens(o,o.rear,shape,seal,.018,.198)
-        path=mirror([(.459,.757),(.647,.768),(.737,.784)])
-        trim(o,o.rear,path,.009,red,.031)
+        # A narrow unbroken red blade sits in a wider black recess. Its
+        # crowned cover follows the end stations instead of clipping the lid.
+        bars=[]
+        for u in samples(-1,1,o.count(52,20)):
+            x=.712*u;h=.752+.018*u**6
+            bars.append([o.rear(x,h+y+.004*u**8*t,d) for t,(y,d) in enumerate(
+                [(.037,-.003),(.036,.02),(.018,.022),(-.026,.023),(-.064,.019),(-.07,-.003)])])
+        o.grid(bars,seal)
+        for y,r,m in [(.014,.003,reflect),(.006,.009,red),(-.009,.004,ruby)]:
+            o.trace([o.rear(u*.712,.752+y+.018*u**6,.032) for u in samples(-1,1,o.count(54,20))],r,m,6)
+        if not o.lite:
+            o.grid([[o.rear(u*.712,.752+y+.018*u**6,d) for u in samples(-1,1,44)]
+                    for y,d in [(.029,.021),(.014,.043),(-.012,.045),(-.049,.027)]],clear)
     if i==13:
         shape=mirror([(.441,.784),(.711,.763),(.849,.737),(.895,.626),(.842,.397),(.661,.317),(.331,.34)])
         o.stamp(o.rear,shape,intake,seal,.018,.238,.017)
@@ -194,12 +203,15 @@ def install_rear(o):
             o.stamp(p,[(.802,.586),(.872,.594),(.851,.363),(.802,.335)],intake,seal,.006,.247,.016)
             trim(o,side,[(1.997,.666),(2.061,.43)],.011,reflector,.019)
         elif i==10:
-            trim(o,p,[(.428,.72),(.626,.724),(.719,.749)],.008,metal,.027)
+            trim(o,p,[(.426,.714),(.61,.714),(.69,.727)],.005,metal,.028)
+            if not o.lite:
+                for t in steps(9):
+                    x=.493+.18*t
+                    trim(o,p,[(x,.723+.007*t*t),(x+.011,.737+.008*t*t)],.003,ruby,.032)
             # Side intake, reflector and fin behind the rear tire.
-            o.stamp(p,[(.63,.431),(.754,.423),(.781,.323),(.718,.342)],intake,seal,.009,.169,.017)
-            trim(o,p,[(.539,.443),(.757,.451)],.008,reflector,.031)
-            trim(o,side,[(1.909,.77),(2.147,.776),(2.245,.782)],.008,red,.008)
-            return_lens(o,s,.706,o.L-.107,[(.748,.772,smoke),(.772,.787,red),(.787,.794,dark)])
+            o.stamp(p,[(.574,.402),(.763,.417),(.783,.289),(.735,.206),(.596,.208)],intake,seal,.016,.239,.021)
+            trim(o,p,[(.518,.439),(.754,.451)],.009,reflector,.031)
+            return_lens(o,s,.701,o.L-.154,[(.73,.768,smoke),(.768,.785,red),(.785,.793,dark)])
         elif i==11:
             lens(o,p,[(.302,.905),(.818,.958),(.869,.904),(.821,.81),(.539,.771),(.389,.798)],smoke,.019,.087)
             trim(o,p,[(.337,.89),(.623,.911),(.836,.931)],.012,red,.032)
@@ -258,19 +270,22 @@ def install_rear(o):
         o.stamp(top,shape,intake,seal,.012,.14,.012)
         for x in samples(-.414,.414,o.count(20,10)):
             trim(o,top,[(x,1.686),(x*1.079,1.931)],.009,black,.024)
-        trim(o,top,[(0,1.677),(0,1.919)],.012,red,.034)
-        # Raised active spoiler and trailing third brake strip.
+        for s in (-1,1):trim(o,top,[(s*.016,1.677),(s*.016,1.916)],.006,ruby,.032)
+        # Raised wing on two swept uprights. The backlight is visible
+        # through the gap below the wing when seen from chase height.
+        for s in (-1,1):
+            o.grid([[(s*x,y,z) for x in (.387,.438)] for y,z in
+                [(.854,1.88),(.963,1.934),(.968,2.057),(.918,2.044),(.854,1.964),(.854,1.88)]],black)
         wing=[]
-        for u in samples(-1,1,24):
-            x=u*.673
-            p=top(x,1.958)
-            a=.087-.049*u*u
-            wing.append([(x,p[1]+a*.35,p[2]-.042),(x,p[1]+a,p[2]+.029),
-                         (x,p[1]+a+.004,p[2]+.169),(x,p[1]+a-.022,p[2]+.14),
-                         (x,p[1]-.008,p[2]-.002)])
+        for u in samples(-1,1,o.count(36,16)):
+            z=2.028-.105*u**4
+            y=.991-.026*u*u-.035*u**8
+            wing.append([(u*.715,y+a,z+b) for a,b in [
+                (-.014,-.115),(.007,-.091),(.019,.057),(.024,.124),(.019,.137),
+                (-.005,.131),(-.022,.09),(-.031,-.076)]])
         o.grid(wing,paint,True)
         o.panel(wing[0],dark);o.panel(wing[-1],dark)
-        o.trace([r[3] for r in wing[6:-6]],.009,red)
+        o.trace([r[5] for r in wing[6:-6]],.006,red)
     if i==12:diode(o,o.rear,0,.186,.206,.025,.041,reflector)
     tailgate(o)
 
@@ -380,6 +395,46 @@ def projector(o,p,x,y,w=.062,h=.06,depth=.035):
     o.stamp(p,ring(.718),led,None,0,0,depth)
     trim(o,p,[(x-w*.31,y-h*.19),(x+w*.305,y-h*.19)],.0033,brushed,depth+.001)
 
+def coupe_optic(o,s):
+    # Build the lamp in tilted lens space. The inner barrel and clear shell
+    # follow the same ellipse. Blend its perimeter into the actual fender.
+    cx=.613; cy=.693; cz=-1.979
+    def optic(x,y,d=0):
+        return (s*(cx+x+.084*y+.145*d),cy+.742*y+.668*d,cz+.668*y+.168*x-.742*d)
+    angles=[2*pi*j/o.count(44,18) for j in range(o.count(44,18))]
+    def ring(r,push):
+        return [optic(.14*r*cos(a),.165*r*sin(a),push) for a in angles]
+    top=o.projectTop(s)
+    rim=ring(1.085,.008)
+    edge=[]
+    for a in angles:
+        x=cx+.181*cos(a)+.013*sin(a)
+        z=-2.05+.203*sin(a)
+        p=top(min(x,o.topWidth(z)-.001),z,-.003)
+        if x>o.topWidth(z):p=o.side(s,z,o.belt(z)-(x-o.topWidth(z))*.252,-.004)
+        edge.append(p)
+    o.grid([[(u,v+.009*bump(t),w-.009*bump(t)) for u,v,w in
+             [tween(a,b,t) for a,b in zip(edge,rim)]] for t in steps(o.count(5,2))]
+           +[ring(1.039,.011),ring(1.026,.009)],paint,True)
+    o.grid([ring(1.026,.009),ring(.984,.008),ring(.958,-.004)],seal,True)
+    o.grid([ring(.974,.007),ring(.954,.01),ring(.935,.009),ring(.91,-.002)],brushed,True)
+    o.grid([ring(.934,.002),ring(.83,-.007),ring(.26,-.01),ring(.004,-.01)],seal,True)
+    if not o.lite:
+        trim(o,optic,[(-.116,.004),(-.049,.004),(.042,.004),(.116,.004)],.004,metal,.003)
+        for q in (-1,1):
+            o.stamp(optic,oval(0,q*.069,.18,.103,.718,22),black,graphite,.006,0,.001)
+            trim(o,optic,[(-.086,.046*q),(-.06,.092*q),(.055,.095*q),(.079,.048*q)],.0032,brushed,.007)
+    for a in (-1,1):
+        for q in (-1,1):
+            x=.055*a;y=.060*q
+            if not o.lite:
+                o.stamp(optic,oval(x,y,.065,.054,.55,16),graphite,brushed,.004,0,.007)
+                o.stamp(optic,oval(x,y,.05,.043,.67,12),seal,None,0,0,.01)
+            diode(o,optic,x,y,.036,.028,.014)
+    if not o.lite:
+        # A continuous dome with gradually rotating normals catches the light.
+        o.grid([ring(t,.028-.018*t*t) for t in samples(.0001,.981,8)],clear,True)
+
 def bumper(o):
     i=o.i;d=o.d
     top=o.projectTop(1)
@@ -427,8 +482,8 @@ def bumper(o):
         o.stamp(top,mirror([(.214,-2.205),(.296,-2.064),(.309,-1.68),(.157,-1.493)]),paint,black,.004,.203,.025)
         o.stamp(top,mirror([(.196,-2.157),(.237,-2.049),(.195,-1.993)]),intake,seal,.013,.162,.041)
     elif i==10:
-        o.stamp(o.front,mirror([(.354,.397),(.309,.188),(.173,.164)]),intake,seal,.011,.123,.014)
-        trim(o,o.front,[(-.323,.295),(.323,.295)],.009,black,.024)
+        o.stamp(o.front,mirror([(.309,.383),(.279,.188),(.173,.164)]),intake,seal,.011,.123,.014)
+        trim(o,o.front,[(-.29,.295),(.29,.295)],.009,black,.024)
     elif i==11:
         o.stamp(o.front,mirror([(.491,.758),(.599,.653),(.491,.233),(.403,.185)]),intake,seal,.026,.089,.022)
         if not o.lite:
@@ -486,15 +541,15 @@ def bumper(o):
             o.stamp(h,[(.404,-1.967),(.567,-1.872),(.542,-1.602),(.384,-1.669)],intake,seal,.008,.17,.012)
             for z in [-1.871,-1.81,-1.742]:trim(o,h,[(.406,z),(.559,z+.046)],.009,black,.022)
         elif i==10:
-            ovalLamp=oval(.579,-1.883,.284,.407,.91,o.count(33,16))
-            lens(o,h,ovalLamp,seal,.017,0)
-            pipe(o,h,oval(.579,-1.883,.256,.358,.932,o.count(30,14)),.006,brushed,.026,0)
-            for a in (-1,1):
-                for q in (-1,1):projector(o,h,.579+a*.06,-1.883+q*.084,.045,.058,.033)
-            projector(o,h,.579,-1.9,.066,.081,.035)
-            o.stamp(p,[(.387,.435),(.701,.48),(.736,.281),(.67,.21),(.371,.19)],intake,black,.014,.155,.019)
-            trim(o,p,[(.446,.401),(.68,.429)],.008,led,.029)
-            for y in (.248,.317,.361):trim(o,p,[(.406,y),(.706,y+.012)],.0085,black,.028)
+            coupe_optic(o,s)
+            shape=[(.343,.392),(.706,.413),(.755,.381),(.736,.191),(.665,.168),(.314,.167)]
+            o.stamp(p,shape,intake,seal,.014,.162,.018)
+            lens(o,p,[(.34,.416),(.703,.461),(.719,.41),(.335,.369)],black,.023,.106)
+            trim(o,p,[(.369,.393),(.619,.424),(.698,.424)],.0068,led,.031)
+            for y in (.209,.263,.317):
+                o.grid([[p(x,y+.017*t+h,d) for t,x in zip(steps(12),samples(.338,.726,12))]
+                       for h,d in [(-.014,.022),(.0,.038),(.007,.034),(.012,.018)]],dark)
+            trim(o,p,[(.315,.164),(.687,.171),(.724,.193)],.011,paint,.037)
         elif i==11:
             lens(o,p,[(.456,.769),(.76,.797),(.826,.765),(.778,.663),(.621,.652),(.521,.699)],dark)
             trim(o,p,[(.488,.758),(.766,.779)],.0075,led,.034)

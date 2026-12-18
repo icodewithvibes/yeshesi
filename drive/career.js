@@ -1,3 +1,5 @@
+import {specs} from './sim.js'
+import {partKey,stage,price} from './upgrades.js'
 // Credits and progression live on this device. Peers can never write to the wallet.
 export const ranks=['Rookie','Street','Sport','Pro','Elite','Apex','Legend']
 const floors=[0,250,1000,3000,8000,18000,40000]
@@ -23,24 +25,58 @@ export class Career{
   this.xp=whole(data.xp)?data.xp:0
   this.credits=whole(data.credits)?data.credits:0
   this.owned=editions.map((_,i)=>data.owned?.[i]===true)
-  this.boards=Array.from({length:5},(_,i)=>Array.isArray(data.boards?.[i])?data.boards[i].filter(r=>r&&whole(r.car,15)&&whole(r.points)&&whole(r.rank,6)&&whole(r.time,9e15)&&/^[a-z0-9]{8}$/.test(r.driver)).slice(0,10):[])
+  this.garage={}
+  for(let car=0;car<specs.length;car++){
+   const row=data.garage?.[car]
+   if(!row)continue
+   const build=this.build(car)
+   for(const key of partKey.keys()){
+    const max=stage(row.owned?.[key])
+    if(!max)continue
+    build.owned[key]=max;build.fitted[key]=Math.min(max,stage(row.fitted?.[key]))
+   }
+  }
+  this.boards=Array.from({length:5},(_,i)=>Array.isArray(data.boards?.[i])?data.boards[i].filter(r=>r&&whole(r.car,specs.length-1)&&whole(r.points)&&whole(r.rank,6)&&whole(r.time,9e15)&&/^[a-z0-9]{8}$/.test(r.driver)).slice(0,10):[])
   this.start(0)
  }
  get rank(){return rankFor(this.xp)}
  get remaining(){return (floors[this.rank+1]||this.xp)-this.xp}
  get fraction(){return this.remaining?(this.xp-floors[this.rank])/(floors[this.rank+1]-floors[this.rank]):1}
  save(){
-  const {driver,xp,credits,owned,boards}=this
-  try{this.storage.setItem(key,JSON.stringify({driver,xp,credits,owned,boards}));this.temporary=false}catch{this.temporary=true}
+  const {driver,xp,credits,owned,boards,garage}=this
+  try{this.storage.setItem(key,JSON.stringify({driver,xp,credits,owned,boards,garage}));this.temporary=false}catch{this.temporary=true}
+ }
+ build(car){
+  if(whole(car,specs.length-1))return this.garage[car]??={owned:{},fitted:{}}
+ }
+ fit(car,key,n){
+  const part=partKey.get(key)
+  if(!part||!whole(car,specs.length-1)||!whole(n,3))return false
+  const {owned,fitted}=this.build(car)
+  const current=owned[key]||0
+  if(n>current){
+   const charge=price(part,current,n)
+   if(this.credits<charge)return false
+   this.credits-=charge;owned[key]=n
+  }
+  fitted[key]=n
+  this.save();return true
+ }
+ racePay(laps,position,count,penalty){
+  if(!whole(laps,3)||laps<1||!whole(position,6)||!position||!whole(count,6)||position>count||!whole(penalty))return 0
+  const pay=laps*140+(count-position)*32+(penalty===0?70:0)
+  this.credits=Math.min(limit,this.credits+pay);this.xp=Math.min(limit,this.xp+Math.ceil(pay*.61))
+  this.save()
+  return pay
  }
  start(mode,room=false){
   this.mode=room?4:mode===4?-1:mode
   this.run=id();this.day=Math.floor(Date.now()/86400000)
-  this.earned=0;this.gained=0;this.lastPoints=0;this.otherPoints=0
+  this.earned=0;this.gained=0;this.lastPoints=0
  }
  post(driver,rank,car,points){
   const rows=this.boards[this.mode],time=Date.now()
-  if(!rows||!whole(points)||!points||!whole(car,15)||!whole(rank,6)||!/^[a-z0-9]{8}$/.test(driver))return false
+  if(!rows||!whole(points)||!points||!whole(car,specs.length-1)||!whole(rank,6)||!/^[a-z0-9]{8}$/.test(driver))return false
   const i=rows.findIndex(r=>this.mode===4?r.driver===driver:r.run===this.run)
   if(i>=0){
    if(rows[i].points>=points)return false
@@ -68,8 +104,7 @@ export class Career{
   if(this.mode>0&&this.mode<4&&this.post(this.driver,this.rank,car,this.lastPoints))this.save()
  }
  rival(driver,rank,car,points){
-  if(this.mode!==4||driver===this.driver||!whole(points)||points<=this.otherPoints)return
-  this.otherPoints=points
+  if(this.mode!==4||driver===this.driver||!whole(points))return
   if(this.post(driver,rank,car,points))this.save()
  }
  buy(i){

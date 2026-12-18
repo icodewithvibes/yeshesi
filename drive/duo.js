@@ -1,42 +1,68 @@
 import {Relay} from './relay.js'
-import {apply,solve,chassis} from './contact.js'
-import {clamp,approach,lane} from './sim.js'
-const clock=()=>performance.now(),prefix='yh-pacific-v4-'
+import {apply,betweenFrames,saveHull,unseat} from './contact.js'
+import {clamp,lane} from './sim.js'
+import {card,validCard,actor,pose,validPose,packTraffic,unpackTraffic,seats} from './replication.js'
+import {advertise} from './match.js'
+
+const clock=()=>performance.now(),roomId=code=>'yh-pacific-v7-'+(globalThis.bench?'test-':'')+code
 export const roomCode=()=>String(10000+crypto.getRandomValues(new Uint32Array(1))[0]%90000)
 export const parseRoom=s=>String(s).split('#room=').at(-1).trim().replace(/[ -]/g,'')
 const valid=(a,max)=>Array.isArray(a)&&a.length===max.length&&a.every((n,i)=>Number.isInteger(n)&&n>=0&&n<=max[i])
-const clean=a=>a.every(Number.isFinite)
-const validImpulse=q=>Array.isArray(q)&&q.length===8&&clean(q)&&q.every((v,i)=>Math.abs(v)<=[3,4,120,120,180,1,1,1][i])&&q[7]>=0
-const round=x=>Math.round(x*100)/100
+const validImpulse=q=>Array.isArray(q)&&q.length===8&&q.every((v,i)=>Number.isFinite(v)&&Math.abs(v)<=[4,5,150,150,200,1,1,1][i])&&q[7]>=0
+const free=c=>c.open&&!(c.dataChannel?.bufferedAmount>12288)
+const keys=['mode','start','wet','light','flow','density']
+// A driver connects only to the host. One authoritative traffic set, roster
+// and collision decision per pair, even with both direct and relayed guests.
 export class Duo{
  constructor(d,handlers){
   this.d=d;this.cfg=d.cfg;this.ui=handlers;this.ping=0
+  this.links=new Map();this.cars=new Map();d.remotes=[];this.locks=new Map()
  }
+ get channel(){return this.links.keys().next().value}
+ get count(){return this.cars.size+1}
  open(code,host){
   this.close()
-  this.code=code;this.host=host;this.seq=0;this.rx=-1;this.ping=0
+  this.code=code;this.host=host;this.slot=host?0:-1
+  this.rx=-1;this.epoch=1;this.ping=0;this.seq=0;this.rosterId=0
   this.attempts=0;this.tries=0;this.expiry=clock()+32000
-  this.relayAt=clock()+(host?1250:4200)
+  this.relayAt=clock()+(host?1300:3600)
   try{this.dial()}catch{this.relayAt=clock();this.ui.status('Trying room relay…')}
-  this.timer=setInterval(()=>this.watch(),350)
+  this.timer=setInterval(()=>this.watch(),320)
+ }
+ // Upgrade a live solo run into a host without restarting its physics or score.
+ receiveSolo(){
+  if(this.host&&this.ready)return Promise.resolve(this.code)
+  if(!this.rolling){
+   this.open(roomCode(),true)
+   this.rolling=true
+  }
+  if(this.ready)return Promise.resolve(this.code)
+  return new Promise(resolve=>{
+   const finish=code=>{clearTimeout(timer);this.onReady=null;resolve(code)}
+   const timer=setTimeout(()=>finish(null),8500)
+   this.onReady=finish
+  })
+ }
+ available(){
+  this.ready=true
+  if(!this.host||this.active)return
+  this.onReady?.(this.code)
+  if(this.rolling)return
+  this.ui.code?.(this.code)
+  this.ui.status('Waiting for friends · 1 of '+seats+' drivers')
  }
  fallback(){
   this.relayAt=0
   const relay=this.relay=new Relay(this.code,this.host,()=>{
    if(this.relay!==relay)return
-   this.relayReady=true
-   if(!this.ready){
-    this.ready=true;this.ui.code?.(this.code);this.ui.status('Waiting for your second driver…')
-   }
+   this.relayReady=true;this.available()
   },c=>{
-   if(this.relay!==relay||this.active||this.channel?.open&&this.host){
-    if(this.host)c.send({busy:1})
-    setTimeout(()=>c.close(true),450);return
+   if(this.relay!==relay||(!this.host&&this.active)){c.close();return}
+   if(!this.host){
+    this.discard()
+    this.nextJoin=this.nextDial=0
+    this.ui.status('Connecting through the room relay…')
    }
-   const old=this.channel
-   this.channel=null;old?.close()
-   this.nextJoin=this.nextDial=0
-   this.ui.status('Connecting through the room relay…')
    this.bind(c)
   })
  }
@@ -44,37 +70,37 @@ export class Duo{
   this.nextDial=0
   const old=this.peer
   this.peer=null;old?.destroy()
-  const p=this.peer=new Peer(this.host?prefix+this.code:undefined,{debug:0})
+  const p=this.peer=new Peer(this.host?roomId(this.code):undefined,{debug:0})
   this.openedAt=clock()
   p.on('error',e=>{
-   if(p!==this.peer||this.active||this.channel?.relay)return
+   if(p!==this.peer||this.active||!this.host&&this.channel?.relay)return
    if(e.type==='unavailable-id'&&!this.ready){
-    if(++this.tries<4){this.relay?.close();this.relay=null;this.relayAt=clock()+1600;this.code=roomCode();this.ui.code?.(this.code);return this.retryPeer()}
+    if(++this.tries<4){
+     this.relay?.close();this.relay=null;this.relayAt=clock()+1600
+     this.code=roomCode();this.ui.code?.(this.code);return this.retryPeer()
+    }
     return this.fail('Could not reserve a room. Try again.')
    }
-   if(e.type==='peer-unavailable'&&!this.host)return this.drop('Room still unavailable. Checking the code…')
-   if(e.type==='webrtc'&&this.host)return
+   if(e.type==='peer-unavailable'&&!this.host){
+    if(this.channel)this.drop(this.channel,'Checking the code…')
+    else this.nextJoin=clock()+1250
+    return
+   }
+   if(this.host&&e.type==='webrtc')return
    if(!this.channel?.open)this.retryPeer()
   })
   p.on('open',()=>{
    if(p!==this.peer)return
-   this.ready=true
-   if(this.active)return
-   if(this.host){this.ui.code?.(this.code);this.ui.status('Waiting for your second driver…')}
-   else this.join()
+   if(this.host)this.available()
+   else if(!this.active)this.join()
   })
   p.on('connection',c=>{
    if(!this.host||p!==this.peer){c.close();return}
-   // Reserve the seat only once a transport opens. A failed ICE negotiation
-   // must not keep a later connection out of an otherwise empty room.
-   const timeout=setTimeout(()=>c.close(),13500)
+   const timeout=setTimeout(()=>c.close(),12000)
    c.on('error',()=>clearTimeout(timeout))
    c.on('open',()=>{
     clearTimeout(timeout)
     if(p!==this.peer){c.close();return}
-    if(this.channel?.open){
-     c.send({busy:1});setTimeout(()=>c.close(),450);return
-    }
     this.bind(c)
    })
   })
@@ -84,236 +110,399 @@ export class Duo{
    this.reconnectAt=clock()+1100
   })
  }
+ discard(){
+  const old=this.channel
+  if(old){this.links.delete(old);old.close()}
+ }
  retryPeer(){
-  if(this.active||this.channel?.relay)return
-  const p=this.peer,c=this.channel
-  this.peer=this.channel=null;c?.close();p?.destroy()
-  this.nextDial=clock()+1250;this.reconnectAt=0
+  if(this.active||!this.host&&this.channel?.relay)return
+  const p=this.peer;this.peer=null
+  if(!this.host)this.discard()
+  p?.destroy();this.nextDial=clock()+1250;this.reconnectAt=0
   if(!this.relayReady)this.ui.status('Reconnecting to the room service…')
  }
  join(){
   if(this.channel||!this.peer?.open)return
   this.nextJoin=0;this.attempts++
-  this.ui.status(this.attempts===1?'Connecting to host…':'Retrying room '+this.code+'…')
-  const c=this.peer.connect(prefix+this.code,{serialization:'json',reliable:false})
+  this.ui.status(this.attempts===1?'Connecting to host…':'Retrying room…')
+  const c=this.peer.connect(roomId(this.code),{serialization:'json',reliable:false})
   if(c)this.bind(c)
   else this.retryPeer()
  }
+ bind(c){
+  if(this.links.has(c))return
+  if(this.host&&this.links.size>seats+2){c.close();return}
+  const link={c,last:clock(),ping:0,probe:0,hello:0,slot:-1,lastTap:0}
+  this.links.set(c,link)
+  c.on('data',m=>{
+   if(this.links.get(c)===link&&m&&typeof m==='object')this.receive(m,link)
+  })
+  c.on('close',()=>this.drop(c,'Driver left.'))
+  c.on('error',()=>this.drop(c,'Connection interrupted. Retrying…'))
+  const start=()=>{if(this.links.has(c)&&!this.host)this.hello(link)}
+  if(c.open)start();else c.on('open',start)
+ }
  watch(){
   const t=clock()
-  if(!this.active&&(!this.host||!this.ready)&&t>this.expiry)return this.fail('Could not reach the room. Confirm the host is online and both games are up to date.')
+  if(!this.active&&(!this.host||!this.ready)&&t>this.expiry)return this.fail('Could not reach the room. Check the code and that both games are up to date.')
   if(this.relayAt&&t>=this.relayAt&&(this.host||!this.active))this.fallback()
-  if(this.relay?.closed&&!this.active&&!this.relayAt)this.relayAt=t+10000
-  if(this.nextDial&&!this.channel?.relay&&t>=this.nextDial){
+  if(this.relay?.closed&&(this.host||!this.active)&&!this.relayAt)this.relayAt=t+8000
+  if(this.nextDial&&t>=this.nextDial){
    try{this.dial()}catch{this.nextDial=0}
-   return
   }
   const p=this.peer
-  if(!p&&!this.channel?.relay)return
-  if(p&&!p.open&&!this.active&&!this.channel?.relay&&t-this.openedAt>10500)return this.retryPeer()
-  if(p?.disconnected&&t>=this.reconnectAt){
+  if(p&&!p.open&&!this.active&&t-this.openedAt>10500)this.retryPeer()
+  else if(p?.disconnected&&t>=this.reconnectAt){
    this.reconnectAt=t+3200
    try{p.reconnect()}catch{if(!this.active)this.retryPeer()}
   }
-  if(!this.host&&this.nextJoin&&t>=this.nextJoin)return this.join()
-  if(!this.channel)return
-  if(!this.active&&t-this.waiting>11500)return this.drop('No response yet. Trying again…')
-  if(!this.channel.open)return
-  if(!this.active&&t-this.helloAt>850)this.hello()
-  if(this.active&&t-this.last>9500)return this.drop('Driver disconnected.')
-  if(!this.probe||t-this.probe>750){this.probe=t;this.send({ping:t})}
+  if(!this.host&&this.nextJoin&&t>=this.nextJoin)this.join()
+  for(const [c,link] of this.links){
+   if(t-link.last>9500){this.drop(c,'Connection interrupted.');continue}
+   if(!c.open)continue
+   if(!this.host&&!this.active&&t-link.hello>780)this.hello(link)
+   if(link.slot>=0&&(!link.probe||t-link.probe>980)){
+    link.probe=t;c.send({ping:t})
+   }
+  }
  }
- drop(message){
-  const c=this.channel,wasLive=this.active
-  this.channel=this.packet=null
-  this.d.remote=null;this.d.follower=false
-  this.restarting=this.pendingPause=this.active=false
-  this.rx=-1;this.waiting=this.last=this.probe=0
-  c?.close()
+ hello(link){
+  link.hello=clock()
+  link.c.send({hello:card(0,this.cfg,this.ui.profile())})
+ }
+ send(m){for(const {c,slot} of this.links.values())if(c.open&&slot>=0)c.send(m)}
+ drop(c,message){
+  const link=this.links.get(c)
+  if(!link)return
+  this.links.delete(c);c.close()
   if(this.host){
-   this.ui.status(wasLive?'Room '+this.code+' open · Friend can rejoin':'Waiting for your second driver…')
+   if(link.slot<0)return
+   this.cars.delete(link.slot);this.refresh()
+   this.active=!!this.cars.size
+   this.publish()
+   this.ui.status(this.active?link.name+' left · '+this.count+'/'+seats:'Room '+this.code+' open · Friends can rejoin')
    if(this.peer?.destroyed)this.retryPeer()
-  }else if(wasLive)this.fail('Driver left. Continue solo or rejoin from Online.')
+  }else if(this.active)this.fail('Host left. Continue solo or rejoin from Online.')
   else{
    this.ui.status(message)
-   if(c?.relay){this.relay?.close();this.relay=null;this.relayAt=clock()+1100}
-   this.nextJoin=clock()+Math.min(3500,750*this.attempts)
+   if(c.relay){this.relay?.close();this.relay=null;this.relayAt=clock()+1200}
+   this.nextJoin=clock()+Math.min(3400,780*Math.max(1,this.attempts))
   }
  }
- hello(ack=false){
-  const a=this.cfg
-  this.helloAt=clock()
-  this.send({ack,profile:this.ui.profile?.(),hello:[a.car,a.bodyColor],setup:this.host?[a.start,a.wet,a.light,a.flow,a.density]:null,position:this.host&&this.saved?[round(this.d.s),round(this.d.x),round(this.d.v)]:null})
- }
- bind(c){
-  this.channel=c;this.waiting=clock()
-  const start=()=>{
-   if(this.channel!==c)return
-   this.last=clock();this.hello()
-  }
-  c.on('data',m=>{if(c===this.channel&&m&&typeof m==='object')this.receive(m)})
-  c.on('close',()=>{if(c===this.channel)this.drop('Driver left.')})
-  c.on('error',()=>{if(c===this.channel)this.drop('Connection interrupted. Retrying…')})
-  if(c.open)start()
-  else c.on('open',start)
- }
- send(m){if(this.channel?.open)this.channel.send(m)}
- receive(m){
-  this.last=clock()
+ refresh(){
   const d=this.d
-  if(m.left){this.drop('Driver left.');return}
-  if(m.busy)return this.fail('This room already has two drivers.')
-  if(Number.isFinite(m.ping))return this.send({pong:m.ping})
-  if(Number.isFinite(m.pong)&&m.pong===this.probe){let ms=clamp(clock()-m.pong,0,2000);this.ping=this.ping?this.ping*.56+.44*ms:ms;return}
-  if(this.active&&m.hello){
-   if(!m.ack)this.hello(true)
-   return
+  d.remotes=Array.from(this.cars.values())
+  d.remote=this.cars.get(0)||d.remotes[0]||null
+  this.profile=d.remote?[d.remote.driver,d.remote.rank,d.remote.name]:null
+  this.ui.roster?.()
+ }
+ publish(){
+  this.rosterId++
+  this.roster=[card(0,this.cfg,this.ui.profile())]
+  for(const link of this.links.values())if(link.slot>=1)this.roster.push(link.card)
+  this.send({roster:this.roster,rev:this.rosterId,epoch:this.epoch})
+  if(this.code.startsWith('m')&&!this.board)this.board=advertise(this.code,()=>this.count)
+ }
+ syncRoster(rows,rev){
+  if(!Number.isSafeInteger(rev)||rev<=this.rosterId||!Array.isArray(rows)||rows.length<2||rows.length>seats||
+    !rows.every(validCard)||!rows.some(a=>a[0]===this.slot)||rows[0][0]!==0||
+    new Set(rows.map(a=>a[0])).size!==rows.length)return
+  this.rosterId=rev;this.roster=rows
+  const cars=new Map()
+  for(const a of rows)if(a[0]!==this.slot){
+   let o=this.cars.get(a[0])
+   if(!o||o.driver!==a[3]||o.model!==a[1])o=actor(a)
+   cars.set(a[0],o)
+   this.ui.name?.(o.driver,o.name)
   }
-  if(!this.active){
-   if(!valid(m.hello,[15,0xffffff])||(!this.host&&!valid(m.setup,[5,4,2,2,3])))return
-   const returning=this.host&&!!this.saved
-   this.saved??=Object.fromEntries(['mode','start','wet','light','flow','density'].map(k=>[k,this.cfg[k]]))
-   if(!this.host)[this.cfg.start,this.cfg.wet,this.cfg.light,this.cfg.flow,this.cfg.density]=m.setup
-   this.cfg.mode=0
-   this.ping=0;this.probe=0;this.identity=m.hello
-   this.profile=Array.isArray(m.profile)&&typeof m.profile[0]==='string'&&/^[a-z0-9]{8}$/.test(m.profile[0])&&Number.isInteger(m.profile[1])&&m.profile[1]>=0&&m.profile[1]<7?m.profile:null
-   this.waiting=0;this.active=true;this.epoch=1
-   if(!returning)this.ui.start()
-   this.reset()
-   if(returning){
-    this.ui.status('Driver rejoined')
-    if(this.ui.paused?.())this.hold(true)
-   }else if(!this.host&&Array.isArray(m.position)&&m.position.length===3&&clean(m.position)&&Math.abs(m.position[0])<1e8){
-    d.s=m.position[0];d.start=d.s;d.x=lane(m.position[1]>0?1:2);d.v=clamp(m.position[2],0,90)
-    d.remote.s=d.s
+  this.cars=cars;this.refresh()
+ }
+ start(keep=false){
+  this.saved??=Object.fromEntries(keys.map(k=>[k,this.cfg[k]]))
+  this.cfg.mode=0
+  this.active=true
+  if(keep){this.rolling=false;this.ui.upgrade?.()}
+  else this.ui.start()
+  this.d.follower=!this.host;this.d.away=false;this.d.lastHull=null
+  this.locks.clear();this.rx=-1;this.posted=this.trafficAt=this.sentRelay=this.relayTraffic=this.listAt=-3000
+  this.splitTime=0;this.hitSeq=this.tapSeq=this.lastHit=0
+  this.d.remotes=[];this.d.remote=null
+ }
+ space(slot,lead=this.d){
+  const d=this.d
+  // Reserve a short clear corridor. Include pending arrivals which have an
+  // assigned position, and leave room for a lane change or spinning chassis.
+  const occupants=[...d.remotes,...d.traffic]
+  if(lead===d)occupants.push(d)
+  else if(!occupants.includes(lead))occupants.push(lead)
+  const order=[2,0,3,1],horizon=.69
+  let best=-Infinity,result
+  for(let row=0;row<9;row++)for(let k=0;k<4;k++){
+   const x=lane(order[(slot-1+k)%4]),s=lead.s-row*9
+   let gap=Infinity
+   for(const a of occupants){
+    if(a.stale||a.away||a.synced===false||!Number.isFinite(a.s))continue
+    const angle=(a.yaw??a.rot??0)+(a.spin||0)
+    const breadth=1.38+Math.abs(Math.cos(angle))*a.width+Math.abs(Math.sin(angle))*a.half
+    const lateral=a.side??((a.lat||0)+Math.sin(a.rot||0)*a.v)
+    const dx=a.x-x,dxEnd=dx+lateral*horizon
+    if(Math.min(dx,dxEnd)>breadth||Math.max(dx,dxEnd)<-breadth)continue
+    const ds=a.s-s,dv=a.v-lead.v
+    gap=Math.min(gap,Math.abs(ds)-Math.max(0,-dv*Math.sign(ds))*horizon)
    }
-   return
+   if(gap>8)return [s,x,lead.v]
+   if(gap>best){result=[s,x,lead.v];best=gap}
   }
-  if(this.host&&m.restart&&m.epoch===this.epoch){this.restart();return}
+  return result
+ }
+ admit(link,a){
+  if(!validCard(a))return
+  const c=link.c
+  if(link.slot<0){
+   if(this.count>=seats||a[3]===this.ui.profile()[0]||this.d.remotes.some(o=>o.driver===a[3])){
+    c.send({busy:this.count>=seats?'full':'duplicate'})
+    setTimeout(()=>this.drop(c),360);return
+   }
+   let slot=1
+   while(this.cars.has(slot))slot++
+   const returning=!!this.saved
+   if(!returning)this.start(!!this.rolling)
+   this.active=true
+   const row=link.card=[slot,...a.slice(1)]
+   link.slot=slot;link.name=a[5]
+   this.ui.name?.(a[3],a[5])
+   const o=actor(row)
+   o.channel=c;link.spawn=this.space(slot);[o.s,o.x,o.v]=link.spawn
+   this.cars.set(slot,o);this.refresh();this.publish()
+   this.trafficAt=this.relayTraffic=-2000
+   this.ui.status(o.name+' joined · '+this.count+'/'+seats)
+  }
+  c.send({welcome:link.slot,epoch:this.epoch,setup:keys.slice(1).map(k=>this.cfg[k]),
+   roster:this.roster,rev:this.rosterId,spawn:link.spawn,hold:!!this.ui.paused?.()})
+ }
+ welcome(m,link){
+  if(!Number.isInteger(m.welcome)||m.welcome<1||m.welcome>=seats||!Number.isSafeInteger(m.epoch)||m.epoch<1||
+   !valid(m.setup,[5,4,2,2,3])||!Array.isArray(m.spawn)||m.spawn.length!==3||!m.spawn.every(Number.isFinite)||
+   Math.abs(m.spawn[0])>1e8||Math.abs(m.spawn[1])>7.5||m.spawn[2]<0||m.spawn[2]>170)return
+  this.slot=m.welcome
+  this.syncRoster(m.roster,m.rev)
+  if(!this.cars.has(0))return
+  this.saved=Object.fromEntries(keys.map(k=>[k,this.cfg[k]]))
+  ;[this.cfg.start,this.cfg.wet,this.cfg.light,this.cfg.flow,this.cfg.density]=m.setup
+  this.epoch=m.epoch;link.slot=0
+  this.start();this.refresh()
+  const d=this.d
+  ;[d.s,d.x,d.v]=m.spawn;d.start=d.s
+  for(const t of d.traffic)t.synced=false
+  if(m.hold)this.ui.hold(true)
+ }
+ receive(m,link){
+  const now=clock(),{c,slot}=link,d=this.d
+  link.last=now
+  if(m.left)return this.drop(c,'Driver left.')
+  if(m.busy&&!this.host&&!this.active)return this.fail(m.busy==='full'?'Room full · seven drivers.':'This driver is already in the room.')
+  if(Number.isFinite(m.ping)){c.send({pong:m.ping,clock:now});return}
+  if(Number.isFinite(m.pong)&&m.pong===link.probe){
+   const ms=clamp(now-m.pong,0,2000)
+   if(Number.isFinite(m.clock)&&m.clock>=0&&m.clock<1e12&&(!link.best||ms<link.best+12)){
+    const offset=now-ms*.5-m.clock
+    link.offset=link.offset==null?offset:link.offset+.25*(offset-link.offset)
+    link.best=Math.min(link.best||Infinity,ms)+1
+   }
+   link.ping=link.ping?link.ping*.72+.28*ms:ms
+   this.ping=link.ping;return
+  }
+  if(this.host&&m.hello)return this.admit(link,m.hello)
+  if(!this.host&&m.welcome&&!this.active)return this.welcome(m,link)
+  if(!this.active||slot<0)return
   if(!this.host&&Number.isSafeInteger(m.reset)&&m.reset>this.epoch){
-   // Keep a pause pressed during the restart round trip, including the open Garage action.
-   const paused=this.pendingPause
-   this.epoch=m.reset;this.restarting=this.pendingPause=false
-   this.ui.start();this.reset()
-   if(paused){this.ui.hold(true);this.hold(true)}
+   const held=this.pendingPause
+   this.epoch=m.reset;this.pendingPause=this.restarting=false
+   // History belongs to one run. Old host samples can move a freshly
+   // restarted guest hundreds of metres before the first new frame arrives.
+   this.cars=new Map(this.roster.filter(a=>a[0]!==this.slot).map(a=>[a[0],actor(a)]))
+   this.start();this.refresh()
+   for(const t of d.traffic)t.synced=false
+   ;[d.s,d.x,d.v]=m.spawn?.length===3&&m.spawn.every(Number.isFinite)&&Math.abs(m.spawn[0])<1e8&&Math.abs(m.spawn[1])<8&&m.spawn[2]>=0&&m.spawn[2]<170?m.spawn:[d.start,lane(2),29]
+   d.start=d.s
+   if(held){this.ui.hold(true);this.hold(true)}
    return
   }
   if(m.epoch!==this.epoch)return
+  if(m.ask||m.done||m.reply){this.ui.ask?.(m,link);return}
+  if(this.host&&m.restart){if(this.count===2)this.restart();return}
+  if(!this.host&&m.roster)this.syncRoster(m.roster,m.rev)
+  const o=this.cars.get(slot)
+  if(!o)return
   if(!this.host&&validImpulse(m.impact)&&Number.isSafeInteger(m.id)&&m.id>this.lastHit){
-   this.lastHit=m.id
-   d.impulse(m.impact)
-   return
+   this.lastHit=m.id;d.impulse(m.impact);return
   }
   if(this.host&&validImpulse(m.tap)&&Number.isInteger(m.car)){
    const t=d.traffic[m.car]
-   if(t&&t.generation===m.gen&&Math.abs(t.s-d.remote.s)<19&&Math.abs(t.x-d.remote.x)<5&&m.id>this.lastTap&&Number.isSafeInteger(m.id)){
-    this.lastTap=m.id
-    apply(t,m.tap);t.drift+=m.tap[0];t.hit=.47
+   if(t&&(t.generation&65535)===m.gen&&Math.abs(t.s-o.s)<19&&Math.abs(t.x-o.x)<5&&m.id>link.lastTap&&Number.isSafeInteger(m.id)){
+    link.lastTap=m.id;apply(t,m.tap);unseat(t,m.tap,this.cfg.wet);t.drift+=m.tap[0];t.hit=.47
    }
    return
   }
-  if(m.beam&&this.host){d.beams(d.remote);return}
-  if(typeof m.hold==='boolean'){this.ui.hold(m.hold);return}
-  if(!Number.isSafeInteger(m.n)||m.n<=this.rx||!Array.isArray(m.p)||m.p.length!==9||!clean(m.p))return
-  this.rx=m.n
-  const [s,x,v,lat,y,r,b,points,kick]=m.p
-  if(Math.abs(s-d.s)>5000||Math.abs(x)>8||v<0||v>119||Math.abs(lat)>22||Math.abs(y)>2||Math.abs(r)>1||Math.abs(kick)>2)return
-  if(!Number.isSafeInteger(points)||points<0||points>999999999)return
-  if(this.profile&&points>0&&points!==(this.packet?.points||0)){
-   if(Number.isInteger(m.tier)&&m.tier>=0&&m.tier<7)this.profile[1]=m.tier
-   this.ui.rival?.(this.profile[0],this.profile[1],this.identity[0],points)
+  if(m.beam&&this.host){d.beams(o);return}
+  if(typeof m.hold==='boolean'){
+   if(!this.host||this.count===2)this.ui.hold(m.hold)
+   else link.paused=o.away=m.hold
+   return
   }
-  const lag=clamp(this.ping*.0005,0,.115)
-  this.packet={s,x,v,lat,y,r,b,points,kick,lag,time:clock()}
-  if(Number.isInteger(m.damage)&&m.damage>=0&&m.damage<=4294967295)d.remote.damage=m.damage
-  if(this.host||!Array.isArray(m.t)||m.t.length!==d.traffic.length*10||!clean(m.t))return
-  const t=m.t
-  for(let i=0;i<d.traffic.length;i++){
-   const j=i*10,car=d.traffic[i],model=t[j+3],color=t[j+4]
-   if(!valid([model,color],[15,8])||Math.abs(t[j])>2000||Math.abs(t[j+1])>8||t[j+2]<0||t[j+2]>105)continue
-   const speed=t[j+2],pos=s+t[j]+speed*lag
-   const snap=car.generation!==t[j+9]||Math.abs(car.s-pos)>4||model!==car.model||color!==car.color
-   if(snap){
-    Object.assign(car,chassis(model),{s:pos,x:t[j+1],color,passed:pos<d.s,whoosh:false,min:9,hit:0,drift:0,generation:t[j+9]})
+  // A guest can sit in the pause menu while the other drivers continue.
+  // Validate incoming positions against the last host position during that
+  // time. The local car can be kilometres behind the live pack on resume.
+  const origin=this.host?d.s:(o.stream.current?.s??d.s)
+  if(!validPose(m.p,origin)||!o.stream.add(m.p,m.n,m.stamp,now,link.ping,link.offset))return
+  this.rx=m.n;this.packet=o.stream.current
+  this.rival(o,m.p)
+  if(this.host)return
+  if(Array.isArray(m.crew)&&m.crew.length<seats){
+   for(const row of m.crew){
+    if(!Array.isArray(row)||row.length!==2||row[0]===0)continue
+    const car=this.cars.get(row[0])
+    if(car&&validPose(row[1],m.p[0])&&car.stream.add(row[1],m.n,m.stamp,now,link.ping,link.offset))this.rival(car,row[1])
    }
-   car.damage=t[j+8]>>>0
-   car.v=speed;car.error=pos-car.s;car.targetX=t[j+1];car.rot=clamp(t[j+5],-1,1);car.brake=+!!t[j+6];car.turn=Math.sign(t[j+7])
+  }
+  if(m.t){
+   const lag=clamp((now-m.stamp-o.stream.offset)*.001,0,.22)
+   unpackTraffic(d,m.t,m.p[0],lag)
   }
  }
- reset(){
-  const d=this.d
-  d.follower=!this.host
-  if(d.follower)d.x=lane(2)
-  this.lastHit=this.hitSeq=this.tapSeq=this.lastTap=this.lock=this.nextHit=0
-  d.remote={...chassis(this.identity[0]),color:this.identity[1],x:lane(this.host?2:1),s:d.s,v:29,yaw:0,roll:0,brake:0,points:0}
-  this.packet=null;this.posted=this.trafficAt=-1000
+ rival(o,a){
+  if(a[7]>0&&o.announced!==a[7]){
+   o.announced=a[7];this.ui.rival?.(o.driver,a[9],o.model,a[7])
+  }
  }
- trafficHit(car,gen,tap){
-  this.send({epoch:this.epoch,car,gen,tap,id:++this.tapSeq})
- }
+ trafficHit(car,gen,tap){this.send({epoch:this.epoch,car,gen:gen&65535,tap,id:++this.tapSeq})}
  hold(value){
-  if(this.restarting)this.pendingPause=value
-  else this.send({hold:value,epoch:this.epoch})
+  if(this.restarting){this.pendingPause=value;return}
+  this.d.away=!this.host&&value&&this.count>2
+  if(!this.host&&this.count>2&&!value){
+   const lead=this.cars.get(0)
+   if(lead?.stream.current&&clock()-lead.stream.lastAt<580){
+    for(const car of this.d.remotes){
+     if(!car.stream.current)continue
+     car.pending=true;car.stream.sample(car,clock(),0,!!this.channel?.relay)
+    }
+    if(!lead.stale&&(this.d.s<lead.s-102||this.d.s>lead.s+235))this.regroup(lead)
+   }
+  }
+  this.send({hold:value,epoch:this.epoch})
  }
  restart(){
   if(!this.host){
+   if(this.count>2){this.regroup(this.cars.get(0));this.ui.hold(false);this.hold(false);return}
    if(!this.restarting){this.restarting=true;this.pendingPause=false;this.send({restart:true,epoch:this.epoch})}
    return
   }
-  this.send({reset:++this.epoch});this.ui.start();this.reset()
+  ++this.epoch;this.start()
+  for(const link of this.links.values())if(link.slot>0){
+   const o=actor(link.card)
+   o.channel=link.c;link.lastTap=0
+   link.spawn=this.space(link.slot);[o.s,o.x,o.v]=link.spawn
+   this.cars.set(link.slot,o)
+   this.d.remotes.push(o)
+   link.c.send({reset:this.epoch,spawn:link.spawn})
+  }
+  this.refresh()
+ }
+ regroup(o){
+  if(!o||o.pending)return
+  const d=this.d
+  const traveled=d.s-d.start
+  ;[d.s,d.x,d.v]=this.space(this.slot,o)
+  d.start=d.s-traveled;d.clear();this.splitTime=0
+  d.sliding=d.spin=d.spinRate=d.steer=d.lateralG=d.lat=d.yaw=d.roll=0
+  for(const t of d.traffic){t.passed=t.s<=d.s;t.min=9;t.whoosh=t.passed}
+  this.ui.status('REGROUPED')
+ }
+ collide(a,b,now,dt){
+  if(a.pending||b.pending||a.away||b.away||a.stale||b.stale||Math.abs(a.s-b.s)>6.2+Math.min(dt,.1)*206)return
+  const key=(a.slot||0)*seats+b.slot
+  const lock=this.locks.get(key)
+  if(lock&&now<lock.until)return
+  const hit=betweenFrames(a,b,dt,!lock||now>=lock.next)
+  if(!hit)return
+  const send=(o,q)=>{
+   if(o===this.d)o.impulse(q)
+   else if(o.channel?.open)o.channel.send({impact:q,id:++this.hitSeq,epoch:this.epoch})
+  }
+  send(a,hit.a);send(b,hit.b)
+  const rtt=Math.max(this.links.get(a.channel)?.ping||0,this.links.get(b.channel)?.ping||0)
+  this.locks.set(key,{until:now+clamp(rtt+68,95,360),next:hit.speed>.32?now+460+Math.min(1,hit.speed/20)*420:lock?.next||0})
  }
  tick(dt){
-  const d=this.d,o=d.remote,p=this.packet,now=clock()
-  if(!this.active||!o)return
-  if(p){
-   const age=clamp((now-p.time)*.001+p.lag,0,.21)
-   const target=p.s+p.v*age,side=clamp(p.x+p.lat*age,-7.25,7.25)
-   const delta=target-o.s
-   o.s=Math.abs(delta)>5?target:approach(o.s+(age<.21?p.v*dt:0),target,31,dt)
-   o.x=approach(o.x,side,34,dt);o.v=p.v;o.lat=p.lat;o.yaw=approach(o.yaw,p.y+p.kick,25,dt)
-   // Only one peer computes the two complementary impulses. Allow time for
-   // the corrected position to travel back before evaluating a second hit.
-   if(this.host&&age<.21&&now>=this.lock){
-    const hit=solve(d,o,now>=(this.nextHit||0))
-    if(hit){
-     d.impulse(hit.a)
-     this.send({impact:hit.b,id:++this.hitSeq,epoch:this.epoch})
-     this.lock=now+clamp(this.ping+50,85,320)
-     if(hit.speed>.32)this.nextHit=now+460
+  if(!this.active)return
+  const now=clock(),d=this.d
+  for(const o of d.remotes){
+   o.stream.sample(o,now,dt,this.host?o.channel?.relay:this.channel?.relay)
+   if(this.host&&this.links.get(o.channel)?.paused)o.away=true
+  }
+  if(this.host){
+   for(let i=0;i<d.remotes.length;i++){
+    const a=d.remotes[i]
+    this.collide(d,a,now,dt)
+    for(let j=0;j<i;j++)this.collide(d.remotes[j],a,now,dt)
+   }
+   saveHull(d)
+   for(const o of d.remotes)saveHull(o)
+  }else{
+   const lead=this.cars.get(0)
+   // A correction or a pause can leave a single old packet far away.
+   // Only regroup when the pack has actually separated.
+   this.splitTime=lead&&!lead.pending&&!lead.stale&&!lead.away&&(d.s<lead.s-102||d.s>lead.s+235)?(this.splitTime||0)+dt:0
+   if(this.splitTime>.85){this.regroup(lead);this.splitTime=0}
+  }
+  this.post(now)
+ }
+ post(now){
+  const direct=now-this.posted>=23,relay=now-this.sentRelay>=64
+  if(!direct&&!relay)return
+  let frame,packed,local,relayed
+  for(const {c,slot} of this.links.values()){
+   if(slot<0||!(c.relay?relay:direct)||!free(c))continue
+   if(!frame){
+    frame={epoch:this.epoch,n:this.seq++,stamp:Math.round(now*10)/10,p:pose(this.d,this.ui.profile()[1])}
+    if(this.host){
+     frame.crew=[]
+     for(const o of this.cars.values())if(!o.pending&&!o.stale)frame.crew.push([o.slot,pose(o,o.rank)])
+     if(now-this.listAt>1250){frame.roster=this.roster;frame.rev=this.rosterId;this.listAt=now}
     }
    }
-   o.roll=p.r;o.brake=p.b;o.points=p.points
-   if(!this.host&&(d.s<o.s-90||d.s>o.s+245)){
-    d.s=o.s;d.x=lane(o.x>0?1:2);d.v=o.v;d.lat=0;d.clear()
-    for(const t of d.traffic){t.passed=t.s<=d.s;t.min=9}
-    this.ui.status('REGROUPED')
+   if(c.relay){
+    if(!relayed){
+     relayed={...frame};this.sentRelay=now
+     if(this.host&&now-this.relayTraffic>=137){relayed.t=packed??=packTraffic(this.d);this.relayTraffic=now}
+    }
+    c.send(relayed)
+   }else{
+    if(!local){
+     local={...frame};this.posted=now
+     if(this.host&&now-this.trafficAt>=69){local.t=packed??=packTraffic(this.d);this.trafficAt=now}
+    }
+    c.send(local)
    }
   }
-  if(now-this.posted<(this.channel?.relay?82:23)||this.channel?.dataChannel?.bufferedAmount>16384)return
-  this.posted=now
-  const m={tier:this.ui.profile?.()[1],damage:d.damage,n:this.seq++,epoch:this.epoch,p:[round(d.s),round(d.x),round(d.v),round(d.lat),round(d.yaw),round(d.roll),round(d.brake),d.points,round(d.spin)]}
-  if(this.host&&now-this.trafficAt>=(this.channel?.relay?218:72)){
-   this.trafficAt=now;m.t=[]
-   for(const t of d.traffic)m.t.push(round(t.s-d.s),round(t.x),round(t.v),t.model,t.color,round(t.rot+t.spin),t.brake,t.turn,t.damage,t.generation)
-  }
-  this.send(m)
  }
  fail(msg){this.close();this.ui.lost(msg)}
  close(){
-  clearInterval(this.timer)
+  this.onReady?.(null);this.rolling=false
+  clearInterval(this.timer);this.board?.();this.board=null
   this.nextJoin=this.reconnectAt=this.nextDial=0;this.ready=false
-  const p=this.peer
-  const closing=this.channel
-  this.peer=this.channel=this.packet=null
-  if(closing?.relay)closing.close()
-  this.relay?.close();this.relay=null;this.relayReady=false;this.relayAt=0
-  this.d.remote=null;this.d.follower=false
-  if(this.saved){
-   // Keep the current road intact until the driver goes back to the garage.
-   this.ui.restore(this.saved);this.saved=null
+  const p=this.peer;this.peer=this.packet=null
+  const channels=Array.from(this.links.keys())
+  this.links.clear()
+  for(const c of channels){
+   if(c.open)c.send({left:1})
+   c.close()
   }
-  this.restarting=this.pendingPause=false
-  this.active=false;this.waiting=0;this.probe=this.last=0
+  this.relay?.close();this.relay=null;this.relayReady=false;this.relayAt=0
+  this.cars.clear();this.locks.clear();this.d.remotes=[];this.d.remote=null
+  this.d.follower=this.d.away=false
+  if(this.saved){this.ui.restore(this.saved);this.saved=null}
+  this.restarting=this.pendingPause=false;this.active=false
   p?.destroy()
  }
 }

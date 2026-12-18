@@ -1,3 +1,4 @@
+import {activeWing} from './aero.js'
 import {fitted} from './fitment.js'
 import {assemble} from './body-kit.js'
 import {pickup,pickupTrim,pickupWheel} from './pickup.js'
@@ -29,6 +30,17 @@ export async function readShell(i,lite=false){
   }
   const surface=v.getUint8(o+12)
   c[4*j+3]=surface&127;uv[2*j+1]=surface&128?-4:0
+ }
+ // Choose a stable projection once per patch, in model space. Front,
+ // shoulder and top vents keep the same spacing as the car rotates.
+ for(let start=0;start<count;){
+  if(c[4*start+3]!==85){start++;continue}
+  let end=start,X=0,Y=0,Z=0
+  while(end<count&&c[end*4+3]===85){
+   X+=Math.abs(n[3*end]);Y+=Math.abs(n[3*end+1]);Z+=Math.abs(n[3*end+2]);end++
+  }
+  const plane=Y>Math.max(X,Z)?1:X>Z?2:0
+  for(;start<end;start++)uv[start*2+1]=plane
  }
  const idx=new Uint16Array(buf.slice(o))
  return {p,n,c,uv,idx}
@@ -100,8 +112,37 @@ function rim(b,x,z,s,style,pattern,N=56){
   }
  }
 }
+// Duplicate just the intake patches to form a perforated outer screen.
+// The radiator remains on the inset surface. Both layers use the exact
+// coachbuilt contour and bend together when a corner is damaged.
+function screens(b,shell){
+ const {p,c,idx,uv}=shell
+ const add=new Map()
+ for(let i=0;i<idx.length;i+=3){
+  if(c[4*idx[i]+3]!==85)continue
+  for(let j=i;j<i+3;j++){
+   const k=idx[j]
+   let id=add.get(k)
+   if(id===undefined){
+    const x=p[3*k],y=p[3*k+1],z=p[3*k+2]
+    // 5.6 mm stand-off. The doors and upper ducts have a different
+    // mounting plane to the nose and diffuser.
+    const side=uv[k*2+1]===2,up=uv[k*2+1]===1
+    id=b.p.length/3
+    b.p.push(x+(side?.0056*Math.sign(x):0),y+(up?.0056:0),z+(side||up?0:.0056*Math.sign(z)))
+    b.c.push(.117,.131,.149,90)
+    b.uv.push(0,uv[k*2+1])
+    uv[k*2]=-4
+    add.set(k,id)
+   }
+   b.idx.push(id)
+  }
+ }
+}
 export function buildHero(mat,shell,i,cfg,lite=false){
  let b=new Batch(),[L,axle,W,h,taillight]=profile[i]
+ if(!lite)screens(b,shell)
+ if(!lite&&cfg.upgrades?.aero){activeWing(b,cfg.upgrades.aero,i,L,h);cfg={...cfg,wing:0}}
  if(fitted[i]){
   assemble(b,i,cfg,lite,rim)
   return combine(b,mat,shell)
@@ -256,7 +297,7 @@ export function buildHero(mat,shell,i,cfg,lite=false){
  const smooth=v=>{v=Math.min(1,Math.max(0,v));return v*v*(3-2*v)}
  for(let n=0;n<b.p.length;n+=3){
   const x=b.p[n],y=b.p[n+1],z=b.p[n+2],k=b.c[4*n/3+3],d=Math.abs(z)
-  if(i===15||d<L-.24||b.uv[n/3*2]>3||y>1.12||k===10||k===63||k===19||k===20||cfg.wing===2&&y>h-.075)continue
+  if(k===91||k===92||i===15||d<L-.24||b.uv[n/3*2]>3||y>1.12||k===10||k===63||k===19||k===20||cfg.wing===2&&y>h-.075)continue
   const u=Math.abs(x)/W,front=[.265,.345,.229,.215,.277,.174,.267,.261,.359,.255,.265,.229,.265,.345,.229,0][i]
   const rear=[.195,.258,.208,.171,.209,.163,.211,.194,.238,.193,.195,.208,.195,.258,.208,0][i]
   // Plates and centre emblems sit on the crown. Wing elements are shaped separately.

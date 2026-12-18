@@ -59,17 +59,20 @@ const shapes={
  11:[.39,-.259,-.714,.298,.151,-.217,.083,.118],
  12:[.391,-.228,-.728,.248,.146,-.163,.114,.069],
  13:[.385,-.251,-.703,.141,.108,-.139,.139,.109],
- 14:[.393,-.223,-.682,.37,.202,-.141,.09,.059]
+ 14:[.393,-.223,-.682,.37,.202,-.141,.09,.059],
+ 16:[.37,-.236,-.707,.21,.181,-.18,.089,.115],
+ 17:[.358,-.226,-.683,.254,.156,-.263,.115,.154],
+ 18:[.342,-.223,-.692,.234,.149,-.284,.088,.122]
 }
 export function roadCabin(c,id,cfg,tools){
  const {dash,wheel,hood}=c
  const {grain,phong,black,leather,metal,rubber,fascia,grip,trim,accent,glow,red,mesh,block,pipe,display,ring,disc}=tools
  const [sx,sy,sz,sw,sh,yaw,arch,rake]=shapes[id]
- const race=[7,8,10,12,13].includes(id),ev=id===14,lux=id===13
+ const race=[7,8,10,12,13,16,17,18].includes(id),ev=id===14,lux=id===13
  const classic=id===6||id===9||id===12
  const ink=phong(0x0b0d11,19,0x171921),satin=phong(0x191c21,49,0x656b79)
- const thread=new T.MeshBasicMaterial({color:[0xb4b4b1,0xd36141,0xe35041,0xacaeb1,0xc1a78e,0xda5141,0xe7b890,0xc9b89b,0xc9cdd3][id-6],side:T.DoubleSide})
- const hide=cfg.upholstery>=0?cfg.upholstery:[0xbdbab2,0x393c46,0x9a241d,0x32353b,0x33363b,0x30343c,0xb4552c,0xe1caab,0xe4e4e2][id-6]
+ const thread=new T.MeshBasicMaterial({color:[0xb4b4b1,0xd36141,0xe35041,0xacaeb1,0xc1a78e,0xda5141,0xe7b890,0xc9b89b,0xc9cdd3,0,0xda9345,0xc9cfdf,0xa72c35][id-6],side:T.DoubleSide})
+ const hide=cfg.upholstery>=0?cfg.upholstery:[0xbdbab2,0x393c46,0x9a241d,0x32353b,0x33363b,0x30343c,0xb4552c,0xe1caab,0xe4e4e2,0,0xd1ccbe,0x48352b,0x26282d][id-6]
  const tone=c.seatMaterial=grain(phong(hide,20,0x39383b),c.trimMaps.ceramic,3.7)
  tone.userData.factory=hide
  const ice=new T.MeshBasicMaterial({color:0x9eabb8,side:T.DoubleSide})
@@ -148,7 +151,7 @@ export function roadCabin(c,id,cfg,tools){
  function rimCluster(){
   const cx=-.047,cy=ev?-.234:classic||id===7?-.239:-.233,cz=-.686
   const w=ev?.366:id===8?.395:id===10||id===13?.364:classic||id===7?.353:.388,h=classic||id===7?.135:.151
-  const single=id===13||id===10
+  const single=id===13||id===10||id===16
   const brow=range(54,t=>{
    const u=Math.cos(t*Math.PI)
    const dx=u*(w*.5+.031)
@@ -244,7 +247,7 @@ export function roadCabin(c,id,cfg,tools){
    block(group,mat,0,0,-.051,sw+2*frame+.018,sh+frame*2+.019,ev?.061:.116,.023)
    block(group,metal,0,0,.008,sw+.024,sh+.024,.024,.014)
    block(group,piano,0,0,.018,sw+.021,sh+.022,.012,.014)
-   c.screen=display(584,296)
+   c.screen=display(584,296,.72)
    mesh(group,new T.PlaneGeometry(sw,sh),c.screen.material,0,0,.030)
    if(ev){
     // Open shelf, floating screen and slim full-width outlet.
@@ -463,7 +466,7 @@ export function roadCabin(c,id,cfg,tools){
   // recess. The yoke is open at the top. The Vivet has a squared top rail.
   function rim(t){
    const a=ev?(2.73+3.965*t):t*tau
-   const f=id===8?.582:ev?.57:id===6||id===9?.883:.958
+   const f=id===8||id===17||id===18?.582:ev?.57:id===6||id===9?.883:.958
    const x=rad*power(Math.cos(a),f)
    let y=(ev?.126:id===8?.168:.181)*power(Math.sin(a),f)
    if(race||id===9)y=Math.max(y,-.139-.009*(x/rad)**2)
@@ -547,7 +550,7 @@ export function roadCabin(c,id,cfg,tools){
   }else{
    // A tapered airbag cover, stitched on both shoulders. The bottom
    // radius narrows into the lower spoke on the mid-engine car.
-   const yoke=id===8
+   const yoke=id===8||id===17||id===18
    const cap=range(10,t=>range(52,u=>{
     const a=tau*u,sy=power(Math.sin(a),yoke?.67:.539)
     const width=.079*(yoke?.9+sy*.176:1.+.039*sy)
@@ -615,7 +618,7 @@ export function roadCabin(c,id,cfg,tools){
   block(mirror,rubber,0,.067,-.078,.047,.147,.047,.009)
   block(mirror,trim,0,0,-.012,.283,.089,.044,.025)
   block(mirror,ink,0,0,.009,.28,.086,.018,.022)
-  mesh(mirror,new T.PlaneGeometry(.262,.065),new T.MeshBasicMaterial({map:c.rear.texture}),0,0,.024)
+  mesh(mirror,new T.PlaneGeometry(.262,.065),c.rearMaterial(),0,0,.024)
   fold(mirror)
  }
 

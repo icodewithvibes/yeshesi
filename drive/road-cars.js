@@ -48,9 +48,10 @@ export function roadSilhouette(mat,id){
   return [x,y,d.L-backDepth(y)-d.corner[1]*(.32*a+.25*a*a+.65*a*a*a*a*u)+rise]
  }
  for(const [i,[w,q,r,h,z,,,,,a,floor]] of ends.entries()){
-  const ys=[floor,id===6?.341:id===8||id===11?.411:.338,...(i?[h*.6,h*.747,h*.872]:[]),h].sort((a,b)=>a-b)
+  const low=Math.min(.35,h*.7)
+  const ys=[floor,id===6?.341:id===8||id===11?.411:Math.min(.338,h*.7),...(i?[h*.6,h*.747,h*.872]:[]),h].sort((a,b)=>a-b)
   const point=(v,y)=>{
-   const t=Math.max(0,(y-.35)/(h-.35))
+   const t=Math.min(1,Math.max(0,(y-low)/(h-low)))
    const x=v*(w*(1.-t)+r*t)
    if(!i)return [x,y,(-d.L+.039)*(1-v*v)+(t*z+(1.-t)*q)*v*v]
    if(Math.abs(v)===1)return [x,y,t*z1+(1.-t)*z0]
@@ -93,8 +94,8 @@ export function roadSilhouette(mat,id){
   for(let j=0;j<count;j++){
    const x=s*(tip+j*.147)
    const z=d.outletZ+.025-j*.012
-   b.face(x,.237,z,rad*(id===11?2.94:2.1),rad*2.1,0xaab2bc,25)
-   b.face(x,.237,z+.004,rad*(id===11?2.27:1.56),rad*1.53,0x0b0d12,13)
+   b.face(x,d.outletY??.237,z,rad*(id===11?2.94:2.1),rad*2.1,0xaab2bc,25)
+   b.face(x,d.outletY??.237,z+.004,rad*(id===11?2.27:1.56),rad*1.53,0x0b0d12,13)
   }
   if(id===12){
    for(const [x,r] of [[.468,.076],[.712,.102]]){

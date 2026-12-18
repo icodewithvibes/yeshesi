@@ -8,7 +8,7 @@ paint=(10,0xffffff)
 seal=(13,0x090d14)
 dark=(13,0x171b22)
 black=(13,0x252a30)
-carbon=(13,0x353b44)
+carbon=(63,0x272a30)
 metal=(25,0x999fa8)
 chrome=(25,0xc2c7d1)
 graphite=(25,0x48505c)
@@ -82,7 +82,7 @@ class Skin:
         self.width=curve(p.section)
         self.cap=[curve(p.front),curve(p.rear)]
         self.big=i in (6,11)
-        self.mid=i in (8,13)
+        self.mid=i in (8,13,16,17,18)
         self.four=i in (6,9,11,14)
         self.vents=()
     def count(self,hi,lo):return lo if self.lite else hi
@@ -173,6 +173,13 @@ class Skin:
         crease=.011*gauss(u,.787,.055)-.013*gauss(u,.59,.19)
         flange=self.d.flare*(1.-wheel)
         sculpt=.023*gauss(u,.26,.172)*gauss(z,0.,1.071)
+        if self.i>=16:
+            # Undercut the long tail and front canards. Leave a shoulder
+            # over the tire but give the diffuser room to wrap around it.
+            taper+=.096*ease((z-self.d.r-.303)/.52)*(1.-ease((u-.151)/.731))
+            taper+=.037*ease((self.d.f-z-.332)/.623)*(1.-ease((u-.06)/.59))
+            sculpt+=.084*gauss(z,.256,.598)*gauss(u,.492,.23)
+            if self.i==17:sculpt+=.045*gauss(z,.686,.328)*gauss(u,.58,.18)
         return self.roll(z)-crown-taper+crease-flange-sculpt
     def side(self,s,z,y,offset=0):
         x=self.shoulder(z,y)
@@ -182,8 +189,14 @@ class Skin:
         # Fender peaks and central bonnet volume are independent of the roof.
         a=abs(u)
         f,r=self.d.f,self.d.r
-        feature=[.024,.036,.088,.038,.124,.029,.063,.109,.051][self.i-6]
-        dome=[.071,.107,.03,.09,.027,.049,.086,.025,.038][self.i-6]
+        if self.i==10:
+            # The rounded front wings rise continuously into the A-pillars.
+            # A dropped centre section leaves each lamp in its own nacelle.
+            wing=.088*gauss(z,-1.514,.64)+.042*gauss(z,1.344,.53)
+            return self.belt(z)+(1-ease((abs(z)/self.L-.862)/.138))*(
+                .023*(1.-a**4)+wing*gauss(a,.763,.203)*(1-a**13))
+        feature=[.024,.036,.088,.038,.124,.029,.063,.109,.051,0,.07,.075,.079][self.i-6]
+        dome=[.071,.107,.03,.09,.027,.049,.086,.025,.038,0,-.019,-.014,-.014][self.i-6]
         hood=gauss(z,f+.021,.761)
         flares=(gauss(z,f,.535)+.68*gauss(z,r,.548))*feature
         omega=1.-ease((abs(z)/self.L-.87)/.13)
@@ -274,7 +287,7 @@ class Skin:
                       if heights[0]<h<heights[-1] and min(abs(h-a) for a in heights)>.006]
             for y in sorted(heights+stations):
                 halfwidth=self.shoulder(z,y)
-                line=[self.face(t,x,y) for x in samples(-halfwidth,halfwidth,self.count(38,18))]
+                line=[self.face(t,x,y) for x in samples(-halfwidth,halfwidth,2*half)]
                 if y in stations:
                     # Extra cap rows must meet the straight side triangles.
                     k=next(k for k,h in enumerate(heights) if h>y)
@@ -298,7 +311,7 @@ class Skin:
         # the same edge row, including the large rear turn into a liftback.
         hf=self.crownY(z0,0);hr=self.crownY(z1,0)
         low=self.big
-        falling=model in (8,10,13,14)
+        falling=model in (8,10,13,14,16,17,18)
         dropA=.037 if low else .064
         dropC=.035 if low else .111 if falling else .068
         mid=mix(z0,a,.532)
@@ -453,7 +466,7 @@ class Skin:
             if s==(-1 if self.i in (6,7,9,14) else 1) and self.i!=14:
                 q=d.r+.246 if self.i!=10 else d.f+.227
                 y=max(self.opening(q)+.103,self.belt(q)-.133)
-                if self.i in (8,13):q=d.r+.377;y=self.belt(q)-.143
+                if self.mid:q=d.r+.377;y=self.belt(q)-.143
                 if self.i==10:y=self.belt(q)-.076
                 size=.129 if self.i==10 else .149
                 shape=oval(q,y,size*.98,size,.98 if self.i in (7,8,9,10,12,13) else .434,30)
@@ -461,6 +474,18 @@ class Skin:
                 self.trace([self.side(s,q+.069,y-.016,.006),self.side(s,q+.071,y+.004,.006)],.0023,dark,4)
             # Longitudinal panel gap and flanking power crease on the hood.
             nose=-d.L+.078;end=d.roof[0]-.029
+            if self.i>=16:
+                for t,z in enumerate(samples(nose,end,27)):
+                    if not t:edge=[]
+                    edge.append(self.top(z,s*(.449+.146*t/27),.0021))
+                self.trace(edge,.0028,seal,5)
+                self.trace([self.top(nose+.041*(1-t*t),s*t*.449,.002) for t in steps(14)],.0026,black,5)
+                continue
+            if self.i==10:
+                for inset,r,mat in [(0,.0035,seal),(.078,.0038,paint)]:
+                    self.trace([self.top(z,s*(.572+.046*t-inset),.002) for t,z in zip(steps(29),samples(nose,end,29))],r,mat,6)
+                self.trace([self.top(nose-.024*(1-t*t),s*t*.572,.002) for t in steps(21)],.003,black,5)
+                continue
             pts=[self.top(z,(.81-.109*t)*s,.002) for t,z in zip(steps(29),samples(nose,end,29))]
             self.trace(pts,.0038,seal,5)
             self.trace([self.top(z,s*(.423+.116*t),.0045) for t,z in zip(steps(29),samples(nose,end,29))],.0054,paint,6)
@@ -503,7 +528,7 @@ class Skin:
         x,z,y,top,r=d.interior
         z0,a,peak,c,z1=d.roof
         # Curving instrument brow, full-depth passenger fascia and a floating console.
-        tone=(13,{6:0xb6b4aa,7:0x434449,8:0xbd3d2e,9:0x393b40,10:0x453a30,11:0x565a5e,12:0xb4603b,13:0xe0c7a8,14:0xe6e6e2}[self.i])
+        tone=(13,{6:0xb6b4aa,7:0x434449,8:0xbd3d2e,9:0x393b40,10:0x453a30,11:0x565a5e,12:0xb4603b,13:0xe0c7a8,14:0xe6e6e2,16:0xb6b2a9,17:0x433531,18:0xbb353a}[self.i])
         dashStart=len(self.mats)
         lip=[];rail=[]
         for u in samples(-1,1,self.count(26,10)):
@@ -548,7 +573,7 @@ class Skin:
             loop=oval(x1,z-.419,.077,.077,1,24)
             self.panel([(a,y+.174,b) for a,b in loop],seal)
             self.trace([(a,y+.174,b) for a,b in loop+[loop[0]]],.003,graphite)
-        if self.i not in (8,13):
+        if not self.mid:
             self.solid(0,y+.144,z-.553,.194,.069,.061,black,.412,14)
         else:
             for q in (-.048,0,.048):
@@ -577,6 +602,9 @@ class Skin:
 def build(i,lite,pts,faces,styles,solid,tube):
     shell=Skin(i,lite,pts,faces,styles,solid,tube)
     shell.body()
-    from fascias import fit
+    if i>=16:
+        from prototypes import fit
+    else:
+        from fascias import fit
     fit(shell)
     return shell.L

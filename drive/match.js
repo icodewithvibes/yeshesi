@@ -1,12 +1,56 @@
+import {askDriver} from './requests.js'
 import {roomsDB} from './relay.js'
+import {seats} from './replication.js'
+// Performance checks use a completely separate offer list and queue.
+const route=leaf=>'g/nse/r/r-yh7_'+(globalThis.bench?'test_':'')+leaf
+const validCode=code=>typeof code==='string'&&/^m[0-9]{2,20}$/.test(code)
+// Only automatic matches are visible to the queue. A private code never
+// goes in the public list, even after its last guest leaves.
+export function advertise(code,count){
+ let ref,beat,closed=false
+ async function list(){
+  const db=await roomsDB()
+  if(closed||!validCode(code))return
+  ref=db.ref(route('public')).push()
+  await ref.onDisconnect().remove()
+  if(closed)return
+  const update=()=>ref.set({code,count:count(),_t:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{})
+  update();beat=setInterval(update,3200)
+ }
+ list().catch(()=>{})
+ return ()=>{closed=true;clearInterval(beat);ref?.remove().then(()=>ref.onDisconnect().cancel()).catch(()=>{})}
+}
 // Each driver only writes their own ticket. Both must select one another
 // before either starts a transport. Bound reservations expire automatically.
-export function search(id,match,status){
- let closed=false,ref,room,beat,locked=false,waiting='',until=0,update
+export function search(id,match,status,profile=null){
+ const visited=new Set()
+ let request,lastAsk=-Infinity
+ let closed=false,ref,room,publicRooms,available,beat,locked=false,waiting='',until=0,update
  function stop(){
-  closed=true;clearInterval(beat)
+  closed=true;clearInterval(beat);request?.abort()
+  if(available)publicRooms.off('value',available)
   if(update)room.off('value',update)
-  ref?.remove().catch(()=>{})
+  ref?.remove().then(()=>ref.onDisconnect().cancel()).catch(()=>{})
+ }
+ function connect(code,host){
+  if(closed||locked)return
+  locked=true
+  clearInterval(beat)
+  request?.abort()
+  match(code,host)
+ }
+ // Keep looking for an open match while a named request is pending.
+ // A solo driver who comes online after this search can still be found.
+ async function offer(db,offset){
+  if(!profile||closed||locked||waiting||request||performance.now()-lastAsk<3400)return
+  lastAsk=performance.now()
+  const active=request=new AbortController()
+  const notify=message=>{if(!closed&&!locked&&!waiting&&!active.signal.aborted)status(message)}
+  const code=await askDriver(db,{driver:id,...profile},offset,active.signal,notify,visited).catch(()=>null)
+  if(request===active)request=null
+  if(closed||locked||waiting||active.signal.aborted)return
+  if(code)connect(code,false)
+  else notify('Looking for drivers · You can keep searching')
  }
  function error(){
   if(!closed)status('Match search unavailable. Cancel and try again.')
@@ -15,9 +59,23 @@ export function search(id,match,status){
  async function start(){
   const db=await roomsDB()
   if(closed)return
-  room=db.ref('g/nse/r/r-yh5_queue')
+  room=db.ref(route('queue'))
   const offset=(await db.ref('.info/serverTimeOffset').once('value')).val()||0
   if(closed)return
+  publicRooms=db.ref(route('public'))
+  available=s=>{
+   if(closed||locked||waiting)return
+   const now=Date.now()+offset,candidates=[]
+   s.forEach(child=>{
+    const r=child.val()
+    if(validCode(r?.code)&&Number.isInteger(r.count)&&r.count>0&&r.count<seats&&Math.abs(now-r._t)<9500)candidates.push(r)
+   })
+   if(!candidates.length)return
+   connect(candidates.sort((a,b)=>b.count-a.count)[0].code,false)
+  }
+  available(await publicRooms.once('value'))
+  if(closed||locked)return
+  publicRooms.on('value',available)
   ref=room.push()
   const code='m'+crypto.getRandomValues(new Uint32Array(2)).join('')
   const stamp=firebase.database.ServerValue.TIMESTAMP
@@ -36,9 +94,8 @@ export function search(id,match,status){
    })
    const other=tickets.find(t=>t.key===waiting)
    if(other?.seat===ref.key){
-    locked=true
     const host=ref.key<waiting
-    match(host?code:other.code,host)
+    connect(host?code:other.code,host)
     return
    }
    if(waiting){
@@ -47,12 +104,13 @@ export function search(id,match,status){
    }
    const open=tickets.filter(t=>!t.seat)
    const target=tickets.find(t=>t.seat===ref.key)||open[open.findIndex(t=>t.key===ref.key)^1]
-   if(!target||target.key===ref.key)return
+   if(!target||target.key===ref.key){offer(db,offset);return}
+   request?.abort()
    waiting=target.key;until=now+6500
    send()
   }
   room.on('value',update,error)
-  beat=setInterval(()=>{if(!closed&&!locked)send()},3800)
+  if(!locked&&!closed)beat=setInterval(()=>{if(!closed&&!locked){send();offer(db,offset)}},3800)
  }
  start().catch(error)
  return stop

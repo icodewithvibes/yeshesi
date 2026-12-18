@@ -288,8 +288,6 @@ button:disabled{opacity:.65}
 .stations button{padding:11px 13px;border-radius:12px}
 .stations small,.songInfo small{font-size:11px;color:#b7bdc8}
 #radioDock:not([hidden]){display:block;position:absolute;z-index:6;width:clamp(242px,22vw,332px);left:2.9vw;bottom:3.6vh;background:#0d1016eb;border:1px solid #ffffff20;border-radius:14px;box-shadow:0 8px 32px #0004}
-#radioDock iframe{display:block;width:100%;height:200px;border:0}
-#radioDock audio{display:block;width:100%;height:30px}
 .songInfo{display:flex;align-items:center;padding:8px 10px;gap:9px;font-size:13px}
 .songInfo span{flex:1;min-width:0}
 .songInfo strong{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
@@ -300,7 +298,6 @@ button:disabled{opacity:.65}
 #musicList summary{cursor:pointer}
 .streamField{margin-top:5px}
 [data-state=menu] #radioDock{bottom:auto;left:auto;right:2vw;top:13vh}
-body:has(#radioDock iframe) #notes{display:none}
 @media(max-height:580px){#radioDock:not([hidden]){width:205px;bottom:2vh;left:1vw}.songInfo{padding:4px}}
 @media(prefers-reduced-motion:no-preference){.songInfo{animation:yta-rise .44s var(--yta-ease)}}
 
@@ -425,3 +422,13 @@ header nav .chosen,#events #drive,#dock button:is(:hover,:focus-visible),[data-f
  #loadStatus:not(.failed):after{animation:runningLight 1.52s ease-in-out infinite}
  @keyframes runningLight{from{transform:translateX(-105%)}to{transform:translateX(172%)}}
 }
+/* New-build highlights. Keep the progress line inside the glass. */
+#preview{overflow:hidden;max-width:min(407px,calc(100vw - 2 * var(--g)))}
+#preview button{min-width:22px;padding:0 3px}
+#preview i{position:absolute;bottom:0;left:0;width:100%;height:2px;background:linear-gradient(90deg,#7f93b5,#ededef);transform-origin:left}
+@media(prefers-reduced-motion:no-preference){
+ #preview i{animation:newsClock 3.45s linear both}
+ #preview span,#preview img{animation:newsEntry .36s cubic-bezier(.22,1,.36,1) both}
+}
+@keyframes newsEntry{from{opacity:0;transform:translateY(5px)}}
+@keyframes newsClock{from{transform:scaleX(0)}to{transform:scaleX(1)}}

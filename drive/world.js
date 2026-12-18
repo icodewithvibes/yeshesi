@@ -1,3 +1,4 @@
+import {Distant} from './distant.js'
 import {fitted} from './fitment.js'
 import {roadSilhouette} from './road-cars.js'
 import {pickup,distantPickup} from './pickup.js'
@@ -8,20 +9,24 @@ import {paintMarks,ready} from './marks.js'
 import {shoulder} from './roadside.js'
 import {studio} from './studio.js'
 import {background,block,towerAds} from './city.js'
+import {Installation} from './installation.js'
+import {VinylShelf} from './vinyl.js'
 import {readShell,buildHero,profile,outlets} from './garage.js'
 import * as T from './three.js'
 import {Batch,palette} from './mesh.js'
 import {mod,zone,random,clamp,approach} from './sim.js'
+import {Footprints} from './footprints.js'
 import {Cabin} from './cabin.js'
 import {Lens} from './lens.js'
+import {horizon,farIndex} from './horizon.js'
 import {vert,frag} from './shaders.js'
 
 function drawing(w,h,draw){
  let c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'))
  return new T.CanvasTexture(c)
 }
-function highway(mat,idx){
- const light=new Batch(),b=new Batch(),start=idx*96,area=zone(start),tube=area===1||area===4
+function highway(mat,idx,glow){
+ const light=new Batch(),glass=new Batch(),b=new Batch(),start=idx*96,area=zone(start),tube=area===1||area===4
  const r=random(700+idx*7381),steel=0x778798,white=0xfff7e2
  for(let i=0;i<4;i++){
   const z=-24*i,t=z-12,number=idx*4+i
@@ -32,7 +37,7 @@ function highway(mat,idx){
   }
   for(const s of [-1,1]){
    const x=s*8.64
-   shoulder(b,s,z,number,area)
+   shoulder(b,s,z,number,area,light,glass)
    if(tube){
     // Chamfered vault, recessed service bays, panel seams and utility trays.
     const arc=(a,k)=>[s*(6.02+2.44*Math.cos(a)),3.31+2.24*Math.sin(a),k]
@@ -75,7 +80,7 @@ function highway(mat,idx){
       b.box(s*9.88,14,z+1.509,.37,41,.038,0xb4d8ff,12)
       for(let a=1;a<6;a++)for(const sign of [-1,1])
        b.bar([s*9.47,32-a*.93,z],[s*9.02,.981,z+sign*17*a],.074,0xabbad2)
-      b.face(s*9.88,35.81,z,1.3,.66,0xff3322,7)
+      light.face(s*9.88,35.81,z,1.3,.66,0xff3322,7)
      }
     }else if(area===5){
      b.box(s*9.43,1.47,t,1,3.96,24,0x99a8ba,2)
@@ -87,9 +92,22 @@ function highway(mat,idx){
        b.quad([px-x,0,pz-y],[px+x,0,pz+y],[px+x,h,pz+y],[px-x,h,pz-y],0xffffff,id)
       }
      }
-    }else if(area===3||area===0&&r()<.82||r()<.69){
-     block(b,r,s,t,area===3,number)
-    }else background(b,r,s,t,number)
+    }else if(area===0){
+     // The expressway sits above the city. Leave long sightlines toward
+     // the viaduct and break the left edge with banks of trees.
+     if((number+(s===1?2:0))%5===0)block(b,r,s,t,false,number,light)
+     else if(number%4!==3)background(b,r,s,t,number,light)
+     if(s<0){
+      for(let j=0;j<3;j++){
+       const X=-16-r()*10,Y=9.7+r()*7.43,Z=z-j*8-r()*4
+       const id=44+((number+j)%5===0?2:(number+j)%2)
+       b.quad([X,-1,Z],[X,-1,Z-Y*.74],[X,Y,Z-Y*.74],[X,Y,Z],0xe3ecf5,id)
+       b.quad([X-Y*.38,-1,Z-3],[X+Y*.38,-1,Z-3],[X+Y*.38,Y,Z-3],[X-Y*.38,Y,Z-3],0xe3ecf5,id)
+      }
+     }
+    }else if(area===3){
+     block(b,r,s,t,area===3,number,light)
+    }else background(b,r,s,t,number,light)
    }
   }
   if(tube){
@@ -120,7 +138,7 @@ function highway(mat,idx){
    for(let s of [-1,1])b.box(s*12,2,t,2,11,7,0xcfcfcf,2)
    b.box(0,9,t,95,.52,13.2,0x8998a2)
   }
-  if(number%12===3&&!tube){
+  if((area===0?number%24===17:number%12===3)&&!tube){
    b.box(0,6.93,t,18,.28,.31,steel)
    for(const s of [-1,1])b.box(s*8.62,3.5,t,.24,7,.36,steel)
    b.box(0,6.96,t,10.62,2.13,.16,0x202b35)
@@ -128,19 +146,14 @@ function highway(mat,idx){
    for(let j=-3;j<=3;j++)b.box(j*1.53,5.83,t+.38,.59,.054,.35,white,12)
   }
  }
- // Draw the acrylic sound fence after its buildings and overpass. Within one
- // batch it otherwise writes depth first, punching holes in the background.
- if(area===3){
-  const solid=[],glass=[]
-  for(let k=0;k<b.idx.length;k+=3){
-   const a=b.idx[k],target=b.c[a*4+3]===84?glass:solid
-   target.push(a,b.idx[k+1],b.idx[k+2])
-  }
-  b.idx=solid.concat(glass)
- }
+ // Translucent details go over the completely drawn skyline, including
+ // the delayed sky. Keep all beacon glows in the additive batch.
  const mesh=b.mesh(mat)
+ if(glass.p.length){
+  const panes=glass.mesh(mat);panes.renderOrder=2;mesh.add(panes)
+ }
  if(light.p.length){
-  const flares=light.mesh(mat.userData.glow);flares.renderOrder=1100;mesh.add(flares)
+  const flares=light.mesh(glow);flares.renderOrder=1100;mesh.add(flares)
  }
  return mesh
 }
@@ -171,7 +184,11 @@ function farCar(mat,model){
  }
  return b.mesh(mat)
 }
-function rgb(col,out){out.setRGB((col>>16)/255,((col>>8)&255)/255,(col&255)/255)}
+function rgb(col,out){return out.setRGB((col>>16)/255,((col>>8)&255)/255,(col&255)/255)}
+const bulb=[0xf1f5ff,0xffdda9,0xbddfff,0xffb354]
+function badgeFit(v,id){
+ return v.set([-.176,-.28,-.364,-.36,-.19,-.11,-.49,-.19,-.44,-.37,-.175,-.33,-.26,-.32,-.31,-.417,-.332,-.379,-.287][id],[.564,.521,.57,.654,.541,.556,.786,.576,.533,.578,.542,.633,.578,.532,.574,.701,.59,.584,.543][id])
+}
 export class Road {
  constructor(canvas,cfg,progress=()=>{}){
   this.cfg=cfg;this.scene=new T.Scene()
@@ -188,10 +205,11 @@ export class Road {
   const selected=this.cfg.car
   this.loadShell(selected)
   const traffic=Promise.all(profile.map((_,i)=>readShell(i,true).catch(()=>readShell(i)))).then(low=>({low}),error=>({error}))
-  const names={leather:'fabric_leather_01.webp',day:'day.webp',forest:'forest.webp',grainRoad:'asphalt_02-map.webp',grainWall:'concrete_wall_004-map.webp',chip:'chipped_concrete-map.webp',panels:'concrete_panels-map.webp',sky:'drive/sky.webp',road:'asphalt_02.webp',city:'facades.webp',wall:'concrete_wall_004.webp',tiles:'square_tiled_wall.webp'}
+  const names={leather:'fabric_leather_01.webp',day:'day.webp',forest:'canopy.webp',grainRoad:'asphalt_02-map.webp',grainWall:'concrete_wall_004-map.webp',chip:'chipped_concrete-map.webp',panels:'concrete_panels-map.webp',sky:'drive/dusk.webp',towers:'towers.webp',road:'asphalt_02.webp',city:'facades.webp',wall:'concrete_wall_004.webp',tiles:'square_tiled_wall.webp'}
   const surfaces=Promise.all(Object.entries(names).map(async([name,path])=>{
    const t=await loader.loadAsync(path.includes('/')?path:'drive/'+path)
    if(!['tree','sky','day'].includes(name))t.wrapS=t.wrapT=T.RepeatWrapping
+   if(name==='sky'||name==='day'||name==='towers')t.wrapS=t.wrapT=T.MirroredRepeatWrapping
    if(name==='road'||name==='city')t.anisotropy=2
    U[name]={value:t}
   })).then(()=>null,error=>error)
@@ -223,8 +241,8 @@ export class Road {
   U.tyre.value.anisotropy=4
   U.tree={value:drawing(1024,1024,towerAds)}
   U.buf={value:new T.Vector2()};U.puddles={value:null};U.probe={value:null}
-  for(const key of ['logoTone','tipTone','smokeTone','lightTone','flameTone'])U[key]={value:new T.Color()}
-  for(const key of ['polish','fiber','logoScale','logoInk','smokeLevel','puff','backfire','tipFinish','aim','wrapScale'])U[key]={value:0}
+  for(const key of ['flipTone','logoTone','tipTone','smokeTone','lightTone','flameTone'])U[key]={value:new T.Color()}
+  for(const key of ['rival','polish','fiber','logoScale','logoInk','smokeLevel','puff','backfire','tipFinish','aim','wrapScale'])U[key]={value:0}
   U.caliper={value:new T.Color()};U.rimColor={value:new T.Color()};U.accent={value:new T.Color()}
   for(const key of ['finish','design','glassTint','reflection','probeReady','rainTime','inStudio','mist','storm'])U[key]={value:0}
   this.poolRT=new T.WebGLRenderTarget(512,288)
@@ -251,40 +269,35 @@ export class Road {
    }
   })}
   for(let k of ['pickupBody','spray','wheelPhase','wheelTurn','travel','px','beam','stopLight','turn','wet','night','hero'])U[k]={value:0}
+  U.airfoil={value:0};U.roadParts={value:new T.Vector2()}
   U.hubHeight={value:new T.Vector2(.35,.35)};U.modelId={value:-1};U.showLamps={value:1}
+  U.passing={value:[new T.Vector4(),new T.Vector4()]}
+  U.studioFit={value:new T.Vector3()}
   U.contactFit={value:new T.Vector3()};U.seatCamera={value:0};U.seatPoint={value:new T.Vector4()};U.seatTone={value:new T.Color()};U.customHide={value:0}
   U.damaged={value:0};U.endDents={value:new T.Vector4()};U.doorDents={value:new T.Vector4()}
   U.paint={value:new T.Color()}
-  const mat=this.mat=new T.ShaderMaterial({uniforms:U,vertexShader:vert,fragmentShader:frag,side:T.DoubleSide,transparent:true,forceSinglePass:true})
-  const gm=mat.clone();gm.uniforms=U;gm.depthWrite=false;gm.blending=T.AdditiveBlending
-  mat.userData.glow=gm
-  U.tail={value:new T.Vector3()}
+  // Share uniforms directly. Cloning a material with a second material
+  // in userData serialized every texture into a JPEG during boot.
+  const surface=(body=true)=>new T.ShaderMaterial({defines:body?{VEHICLE:1}:{},uniforms:U,vertexShader:vert,fragmentShader:frag,side:T.DoubleSide,transparent:true,forceSinglePass:true})
+  const mat=this.mat=surface()
+  this.vehicleSurface=surface
+  const tile=surface(false),gm=surface(false);gm.depthWrite=false;gm.blending=T.AdditiveBlending
+  U.tail={value:new T.Vector4()}
   U.projector={value:new T.Vector3()}
+  this.vinyl=new VinylShelf(U)
   this.U=U
+  this.installation=new Installation(this)
   this.motion=matchMedia("(prefers-reduced-motion: reduce)")
   this.trails=new Trails(this.scene,U.road.value)
   this.impact=new Impact(this.scene)
   const scene=this.scene
-  // Keep the skyline at infinity while letting its bearing follow the camera.
-  const backdrop=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-   uniforms:{inStudio:U.inStudio,clouds:U.grainWall,clock:U.rainTime,sky:U.sky,bearing:{value:0},tilt:{value:0},night:U.night,mist:U.mist,storm:U.storm,aspect:{value:1}},
-   depthWrite:false,depthTest:false,
-   vertexShader:'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,.999,1.);}',
-   fragmentShader:`uniform sampler2D sky,clouds;uniform float inStudio,clock,bearing,tilt,night,aspect,mist,storm;varying vec2 coord;
-   void main(){
-   if(inStudio>.5){gl_FragColor=vec4(vec3(.018,.02,.026)*(.74+.52*coord.y),1.);return;}
-   vec2 uv=vec2(.5+(coord.x-.5)*min(.94,aspect*.483)+bearing,(coord.y-.5)*1.46+.112+tilt);
-   float h=smoothstep(.07,.37,uv.y);
-   vec2 drift=vec2(clock*(.006+.012*storm),clock*.001);
-   vec2 ray=vec2(uv.x-.5,.41)/max(.26,uv.y+.17);
-   float bank=texture2D(clouds,ray*.48+drift).r;
-   float detail=texture2D(clouds,ray*1.74+drift*1.83).r;
-   vec3 col=texture2D(sky,uv+vec2(.012*sin(clock*.13+uv.y*2.7),0.)*h).rgb*night;
-   col+=h*(bank*.76+detail*.24-.49)*vec3(.24,.27,.31)*night;
-   gl_FragColor=vec4(mix(col,vec3(.45,.535,.608),mist*.87+storm*.21),1.);}`
-  }))
-  this.bg=backdrop.material.uniforms;backdrop.renderOrder=-300;backdrop.frustumCulled=false;scene.add(backdrop)
-  this.room=studio(mat);this.room.renderOrder=-50;scene.add(this.room)
+  // Several cameras see a single pose. Updating the hidden city twelve
+  // times in one frame does nothing for the road or mirror.
+  scene.matrixWorldAutoUpdate=false
+  const backdrop=horizon(U)
+  this.bg=backdrop.material.uniforms;scene.add(backdrop)
+  delete U.towers
+  this.room=studio(tile);this.room.renderOrder=-50;scene.add(this.room)
   // Start the main program on the offscreen target used by the game,
   // in parallel with batching the roads. Check link status before drawing.
   progress('Building the expressway')
@@ -293,7 +306,7 @@ export class Road {
   this.r.setRenderTarget(null)
   this.track=[]
   for(let i=0;i<36;i++){
-   const m=highway(mat,i);this.track.push(m);scene.add(m)
+   const m=highway(tile,i,gm);farIndex(m);this.track.push(m);scene.add(m)
    if(i%6===5)await new Promise(done=>setTimeout(done,0))
   }
   const {low,error}=await traffic
@@ -302,35 +315,32 @@ export class Road {
 
   this.lowShells=low
   this.simple=this.models.map((_,i)=>farCar(mat,i))
-  let b=new Batch()
-  b.floor(.424,.038,.77,2.88,6.48,0x121517,57)
-  b.floor(0,.048,0,2.7,5.82,0x040614,21)
-  b.floor(0,.045,3.92,2.83,4.87,0xff2915,22)
-  // The two fine sprays grow from rear contact patches. Only visible outdoors on a wet road.
-  for(const side of [-1,1])for(let j=0;j<2;j++){
-   const dir=side*.845,z=2.64+j*.34
-   b.quad([dir-.24,.05,z],[dir+.24,.05,z],[dir+.66,.72,z+.85],[dir-.66,.72,z+.85],0xbbc8d3,56)
-  }
-  b.floor(0,.026,-7.41,6.8,10.6,0xffffff,65)
-  // The translucent footprint must not mask the wet light trail behind it.
-  const shadowMat=mat.clone();shadowMat.uniforms=U;shadowMat.depthWrite=false
-  this.contact=b.mesh(shadowMat)
+  this.distant=new Distant(this.simple,surface())
+  scene.add(this.distant.mesh)
+  this.footprints=new Footprints(U)
+  scene.add(this.footprints.mesh)
   // Draw only the player's active plumes, after opaque bodywork, without writing depth.
-  b=new Batch()
+  const b=new Batch()
   for(const side of [-1,1])for(let j=1;j<=2;j++)for(let k=0;k<4;k++){
    const point=[side*j,k*.785398,0]
    b.quad(point,point,point,point,0xffffff,64)
   }
-  const vapor=mat.clone()
+  const vapor=surface()
   vapor.uniforms=U;vapor.depthWrite=false;vapor.forceSinglePass=true
   this.plumes=b.mesh(vapor);this.plumes.visible=false;this.plumes.renderOrder=1099
   scene.add(this.plumes)
   progress('Lighting the garage')
-  await program
+  // The traffic program and contact lights always draw to the linear
+  // scene target. Linking these for the sRGB canvas instead can leave the
+  // driver compiling a second variant on the first freeway frame.
+  this.r.setRenderTarget(this.poolRT)
+  const driving=[this.models[0],this.distant.mesh,this.footprints.mesh].map(m=>this.r.compileAsync(m,this.cam,this.scene))
+  this.r.setRenderTarget(null)
+  await Promise.all([program,...driving])
   // A slow mesh can finish during program linking. Resolve the actual
   // selection after the last await so that full detail always replaces it.
   this.rebuild()
-  this.pool=[];this.loaded=true;this.resize()
+  this.pool=[];this.guests=new Map();this.loaded=true;this.resize()
  }
  loadShell(id){
   if(this.shells[id])return Promise.resolve(this.shells[id])
@@ -359,7 +369,7 @@ export class Road {
   if(this.markIndex!==c.car){
    const t=this.U.plate.value
    paintMarks(t.image.getContext('2d'),c.car);t.needsUpdate=true;this.markIndex=c.car
-   this.U.badgeFit.value.set([-.176,-.28,-.364,-.36,-.19,-.11,-.49,-.19,-.44,-.37,-.175,-.33,-.26,-.32,-.31,-.417][c.car],[.564,.521,.57,.654,.541,.556,.786,.576,.533,.578,.542,.633,.578,.532,.574,.701][c.car])
+   badgeFit(this.U.badgeFit.value,c.car)
   }
   this.chaseGeo?.dispose()
   this.heroGeo?.dispose()
@@ -387,7 +397,7 @@ export class Road {
    // if a different car is selected while the driver is linking them.
    this.r.compile(scene,eye)
    if(this.trimPrimed)return
-   const maps=[this.cabin.leather,...Object.values(this.cabin.trimMaps)]
+   const maps=[this.cabin.leather,this.cabin.trimArray]
    const next=()=>{
     if(!this.room.visible){this.trimPrimed=false;return}
     this.r.initTexture(maps.pop())
@@ -399,29 +409,80 @@ export class Road {
  }
  resize(){
   let q=this.cfg.quality,lim=q===1?1366:q===2?1920:1440
-  const scale=Math.min(innerWidth*devicePixelRatio,lim)/innerWidth*(q===2?1:this.scale)
-  const probeSize=q===1?112:192
+  // Keep the final composite and cockpit at the display resolution. Only
+  // the intermediate 3D target scales down under sustained GPU pressure.
+  const scale=Math.min(innerWidth*devicePixelRatio,lim)/innerWidth
+  const probeSize=q===1?104:q===0?144:192
   if(this.envRT.width!==probeSize){this.envRT.setSize(probeSize,probeSize);this.probeBuilt=false;this.lastCapture=-10}
   this.r.setSize(Math.round(innerWidth*scale),Math.round(innerHeight*scale),false)
   this.cabin.lastMirror=-1;this.wetAt=-1
   this.cam.aspect=innerWidth/innerHeight;this.cam.updateProjectionMatrix()
  }
- drawCar(model,x,z,yaw,roll,color,brake,turn,hero=false,speed=0,damage=0){
+ simplifyReflections(radius){
+  // Rough glass and wet asphalt resolve outlines and lamps. Use the
+  // silhouette mesh and skip the contact shader on secondary views.
+  for(let i=0;i<this.count;i++){
+   const o=this.pool[i]
+   if(!o.car.visible)continue
+   o.mainGeometry=o.car.geometry
+   if(o.hero||Math.abs(o.car.position.z)>=radius)o.car.geometry=this.simple[o.id].geometry
+  }
+ }
+ restoreMainView(){
+  for(let i=0;i<this.count;i++){
+   const o=this.pool[i]
+   if(!o.mainGeometry)continue
+   o.car.geometry=o.mainGeometry;o.mainGeometry=null
+  }
+ }
+ // Build a driver's rolling version once on join, outside the hot draw
+ // loop. Share the base body buffers. Never use another car's badge sheet.
+ guestKit(driver){
+  const id=driver.model,f=fitted[id],color=n=>rgb(n,new T.Color())
+  const mesh=buildHero(this.mat,this.lowShells[id],id,{...driver,rolling:true,upgrades:{aero:driver.aero}})
+  const plate=drawing(512,256,g=>{g.scale(.5,.5);paintMarks(g,id)})
+  const visual={plate,badgeFit:badgeFit(new T.Vector2(),id),glassTint:driver.tint,polish:driver.polish,
+   caliper:color(driver.caliper),rimColor:color(driver.rimColor),fiber:driver.fiber,tipFinish:driver.tipFinish,
+   tipTone:color(driver.tips),lightTone:color(bulb[driver.lamps]),insignia:driver.insignia,logoTone:color(driver.logo<0?driver.accent:driver.logo),
+   logoScale:driver.logoScale*.01,logoInk:+(driver.logo>=0),special:id===9?2:id===6?1:0,customHide:0,
+   tail:new T.Vector4(outlets[id],f?.outletZ??profile[id][0]+.164,f?Math.max(0,f.tip[2]-1):1,f?.outletY??.237),
+   seatPoint:new T.Vector4().fromArray(f?.seat||[.405,.091,.58,1.516]),roadParts:new T.Vector2(),beam:0}
+  const keys=Object.keys(visual),U=this.U,save=[]
+  return {mesh,plate,
+   bind(){for(let i=0;i<keys.length;i++){const k=keys[i];save[i]=U[k].value;U[k].value=visual[k]}},
+   reset(){for(let i=0;i<keys.length;i++)U[keys[i]].value=save[i]},
+   dispose(){mesh.dispose();plate.dispose()}}
+ }
+ prepareGuests(remotes){
+  for(const [driver,kit] of this.guests)if(!remotes.includes(driver)){
+   kit.dispose();this.guests.delete(driver)
+  }
+  // Spread simultaneous joins across frames. Keep a normal traffic
+  // silhouette available from the first packet until its kit is ready.
+  for(const driver of remotes)if(!this.guests.has(driver)){
+   this.guests.set(driver,this.guestKit(driver));break
+  }
+ }
+ drawCar(model,x,z,yaw,roll,color,brake,turn,hero=false,speed=0,damage=0,friend=null){
   let i=this.count++,obj=this.pool[i]
   if(!obj){
-   const car=this.models[0].clone(),ground=this.contact.clone()
-   obj={car,ground}
-   for(const mesh of [ground,car]){
-    this.scene.add(mesh);mesh.frustumCulled=false
-    mesh.onAfterRender=()=>{this.U.pickupBody.value=0;this.U.modelId.value=-1;this.U.damaged.value=0;mesh.material.uniformsNeedUpdate=true;this.mat.uniformsNeedUpdate=true}
-    mesh.onBeforeRender=()=>{
-     const u=this.U
-     const bits=mesh===car?obj.damage:0
+   // Distinct material IDs tell Three to upload one set of pose uniforms
+   // per draw. Instances share the same program, textures and storage.
+   // Forcing uniformsNeedUpdate also uploaded the entire set a second time.
+   const car=new T.Mesh(this.models[0].geometry,this.vehicleSurface())
+   obj={car}
+   this.scene.add(car);car.frustumCulled=false
+   car.onAfterRender=()=>{
+     if(obj.hero||obj.friend)this.vinyl.restore(this.U)
+     obj.kit?.reset()
+     this.U.pickupBody.value=0;this.U.modelId.value=-1;this.U.damaged.value=0
+     this.U.hero.value=this.U.rival.value=0
+   }
+   car.onBeforeRender=()=>{
+     const u=this.U,bits=obj.damage
      u.pickupBody.value=+obj.pickup;u.damaged.value=+!!bits;u.modelId.value=obj.id
-     if(mesh===ground){
-      const [L,,,h,tail]=profile[obj.id]
-      u.contactFit.value.set(obj.fit?.tail[0]??.593,tail,L)
-     }
+     const dims=profile[obj.id]
+     u.contactFit.value.set(obj.fit?.tail[0]??.593,obj.fit?.tail[1]??dims[4],obj.fit?.L??dims[0])
      if(obj.fit)u.hubHeight.value.fromArray(obj.fit.radius)
      else u.hubHeight.value.setScalar(obj.pickup?pickup.radius:.35)
      if(bits){
@@ -429,36 +490,77 @@ export class Road {
       u.doorDents.value.set(dent(bits,4),dent(bits,5),dent(bits,6),dent(bits,7))
      }
      u.spray.value=obj.spray;u.wheelPhase.value=obj.spin;u.wheelTurn.value=obj.turnAngle
-     rgb(obj.color,u.paint.value);u.stopLight.value=obj.brake;u.turn.value=obj.turn;u.hero.value=obj.hero
-     mesh.material.uniformsNeedUpdate=true
-    }
+     u.rival.value=+!!obj.friend
+     const build=obj.friend||this.cfg
+     if(obj.hero||obj.friend){
+      obj.kit?.bind()
+      this.vinyl.bind(u,build,obj.id)
+     }
+     u.finish.value=build.finish;u.design.value=build.design
+     u.wrapScale.value=(build.wrapScale||100)*.01
+     rgb(build.flip,u.flipTone.value);rgb(build.accent,u.accent.value)
+     rgb(obj.color,u.paint.value);u.stopLight.value=obj.brake;u.turn.value=obj.turn;u.hero.value=obj.kit?1:obj.hero
    }
    this.pool.push(obj)
   }
-  obj.damage=damage;obj.pickup=model===15;obj.fit=fitted[model];obj.id=model
+  obj.friend=friend;obj.kit=friend?this.guests.get(friend):null;obj.damage=damage;obj.pickup=model===15;obj.fit=fitted[model];obj.id=model
   obj.spray=clamp(speed/50)
   obj.spin=this.room.visible?0:mod((this.U.travel.value-z)/(obj.fit?.radius[1]??(obj.pickup?pickup.radius:.347)),Math.PI*2);obj.turnAngle=hero?this.turnAngle:yaw*.49
   obj.color=color;obj.brake=brake;obj.turn=turn;obj.hero=+hero
-  const m=obj.car,g=obj.ground
-  const cheap=this.cfg.quality===1||this.scale<.77
+  const m=obj.car
+  const cheap=this.cfg.quality===1||this.economy||this.scale<.83
   // Preserve the full body throughout passing and side-by-side driving.
-  const limit=obj.fit?(cheap?49:78):(this.cfg.quality===1?74:104)
-  m.geometry=hero?(this.cfg.quality===1&&!this.room.visible?this.chaseGeo:this.heroGeo):(Math.abs(z)<limit?this.models:this.simple)[model].geometry
+  const high=this.cfg.quality===2
+  const limit=obj.fit?(cheap?34:high?78:50):(cheap?42:high?104:65)
+  m.geometry=hero?(!this.room.visible&&(cheap||!high&&speed>21)?this.chaseGeo:this.heroGeo):Math.abs(z)<limit?obj.kit?.mesh??this.models[model].geometry:this.simple[model].geometry
 
-  g.visible=hero||Math.abs(z)<(this.cfg.quality===1?60:125);m.visible=true
+  if(hero||Math.abs(z)<(cheap?57:high?125:81)){
+   const led=friend?bulb[friend.lamps]:model===5?0xffddad:model===3||model===2?0xffecd4:0xd8e9ff
+   this.footprints.add(x,z,yaw,obj.fit,profile[model],brake,led,obj.spray,hero)
+  }
+  m.visible=true
   m.position.set(x,0,z);m.rotation.set(0,-yaw,-roll,'YXZ')
-  g.position.copy(m.position);g.rotation.y=-yaw
-  g.renderOrder=1000-Math.abs(z);m.renderOrder=g.renderOrder+.02
+  m.renderOrder=1000-Math.abs(z)+.02
+ }
+ // One nearest optic on each side. The car can pass out of the camera
+ // frustum and still light up our quarter panel and the side windows.
+ nearLights(d,menu){
+  const src=this.U.passing.value
+  const fit=fitted[this.cfg.car]
+  const dims=profile[this.cfg.car]
+  this.U.studioFit.value.set(fit?.head[0]??.62,fit?.tail[0]??.59,fit?.L??dims[0])
+  src[0].set(0,0,0,0);src[1].set(0,0,0,0)
+  if(menu)return
+  let left=256,right=256
+  for(let group=0;group<2;group++)for(const t of group?d.remotes:d.traffic){
+   const z=d.s-t.s
+   if(Math.abs(z)>16||(group?t.stale||t.away||t.pending:d.follower&&t.synced===false))continue
+   const x=t.x-d.x,r2=x*x+z*z
+   if(r2>=(x>0?right:left))continue
+   if(x>0)right=r2;else left=r2
+   const f=fitted[t.model],shape=profile[t.model],front=z>0
+   const light=front?f?.head:f?.tail
+   const side=(x>0?-1:1)*(light?.[0]??.607)
+   const end=f?.lampZ[+!front]??shape[0]*(front?-1:1)
+   const a=group?t.yaw:t.rot+t.spin,c=Math.cos(a),s=Math.sin(a)
+   const fade=1-clamp((r2-70)/186)
+   src[+(x>0)].set(t.x+side*c-end*s,light?.[1]??(front?.67:shape[4]),z+end*c,(front?-1:1+t.brake*1.78)*fade)
+  }
  }
  render(d,view,menu,time,dt){
   if(!this.loaded)return
   this.r.info.reset();this.U.damaged.value=0
   const cfg=this.cfg,U=this.U,cam=this.cam
+  const inspecting=menu&&this.installation.active&&this.installation.mount?.key==='aero'
+  const active=menu||!d.duration
+  U.roadParts.value.set(active?cfg.upgrades?.tire||0:0,active?cfg.upgrades?.brake||0:0)
+  this.airfoil=approach(this.airfoil||0,menu?.18:clamp((d.v-31.29)*.017+.5*d.brake*clamp(d.v/42)),6.27,dt)
+  U.airfoil.value=inspecting||!active?-1:this.airfoil
   U.special.value=cfg.car===9?2:cfg.car===6?1:0
   U.polish.value=cfg.polish;U.fiber.value=cfg.fiber;U.insignia.value=cfg.insignia
   rgb(cfg.logo<0?cfg.accent:cfg.logo,U.logoTone.value)
   rgb(cfg.tips,U.tipTone.value);rgb(cfg.smoke,U.smokeTone.value)
-  rgb([0xf1f5ff,0xffdda9,0xbddfff,0xffb354][cfg.lamps],U.lightTone.value)
+  rgb(bulb[cfg.lamps],U.lightTone.value)
   U.logoScale.value=cfg.logoScale*.01;U.logoInk.value=+(cfg.logo>=0)
   U.wrapScale.value=cfg.wrapScale*.01
   U.aim.value=menu?0:clamp((d.yaw+d.spin)*.79+d.steer*.029,-.4,.4)
@@ -466,10 +568,10 @@ export class Road {
   U.smokeLevel.value=approach(U.smokeLevel.value,cfg.cloud*.58*slip,slip>.08?9:3,dt)
   this.room.visible=menu;this.room.position.x=d.x;U.inStudio.value=+menu
   rgb(cfg.caliper,U.caliper.value);rgb(cfg.rimColor,U.rimColor.value);rgb(cfg.accent,U.accent.value)
-  U.finish.value=cfg.finish;U.design.value=cfg.design;U.glassTint.value=cfg.tint;U.rainTime.value=time
+  rgb(cfg.flip,U.flipTone.value);U.rival.value=0;U.finish.value=cfg.finish;U.design.value=cfg.design;U.glassTint.value=cfg.tint;U.rainTime.value=time
   const daytime=!menu&&cfg.light===2
   U.sky.value=this.skies[+daytime];U.sun.value=daytime?(cfg.wet===4?.42:cfg.wet===2?.63:1):0
-  U.travel.value=mod(d.s,3456);U.px.value=d.x;U.wet.value=menu?1:[0,.76,1,.34,1][cfg.wet];U.night.value=menu?1:(cfg.light===1?.53:1)*(cfg.wet===4?.68:1)
+  U.travel.value=mod(d.s,3456);U.px.value=d.x;U.wet.value=menu?1:[0,.76,1,.34,1][cfg.wet];U.night.value=menu?1:(cfg.light===1?.515:1)*(cfg.wet===4?.68:1)
   U.mist.value=+(!menu&&cfg.wet===3);U.storm.value=+(!menu&&cfg.wet===4)
   const bright=!menu&&(this.highBeams||d.flash>0&&(d.flash>.32||d.flash<.19))
   const seating=menu&&!d.inspect&&cfg.car>=6&&this.studioView===1
@@ -484,20 +586,22 @@ export class Road {
   U.projector.value.set(h,menu?0:d.pitch,menu?0:d.roll)
   U.puff.value=cfg.plume/100
   U.tipFinish.value=cfg.tipFinish
-  U.tail.value.set(outlets[cfg.car],fit?.outletZ??profile[cfg.car][0]+.164,fit?Math.max(0,fit.tip[2]-1):1)
+  U.tail.value.set(outlets[cfg.car],fit?.outletZ??profile[cfg.car][0]+.164,fit?Math.max(0,fit.tip[2]-1):1,fit?.outletY??.237)
   rgb(cfg.flameColor,U.flameTone.value)
   const flare=menu?(this.previewFire?.76+.15*Math.sin(time*9):0):d.flare
-  U.backfire.value=cfg.car<14&&cfg.flames?flare*(cfg.flames===1?.62:1.12)*(.95+.09*Math.sin(time*52)):0
+  U.backfire.value=cfg.car!==14&&cfg.car!==15&&cfg.flames?flare*(cfg.flames===1?.62:1.12)*(.95+.09*Math.sin(time*52)):0
   const speed=d.v/88
   const cockpit=view===1,hood=view===2
-  this.follow=approach(this.follow,menu?0:clamp(d.lat*.064,-.77,.77),10,dt)
-  let fov=menu?40:cockpit?64:hood?59:50
+  this.follow=approach(this.follow,menu?0:clamp(d.lat*.064,-.75,.75),15.5,dt)
+  let fov=menu?40:cockpit?64:hood?59:46.85
   this.pace=approach(this.pace??speed,speed,6,dt)
   const age=d.age-d.crashAt,scale=this.motion.matches?.13:1
   const lag=scale*Math.sin(age*(d.wall?16:11))*Math.exp(-5.7*age)
   const surge=lag*d.impactZ,sway=lag*d.impactX,twist=lag*d.impactTurn
+  const slide=scale*(Math.sin(d.spin)**2+Math.abs(d.spinRate)*.052)
+  const reveal=menu||cockpit||hood?0:clamp(slide+scale*d.force*Math.exp(-age*2.55)*Math.sin(Math.min(Math.PI*.56,age*9)),0,1.1)
   cam.near=.071
-  cam.fov=fov+(menu?0:this.pace*(cockpit?11:9)+surge*6.7+Math.abs(twist)*3.2)+Math.max(0,1.42-cam.aspect)*18
+  cam.fov=fov+(menu?0:(d.jet||0)*scale*3.15+this.pace*(cockpit?11:7.05)+surge*6.7+Math.abs(twist)*3.2+reveal*4.8)+Math.max(0,1.42-cam.aspect)*18
   cam.updateProjectionMatrix()
   let tilt=.079
   if(menu){
@@ -510,14 +614,19 @@ export class Road {
    const a=this.angle+(this.motion.matches?0:.095*Math.sin(time*.25))
    const narrow=cam.aspect<=1.2
    const radius=narrow?Math.max(8.72,(cfg.car===15?6.33:5.38)/cam.aspect):Math.max(7.32,12.8/cam.aspect)
-   const r=radius*this.zoom
+   const trimming=document.body.dataset.trim==='yes'&&!d.inspect
+   const fleet=document.body.dataset.fleet==='yes'&&!trimming&&!d.inspect&&innerWidth>=900&&innerHeight>=600
+   this.fleetMix=approach(this.fleetMix??0,+fleet,this.motion.matches?300:12,dt)
+   const r=radius*this.zoom*(1+.105*this.fleetMix)*(trimming&&cam.aspect>1.2?(cfg.car===15?1.22:1.064):1)
    cam.position.set(d.x+Math.sin(a)*r,1.52+(this.motion.matches?0:.13*Math.cos(time*.26))+this.lift,Math.cos(a)*r)
    this.closeUp=approach(this.closeUp,+this.wheelView,8,dt)
    const f=this.closeUp,axle=fit?-fit.front:cfg.car===15?-pickup.front:profile[cfg.car][1]
    if(f>.001)cam.position.lerp(new T.Vector3(d.x+2.55,.561,-axle-.42-.09*Math.sin(time*.5)),f)
    const hubY=fit?.radius[0]??(cfg.car===15?pickup.radius:.35)
-   cam.lookAt(d.x+.93*f,.86+(hubY-.86)*f,-axle*f)
-   cam.setViewOffset(innerWidth,innerHeight,cam.aspect>1.2?innerWidth*(document.body.dataset.trim==='yes'?.139:-.095):0,cam.aspect>1.2?innerHeight*(document.body.dataset.trim==='yes'?-.045:.032):innerHeight*.188,innerWidth,innerHeight)
+   this.bonnet=approach(this.bonnet||0,this.aimView?.bonnet?1:0,this.motion.matches?300:10,dt)
+   const focusZ=cfg.car===15?-2.32:-axle-.386
+   cam.lookAt(d.x+.93*f,.86+(hubY-.86)*f-.19*this.bonnet,-axle*f+focusZ*this.bonnet)
+   cam.setViewOffset(innerWidth,innerHeight,cam.aspect>1.2?innerWidth*(trimming?(cam.aspect<1.55?.208:.181):-.095):0,cam.aspect>1.2?innerHeight*(trimming?.037:.032+.123*this.fleetMix):innerHeight*.188,innerWidth,innerHeight)
    if(d.inspect)cam.setViewOffset(innerWidth,innerHeight,0,innerHeight*.09,innerWidth,innerHeight)
    if(seating){
     const [spacing,base,bottom,top]=seats
@@ -536,45 +645,73 @@ export class Road {
     cam.fov=(70+Math.max(0,1.42-cam.aspect)*20)*this.seatZoom;cam.rotation.set(-.219,-(this.seatPan||0)*1.3,0,'YXZ')
     cam.updateProjectionMatrix()
    }
+   if(!seating&&!drivingSeat&&!d.inspect)this.installation.camera(cam,d.x,dt)
    tilt=.013
   }else{
    cam.clearViewOffset()
    const buzz=scale*d.shake*(Math.sin(age*(82+19*d.force))+.46*Math.sin(age*141+d.hitX))
    const j=buzz*.024+speed*.003*Math.sin(time*41)
    const high=cfg.car===6||cfg.car===3||cfg.car===15
-   const y=cockpit?(high?1.54:cfg.car===8?1.035:1.218):hood?(high?1.32:1.1):1.76+speed*.152+(high?.41:0)
+   // Frame the rear axle and leave visible asphalt under each different
+   // bumper, even stationary. The extra height over an SUV needs setback.
+   const lift=high?.367:cfg.car===2||cfg.car===11||cfg.car===14?.09:0
+   const y=cockpit?(high?1.54:cfg.car===8?1.035:1.218):hood?(high?1.32:1.1):1.58+speed*.135+lift
    const shift=cockpit?-.16:hood?-.25:-.89
    cam.position.set(d.x+(cockpit?-.32:hood?0:-this.follow)+shift*(sway+.47*twist)+j*d.impactX,
     y+j+scale*d.bounce*(cockpit?.52:1.62)+Math.abs(surge)*.12,
-    (cockpit?-.084:hood?-1.31:6.08+this.pace*.42+(cfg.car===15?1.04:high?.48:0))+surge*(cockpit?.19:hood?.31:1.24))
-   cam.position.y-=.046*d.brake
-   tilt=cockpit?.024:hood?.045:.05
+    (cockpit?-.084:hood?-1.31:profile[cfg.car][0]+3.73+this.pace*.114+lift*1.91)+surge*(cockpit?.19:hood?.31:1.24))
+   cam.position.y+=reveal*.72-.046*d.brake
+   cam.position.z+=reveal*1.39
+   cam.position.x+=Math.sin(d.spin)*reveal*.35
+   tilt=cockpit?.024:hood?.045:.056
    cam.rotation.order='YXZ'
-   cam.rotation.set(-tilt+d.pitch*.67+j*.39+surge*.064,-d.yaw*(cockpit?.61:.262)-this.follow*.041-twist*(cockpit?.085:.165)-sway*.079-d.spin*(cockpit?.7:.22)-(cockpit?d.look*.47:0),-d.roll*.52-j*.28+scale*d.kick*.34+sway*.084)
+   cam.rotation.set(-tilt-.096*reveal+d.pitch*.67+j*.39+surge*.064,-d.yaw*(cockpit?.61:.262)-this.follow*.041-twist*(cockpit?.085:.165)-sway*.079-(cockpit?d.spin:Math.sin(d.spin)*.067)-(cockpit?d.look*.47:0),-d.roll*.52-j*.28+scale*d.kick*.34+sway*.084)
   }
-  this.bg.bearing.value=.027*Math.sin(d.s*.007272)+cam.rotation.y*.043
-  this.bg.tilt.value=menu?.055:-tilt*1.19;this.bg.aspect.value=cam.aspect
-  const cheap=cfg.quality===1||this.scale<.77
-  const limit=cheap?(this.scale<.85?245:304):480
-  const rear=(drivingSeat||cockpit&&!menu)&&time-this.cabin.lastMirror>(cheap?.059:.032)
-  const probe=(menu||view===0)&&time-this.lastCapture>(menu?4:cheap?.036:.067)
-  const behind=rear?234:probe?136:105
+  this.bg.heading.value=menu?0:Math.atan(.1891*Math.cos(d.s*.0072722052)-.07636*Math.sin(d.s*.01272636))
+  this.bg.distanceRun.value=menu?0:d.s
+  this.bg.lateral.value=d.x
+  const paced=cfg.quality!==2&&!menu
+  const cheap=cfg.quality===1||!menu&&(this.economy||this.scale<.83)
+  const low=cheap&&this.economy
+  const limit=cheap?(this.scale<.85?245:304):paced?375:480
+  // Never update the wet-road mirror and a secondary view together on
+  // low settings if we can do the other one on the next display frame.
+  const probeEvery=menu?4:low?.058:cheap?.030:paced?.017:.062
+  const glassDelay=cheap?(low?.057:this.scale<.85?.045:.031):paced?.023:.016
+  const glassAge=time-(this.wetAt??-1)
+  const tube=Math.abs(mod(d.s,1728)-864)<117
+  const glass=menu?!seating&&!drivingSeat:U.wet.value>0&&!tube&&(glassAge>glassDelay||this.lastView!==view)
+  const probeAge=time-this.lastCapture
+  const needProbe=(menu||view===0)&&probeAge>probeEvery
+  const probe=needProbe&&(!paced||!glass||probeAge>probeEvery*1.68||this.wasMenu!==menu)
+  const mirrorAge=time-this.cabin.lastMirror
+  const rear=(drivingSeat||cockpit&&!menu)&&mirrorAge>(cheap?.057:.032)&&(!paced||!glass||mirrorAge>(cheap?.086:.053))
+  const behind=rear?(paced?188:234):probe?136:105
   this.track.forEach((m,i)=>{
    let z=mod(d.s-i*96+1728,3456)-1728
    m.visible=!menu&&z<behind&&z>-limit
-   m.position.z=z;m.renderOrder=-120+z*.19
+   m.position.z=z;m.renderOrder=-120-z*.19
+   m.userData.main=z< -(cheap?69:paced?119:183)||z>106?m.userData.far:m.userData.near
+   m.geometry=paced?m.userData.far:m.userData.main
   })
   this.turnAngle=menu?0:d.steer*.126
-  this.count=0
+  this.count=0;this.footprints.reset();this.distant.begin()
+  this.nearLights(d,menu)
+  if(d.remotes.length||this.guests.size)this.prepareGuests(d.remotes)
   if(!menu)for(const t of d.traffic){
+   if(d.follower&&t.synced===false)continue
    let z=d.s-t.s
    if(z>(rear?116:view===0?9:3)||z< -limit)continue
    if(cheap&&!rear&&!probe&&Math.abs(d.yaw+d.spin)<.14&&Math.abs(d.look||0)<.08&&Math.abs(t.x-d.x)>Math.max(0,-z+(view===0?7:0))*cam.aspect*.86+4.2)continue
-   this.drawCar(t.model,t.x,z,t.rot+t.spin,0,palette[t.color],t.brake,t.turn&&Math.sin(d.age*11)>0?t.turn:0,false,t.v,t.damage)
+   const signal=t.turn&&Math.sin(d.age*11)>0?t.turn:0
+   if(paced&&z< -(cheap?57:81)&&this.distant.add(t,z,signal))continue
+   this.drawCar(t.model,t.x,z,t.rot+t.spin,0,palette[t.color],t.brake,signal,false,t.v,t.damage)
   }
-  if(!menu&&d.remote&&d.s-d.remote.s<(rear?116:view===0?9:3)){
-   const o=d.remote
-   this.drawCar(o.model,o.x,d.s-o.s,o.yaw,o.roll,o.color,o.brake,0,false,o.v,o.damage)
+  if(!menu)for(const o of d.remotes){
+   if(o.away||o.pending||o.stale||d.s-o.s>(rear?116:view===0?9:3)||o.s-d.s>limit)continue
+   this.drawCar(o.model,o.x,d.s-o.s,o.yaw,o.roll,o.color,o.brake,0,false,o.v,o.damage,o)
+   const shell=this.pool[this.count-1].car
+   shell.rotation.x=(o.pitch||0)*.71;shell.position.y=Math.abs(o.pitch||0)*.38+(o.bounce||0)
   }
   if(!drivingSeat&&(menu||view===0)){
    this.drawCar(cfg.car,d.x,0,d.yaw+d.spin,d.roll+d.kick*.63,cfg.bodyColor,d.brake,0,true,d.v,d.damage)
@@ -582,27 +719,31 @@ export class Road {
    body.rotation.x=d.pitch*.71
    body.position.y=Math.abs(d.pitch)*.38+d.bounce
   }
-  for(let i=this.count;i<this.pool.length;i++)this.pool[i].car.visible=this.pool[i].ground.visible=false
+  for(let i=this.count;i<this.pool.length;i++)this.pool[i].car.visible=false
   const r=this.r
   r.getDrawingBufferSize(U.buf.value)
+  const renderScale=menu||cfg.quality===2?1:this.scale
+  if(renderScale<1)U.buf.value.multiplyScalar(renderScale).round()
+  for(const object of this.scene.children)if(object.visible)object.updateMatrixWorld()
   const capture=!drivingSeat&&(menu||view===0)
   U.probeReady.value=0
   if(this.wasMenu!==menu){this.lastCapture=-10;this.wasMenu=menu}
-  if(capture&&time-this.lastCapture>(menu?4:cheap?.036:.067)){
+  if(capture&&(probe||time-this.lastCapture>(menu?4:1))){
    this.lastCapture=time
    const own=this.pool[this.count-1]
-   own.car.visible=own.ground.visible=false
+   own.car.visible=false
    U.probe.value=null
    const hidden=[]
    const distant=this.track.filter(m=>m.visible&&(m.position.z< -100||m.position.z>136))
    for(const m of distant)m.visible=false
    for(let i=0;i<this.count-1;i++){
     const o=this.pool[i]
-    if(Math.abs(o.car.position.z)>(cheap?18:46)){o.ground.visible=o.car.visible=false;hidden.push(o)}
+    if(Math.abs(o.car.position.z)>(cheap?18:paced?26:46)){o.car.visible=false;hidden.push(o)}
    }
+   if(paced)this.simplifyReflections(0)
    this.envCam.position.set(d.x,1.27,0)
    U.wet.value=0
-   if(!menu&&cheap&&this.envCam.coordinateSystem===r.coordinateSystem&&this.probeBuilt){
+   if(paced&&this.envCam.coordinateSystem===r.coordinateSystem&&this.probeBuilt){
     // Spread the six views over separate frames instead of a six-render spike.
     this.envCam.updateMatrixWorld()
     this.face=((this.face??0)+1)%6
@@ -614,53 +755,39 @@ export class Road {
     this.probeBuilt=!menu
    }
    U.wet.value=menu?1:[0,.76,1,.34,1][cfg.wet]
+   if(paced)this.restoreMainView()
    for(const m of distant)m.visible=true
-   for(let o of hidden){o.car.visible=true;o.ground.visible=Math.abs(o.car.position.z)<(cfg.quality===1?60:125)}
-   own.car.visible=own.ground.visible=true
+   for(let o of hidden){o.car.visible=true}
+   own.car.visible=true
    U.probe.value=this.envRT.texture
   }
   U.probeReady.value=+capture
-  const glassDelay=cheap?(this.scale<.85?.058:.037):.016
-  if(menu&&!seating&&!drivingSeat||!menu&&U.wet.value>0&&(time-(this.wetAt??-1)>glassDelay||this.lastView!==view)){
+  if(glass&&(!paced||!(probe||rear)||glassAge>1.61*glassDelay||this.lastView!==view)){
    this.lastView=view;this.wetAt=time
-   const width=cheap?(menu?536:400):Math.min(832,Math.floor(U.buf.value.x*.5))
+   const width=cheap?(menu?536:low?352:448):Math.min(paced?560:832,Math.floor(U.buf.value.x*.5))
    this.poolRT.setSize(width,Math.round(width/cam.aspect))
    U.puddles.value=null;U.reflection.value=1
-   const trim=this.track.filter(m=>m.visible&&(m.position.z< -(cheap?64:158)||m.position.z>120))
+   const trim=this.track.filter(m=>m.visible&&(m.position.z< -(cheap?64:paced?102:158)||m.position.z>120))
    for(const m of trim)m.visible=false
-   const culled=this.pool.filter(o=>o.car.visible&&Math.abs(o.car.position.z)>(cheap?55:115))
-   for(const o of culled)o.car.visible=o.ground.visible=false
-   const own=this.pool[this.count-1]
-   const silhouette=cfg.quality===1&&!menu&&view===0
-   // Only reflections use this shorter range. A distant car is a few
-   // texels wide in the wet-road buffer. Restore the view for the main pass.
-   if(cheap&&!menu)for(let i=0;i<this.count;i++){
-    const o=this.pool[i]
-    if(o.fit&&!o.hero&&o.car.visible&&Math.abs(o.car.position.z)>24){
-     o.mainGeometry=o.car.geometry
-     o.car.geometry=this.simple[o.id].geometry
-    }
-   }
-   if(silhouette)own.car.geometry=this.models[cfg.car].geometry
+   const culled=this.pool.filter(o=>o.car.visible&&Math.abs(o.car.position.z)>(cheap?55:paced?73:115))
+   for(const o of culled){o.car.visible=false}
+   if(paced)this.simplifyReflections(cheap?0:13)
    r.setRenderTarget(this.poolRT)
    r.render(this.scene,cam)
-   if(silhouette)own.car.geometry=this.chaseGeo
-   if(cheap&&!menu)for(let i=0;i<this.count;i++){
-    const o=this.pool[i]
-    if(o.mainGeometry){o.car.geometry=o.mainGeometry;o.mainGeometry=null}
-   }
+   if(paced)this.restoreMainView()
    r.setRenderTarget(null)
    for(const m of trim)m.visible=true
-   for(const o of culled){o.car.visible=true;o.ground.visible=Math.abs(o.car.position.z)<(cfg.quality===1?60:125)}
+   for(const o of culled){o.car.visible=true}
    U.puddles.value=this.poolRT.texture;U.reflection.value=0
   }
+  if(paced)for(const m of this.track)if(m.visible)m.geometry=m.userData.main
   this.impact.draw(d,menu,U.buf.value.y)
   const msaa=menu?(cheap?2:4):0
   if(this.lens.target.samples!==msaa){
    this.lens.target.dispose();this.lens.target.samples=msaa
   }
   this.lens.target.setSize(U.buf.value.x,U.buf.value.y)
-  if(cheap&&!menu&&view&&!(view===2&&cfg.car===15)){
+  if(paced&&view&&!(view===2&&cfg.car===15)){
    // The lower windscreen is occluded by the cabin/bonnet. Keep extra room for head motion.
    const cut=Math.floor(U.buf.value.y*(cockpit?.226:.19))
    this.lens.target.scissor.set(0,cut,U.buf.value.x,U.buf.value.y-cut);this.lens.target.scissorTest=true
@@ -668,12 +795,19 @@ export class Road {
   this.trails.draw(d,menu,this.previewSmoke&&!this.studioView,cfg,dt,time,U.buf.value.y,U.smokeTone.value,profile[cfg.car][1],fit?fit.track[1]:cfg.car===15?pickup.track:profile[cfg.car][2]-.102,cheap)
   if(!this.studioView&&(menu||view===0)&&U.backfire.value>.02){
    this.plumes.position.set(d.x,0,0);this.plumes.rotation.y=-d.yaw-d.spin
-   this.plumes.visible=true
+   this.plumes.visible=true;this.plumes.updateMatrixWorld()
   }
-  this.lens.draw(r,this.scene,cam,d,menu,cheap&&!menu)
+  if(menu&&!d.inspect){
+   this.installation.beforeDraw()
+   if(this.installation.group.visible)this.installation.group.updateMatrixWorld()
+  }
+  this.footprints.show();this.distant.show()
+  this.lens.draw(r,this.scene,cam,d,menu,cheap&&!menu,renderScale)
+  this.footprints.mesh.visible=false;this.distant.mesh.visible=false
+  this.installation.afterDraw()
   this.plumes.visible=false;this.trails.hide()
   this.lens.target.scissorTest=false
-  this.impact.trails.visible=this.impact.smoke.visible=false
+  this.impact.hide()
   if(rear){
    this.cabin.lastMirror=time
    U.wet.value=0
@@ -681,20 +815,25 @@ export class Road {
    m.position.set(d.x,1.35,1.06)
    m.rotation.set(-.036,Math.PI,0,'YXZ')
    m.projectionMatrix.elements[0]=-Math.abs(m.projectionMatrix.elements[0])
-   this.bg.tilt.value=-.017
+
    const ahead=this.pool.filter(o=>o.car.visible&&o.car.position.z< -4)
-   for(const o of ahead)o.car.visible=o.ground.visible=false
+   for(const o of ahead)o.car.visible=false
    const skip=this.track.filter(m=>m.visible&&m.position.z< -4)
    for(const m of skip)m.visible=false
+   if(paced){
+    this.simplifyReflections(9)
+    for(const m of this.track)if(m.visible)m.geometry=m.userData.far
+   }
    r.setRenderTarget(this.cabin.rear)
    r.render(this.scene,m)
    r.setRenderTarget(null)
-   for(const o of ahead)o.car.visible=o.ground.visible=true
+   if(paced)this.restoreMainView()
+   for(const o of ahead)o.car.visible=true
    for(const m of skip)m.visible=true
   }
   if(!menu&&view)this.cabin.draw(r,d,view,dt)
   if(drivingSeat){
-   const parked=Object.assign(Object.create(d),{v:0,gear:0,rpm:0,load:0,brake:0,steer:0,age:time,look:0,traffic:[],remote:null,parked:true})
+   const parked=Object.assign(Object.create(d),{v:0,gear:0,rpm:0,load:0,brake:0,steer:0,age:time,look:0,traffic:[],remote:null,remotes:[],parked:true})
    this.cabin.draw(r,parked,1,dt,this.seatPan||0,this.seatZoom,this.seatRaise)
   }
  }

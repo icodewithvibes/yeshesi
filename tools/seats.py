@@ -9,7 +9,9 @@ palette={
  8:(0x202127,0xa83930,0xe64238,True),9:(0x1f2124,0x343840,0x999da0,False),
  10:(0x27292c,0x3d4146,0xc7a16d,False),11:(0x1f2125,0x3b4047,0xc1473e,False),
  12:(0x272628,0xb0603a,0xd4bbb0,False),13:(0x191a20,0xe7d0ae,0xc0a176,True),
- 14:(0xefefea,0xe0e1df,0x9ea0a5,False),15:(0x14171d,0x23272e,0xabb2b7,False)
+ 14:(0xefefea,0xe0e1df,0x9ea0a5,False),15:(0x14171d,0x23272e,0xabb2b7,False),
+ 16:(0x202124,0xd6cebc,0xd2a059,True),17:(0x151719,0x49342a,0xcf6a34,True),
+ 18:(0x26282d,0x212123,0xbf2a24,True)
 }
 
 def upholstery(v,lite,grid,panel,trace,solid,x,z,bottom,top,backrow=False):
@@ -17,7 +19,7 @@ def upholstery(v,lite,grid,panel,trace,solid,x,z,bottom,top,backrow=False):
     leather=(87,outer);pad=(86,insert);thread=(88,stitch)
     piping=(13,0x101217);steel=(25,0x969da6)
     width=.248 if backrow else (.282 if v in (6,11,15) else .254)
-    bucket=v in (7,8,10,12,13) and not backrow
+    bucket=v in (7,8,10,12,13,16,17,18) and not backrow
     scale=top-bottom
     separate=(v in (6,9,11,12) or backrow)
     if backrow:slots=False

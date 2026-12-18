@@ -59,7 +59,7 @@ function edgeStrips(b,s,x,z,y,w,d,h,id,trim,flip){
   b.box(u-s*.1,y+h/2,z+d*.419,.127,h,.14,0x493d37)
  }
 }
-function skyline(b,s,z,index,r){
+function skyline(b,s,z,index,r,light){
  // Secondary skyline in openings between street blocks, with an inexpensive
  // silhouette at oblique angles. Number avoids reusing a neighbouring tower.
  const w=16+r()*14,d=16+r()*6,x=s*(51+w*.5+r()*39)
@@ -78,17 +78,17 @@ function skyline(b,s,z,index,r){
  if(index%3===1){
   b.box(x,y+6,z,.437,11,.43,0x86929f)
   b.face(x,y+11.53,z+.1,.682,.514,0xff4939,12)
-  b.face(x,y+11.53,z+.13,2.09,2.06,0xff2930,7)
+  light.face(x,y+11.53,z+.13,2.09,2.06,0xff2930,7)
  }
 }
 
-export function block(b,r,s,z,downtown,number){
+export function block(b,r,s,z,downtown,number,light=b){
  const i=number*2+(s===1?1:0)
  const kind=choose(downtown?[0,1,2,3,0,2,3,4,5,1,0,3,2]:[0,5,2,4,0,6,5,1,4,2,3,0,1,6,3],i)
  const [upper,lower,cap,trim]=finishes[kind]
  const industrial=kind===6,loft=kind===5
  const w=14+r()*9,d=15+r()*7
- const near=downtown?(s>0?20.2:15)+r()*10:21+r()*17
+ const near=downtown?(s>0?22:16)+r()*13:36+r()*23
  const x=s*(near+w/2)
  const n=industrial?1:loft?1+Math.floor(r()*2):downtown?2+Math.floor(r()*3):1+Math.floor(r()*2)
  const tone=choose([0xe3e4e8,0xbccadb,0xf1d7c6,0xe8eefc,0xd5d5d2,0xbac5cc],Math.floor(r()*6))
@@ -130,7 +130,7 @@ export function block(b,r,s,z,downtown,number){
  if(n>=3||i%5===0){
   b.box(X,bottom+ch+3,z,.17,6.5,.169,trim)
   b.face(X,bottom+ch+6.35,z+.106,.416,.331,0xff422b,12)
-  b.face(X,bottom+ch+6.35,z+.131,2.7,2.4,0xff2415,7)
+  light.face(X,bottom+ch+6.35,z+.131,2.7,2.4,0xff2415,7)
  }
  if(downtown&&(i*7)%11<3){
   let u=s*(near-.762),h=7.8
@@ -138,9 +138,9 @@ export function block(b,r,s,z,downtown,number){
   b.face(u,8,z+1.033,1.12,h,0xffffff,34+i%4)
   b.quad([u-s*.599,8-h/2,z+1.014],[u-s*.599,8-h/2,z-1.014],[u-s*.599,8+h/2,z-1.014],[u-s*.599,8+h/2,z+1.014],0xffffff,34+i%4)
  }
- if(downtown||i%3!==2)skyline(b,s,z,i,r)
+ if(downtown||i%3!==2)skyline(b,s,z,i,r,light)
 }
-export function background(b,r,s,t,k){skyline(b,s,t,k*2+(s===1?1:0),r)}
+export function background(b,r,s,t,k,light=b){skyline(b,s,t,k*2+(s===1?1:0),r,light)}
 
 export function towerAds(g){
  const names=['KAI','東港','N°9','空港']

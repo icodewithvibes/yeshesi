@@ -18,7 +18,10 @@ export function badge(g,i,size=512){
    'M9 18H28V45L60 18H84L46 49 69 79H45L28 56V79H9ZM62 53 93 24V46L74 64Z',
    'M7 50 23 17H85L70 33H34L24 50 34 67H70L85 83H23Z M38 44H93L84 56H38Z',
    'M4 21H24L52 72 39 88ZM37 12H58L48 40ZM58 62 72 21H96L53 88Z',
-   'M5 25 50 7 95 25 50 21ZM10 34 43 39 49 93ZM55 37 94 31 61 65Z'
+   'M5 25 50 7 95 25 50 21ZM10 34 43 39 49 93ZM55 37 94 31 61 65Z',
+   'M9 18 50 6 91 18 85 57 50 96 15 57ZM21 24 27 54 50 81 73 54 79 24 50 16ZM24 38 44 24 53 35 39 52 52 66 43 75 23 54ZM54 39 68 25 76 37 64 53 73 63 59 79 48 65 59 52Z',
+   'M6 19H90L80 33H43L21 79H6L30 32H6ZM46 40H81L75 53H52L49 60H76L67 80H30Z',
+   'M7 16 93 16 87 29 53 92 15 32H29L52 65 72 29H14ZM33 34H66L51 57Z'
   ][i-10])
   g.fill(mark);g.restore();return
  }
@@ -73,7 +76,7 @@ export function paintMarks(g,i){
  g.font='italic 900 86px Arial';g.fillStyle='#e6edf9';g.textAlign='center';g.fillText('YES HESI',768,271)
  g.save();g.translate(691,461);g.transform(1,0,-.44,1,0,0);g.fillStyle='#f61519';g.lineWidth=16
  g.font='1000 103px Arial';g.strokeStyle='#080b0e'
- const trim=['KRS','V8','S4','A8','CS','F69','WRT','D1','VT','HC','AR','A6','K35','X16','VS','CT'][i]
+ const trim=['TR','458','EVO','RR','BS','M69','TRK','Z1','C8','HC','911','RS6','R35','W16','MS','KT','V8','F5','TT'][i]
  g.strokeText(trim,0,0,308);g.fillText(trim,0,0,308);g.restore()
  const corner=document.createElement('canvas');corner.width=corner.height=174
  badge(corner.getContext('2d'),i,173)

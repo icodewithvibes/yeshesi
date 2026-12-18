@@ -1,5 +1,5 @@
 // Tapered concrete sections, service drains, reflective tabs and raised joints.
-export function shoulder(b,s,z,number,zone){
+export function shoulder(b,s,z,number,zone,light=b,glass=b){
  const rail=zone===2||zone===0
  for(let i=0;i<4;i++){
   const a=z-i*6,t=a-3
@@ -50,12 +50,21 @@ export function shoulder(b,s,z,number,zone){
     if((number+Number(s>0)*5)%9<4){
      b.box(s*9.787,2.465,at,.095,1.94,.116,0x414951,13)
      b.box(s*9.787,3.448,at-3,.075,.06,6.06,0x748093,42)
-     b.quad([s*9.81,1.62,at],[s*9.81,1.62,at-6],[s*9.81,3.431,at-6],[s*9.81,3.431,at],0x243444,84)
+     glass.quad([s*9.81,1.62,at],[s*9.81,1.62,at-6],[s*9.81,3.431,at-6],[s*9.81,3.431,at],0x243444,84)
     }
+   }
+  }
+  if(zone===0&&s<0){
+   for(let j=0;j<4;j++){
+    const at=z-j*6,x=-9.54
+    b.box(x,2.51,at,.082,3.76,.096,0x475059,13)
+    b.box(x,4.41,at-3,.072,.052,6.01,0x8597ab,42)
+    glass.quad([x,1.27,at],[x,1.27,at-6],[x,4.4,at-6],[x,4.4,at],0x121923,84)
    }
   }
   // A secondary level beyond the retaining wall breaks up the skyline.
   if(s>0){
+   const first=b.p.length
    b.box(s*15.7,3.212,t,6.29,.57,24,0xb6bfc4,2)
    b.box(s*12.699,2.912,t,.376,.393,24,0x6f7279,2)
    b.box(s*12.476,3.407,t,.201,.185,24,0x4d5054,42)
@@ -65,7 +74,7 @@ export function shoulder(b,s,z,number,zone){
     b.bar([s*13.821,9.44,z],[s*14.973,9.869,z],.053,0x5c666f)
     b.box(s*15.091,9.858,z,.778,.105,.19,0x585f65)
     b.box(s*15.091,9.799,z,.646,.026,.153,0xffcd94,12)
-    b.face(s*15.091,9.801,z+.17,2.62,1.56,0xffb175,7)
+    light.face(s*15.091,9.801,z+.17,2.62,1.56,0xffb175,7)
    }
    b.box(s*12.5,3.722,t,.213,.882,24,0x9ba7b5,41)
    b.box(s*12.39,4.17,t,.19,.104,24,0xd4dbea,42)
@@ -73,6 +82,20 @@ export function shoulder(b,s,z,number,zone){
     b.box(s*14.7,.758,z-12*j,1.04,4.932,1.233,0xb1b3bb,2)
     b.box(s*13.84,2.831,z-12*j,2.83,.31,1.61,0x898f98,2)
     b.box(s*12.471,2.79,z-12*j,.063,.068,2.166,0xffca91,12)
+   }
+   if(zone===0){
+    for(let j=first;j<b.p.length;j+=3){
+     const y=b.p[j+1]
+     b.p[j+1]=y+Math.min(1,Math.max(0,(y+1.76)/4.3))*2.38
+    }
+    for(const x of [13.47,15.18,16.89,18.41]){
+     b.box(x,4.79,t,.21,.71,24,0x586574,2)
+     b.box(x,4.43,t,.31,.11,24,0x737e87,42)
+    }
+    b.box(12.57,5.24,t,.81,.15,24,0x56606c,42)
+    b.box(12.33,6.79,t,.067,.073,24,0x5b6a77,42)
+    for(let j=0;j<6;j++)b.box(12.34,6.62,z-j*4,.055,.42,.053,0x525961,42)
+    light.face(12.52,5.02,z+.2,3.7,1.52,0xffb378,7)
    }
   }
  }

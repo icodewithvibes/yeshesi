@@ -1,0 +1,58 @@
+// Expensive auxiliary views go first. Keep the car instruments and the
+// final composite at screen resolution, even on a sustained slowdown.
+export class Budget{
+ constructor(){this.reset()}
+ reset(){this.slow=0;this.fast=0;this.penalty=0;this.window=0}
+ observe(target,quality,hz){
+  if(quality===2){target.scale=1;target.economy=false;return}
+  const low=quality===1
+  this.window++
+  if(hz<(low?54:51)){
+   this.slow++;this.fast=0
+   if(!target.economy){target.economy=true;if(hz>=41)return}
+   if(this.slow<2&&hz>=42)return
+   target.scale=Math.max(low?.6875:.625,(target.scale??1)-(hz<40?.125:.0625))
+   this.slow=0
+   this.penalty=Math.min(8,this.penalty+1)
+  }else if(hz>=58){
+   this.slow=0
+   if(++this.fast>=6+this.penalty){
+    if(target.scale>=1)target.economy=false
+    else target.scale=Math.min(1,target.scale+.0625)
+    this.fast=0;this.penalty=Math.max(0,this.penalty-1)
+   }
+  }else this.slow=this.fast=0
+ }
+}
+
+// Initial WebGL compilation or a window move can stall a single frame.
+// One outlier must not keep the scene blurry for the next seven seconds.
+// The visible FPS readout and benchmark always retain the actual interval.
+export function measuredWindow(frames,span,peak){
+ // A slow first shader link can outlast the entire first window. Wait
+ // for part of a second of real driving before reducing scene detail.
+ return frames>=4&&span>=1100&&(peak<=100||span-peak>=720)
+}
+export function sustainedRate(frames,span,peak){
+ const normal=span-peak
+ if(frames>1&&peak>100&&normal>0)return (frames-1)*1000/normal
+ return frames*1000/Math.max(1,span)
+}
+
+// Draw at the display clock between 10 ms physics ticks. Keep the next
+// integral tick and every transmitted pose exact, including during replays.
+export function present(road,d,view,t,dt,remainder,map){
+ if(remainder<.00001||remainder>=.01){map?.();return road.render(d,view,false,t,dt)}
+ const s=d.s,x=d.x
+ d.s+=d.v*remainder;d.x+=d.lat*remainder
+ for(const o of d.traffic){
+  o.renderS=o.s;o.renderX=o.x
+  o.s+=o.v*remainder
+  o.x+=((o.lat||0)+Math.sin(o.rot)*o.v)*remainder
+ }
+ try{map?.();road.render(d,view,false,t,dt)}
+ finally{
+  d.s=s;d.x=x
+  for(const o of d.traffic){o.s=o.renderS;o.x=o.renderX}
+ }
+}

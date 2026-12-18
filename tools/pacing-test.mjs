@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict'
+import {Batch,palette} from '../drive/mesh.js'
+import {Budget,present,sustainedRate,measuredWindow} from '../drive/pacing.js'
+import {Distant} from '../drive/distant.js'
+
+const approx=(actual,expected)=>assert(Math.abs(actual-expected)<1e-5,`${actual} vs ${expected}`)
+
+// A single compile hitch in an otherwise 60 Hz window must not make a
+// sharp screen blurry. Persistently late frames still lower the workload.
+assert(!measuredWindow(4,1263,1171))
+assert(!measuredWindow(102,1099,34))
+assert(measuredWindow(87,2051,1171))
+assert(measuredWindow(8,1280,160))
+assert(measuredWindow(66,1100,17))
+approx(sustainedRate(31,1100,600),60)
+approx(sustainedRate(60,1000,50),60)
+approx(sustainedRate(3,1200,500),2/0.7)
+approx(sustainedRate(1,400,400),2.5)
+for(const [mode,min] of [[1,.6875],[0,.625]]){
+ const budget=new Budget(),road={scale:1,economy:false}
+ budget.observe(road,mode,49)
+ assert.deepEqual(road,{scale:1,economy:true})
+ budget.observe(road,mode,49)
+ approx(road.scale,.9375)
+ for(let i=0;i<25;i++)budget.observe(road,mode,30)
+ approx(road.scale,min)
+ for(let i=0;i<250;i++)budget.observe(road,mode,60)
+ assert.deepEqual(road,{scale:1,economy:false})
+ budget.observe(road,mode,20)
+ budget.observe(road,2,20)
+ assert.deepEqual(road,{scale:1,economy:false})
+}
+
+// Only temporary render positions may change between ticks. The radar must
+// see those same positions and the simulation must survive a thrown render.
+const d={s:70,x:1,v:60,lat:-5,traffic:[{s:84,x:2,v:40,rot:0,lat:2}]}
+let radar
+assert.throws(()=>present({render(){
+ assert.deepEqual(radar,[d.s,d.x,d.traffic[0].s,d.traffic[0].x])
+ throw new Error('intentional render failure')
+}},d,0,0,.016,.005,()=>{radar=[d.s,d.x,d.traffic[0].s,d.traffic[0].x]}),/intentional render/)
+assert.deepEqual(radar,[70.3,.975,84.2,2.01])
+assert.deepEqual([d.s,d.x,d.traffic[0].s,d.traffic[0].x],[70,1,84,2])
+
+// Two dummy silhouettes with different vertex and index counts. A reuse
+// of the larger slot must never leak old triangles into the smaller one.
+const simple=[1,2].map(count=>{
+ const b=new Batch()
+ for(let i=0;i<count;i++)b.face(i,count,0,1,1,0xaabbcc)
+ return b.mesh({})
+})
+const batch=new Distant(simple,{defines:{},uniforms:{}})
+const sample=(model,x=1)=>({model,x,color:1,rot:.15,spin:-.05,brake:.37})
+let g=batch.geometry,attr=g.attributes
+batch.begin()
+assert.equal(batch.add({...sample(1),damage:1},-80,0),false)
+assert(batch.add(sample(1),-75,-1))
+assert(batch.add(sample(0),-110,0))
+batch.show()
+assert.equal(g.drawRange.count,18)
+assert.equal(g.index.array[0],batch.block)
+assert.equal(g.index.array[6],0)
+assert.equal(attr.vehicleId.array[g.index.array[0]],1)
+const matrix=batch.transforms
+approx(matrix[2],Math.cos(.1));approx(matrix[3],Math.sin(.1))
+approx(matrix[4],(palette[1]>>16)/255)
+approx(matrix[5],(palette[1]>>8&255)/255)
+approx(matrix[6],(palette[1]&255)/255)
+assert.equal(matrix[7],1)
+assert.equal(matrix[11],-1);approx(matrix[12],.37)
+const positions=attr.position.version,indices=g.index.version
+batch.begin();batch.add(sample(0),-111,0);batch.add(sample(1,2),-74,1);batch.show()
+assert.equal(g.index.version,indices)
+assert.equal(attr.position.version,positions)
+assert.equal(matrix[0],2)
+assert.equal(matrix[11],1)
+batch.begin();batch.add(sample(0),-80,0);batch.add(sample(1),-85,0);batch.show()
+assert(g.index.version>indices)
+assert.equal(attr.position.version,positions)
+assert.equal(g.index.array[0],0)
+for(let model of [1,0]){
+ batch.begin()
+ for(let i=0;i<22;i++)assert(batch.add(sample(model),-80-i,0))
+ assert.equal(batch.add(sample(model),-128,0),false)
+ batch.show()
+ assert.equal(g.drawRange.count,22*(model+1)*6)
+ const counts=Array(22).fill(0)
+ for(const ref of g.index.array.subarray(0,g.drawRange.count)){
+  assert(ref%batch.block<(model+1)*4)
+  counts[attr.vehicleId.array[ref]]++
+  assert.equal(attr.position.getY(ref),model+.5+(ref%4>1?1:0))
+ }
+ assert(counts.every(n=>n===(model+1)*6))
+}
+batch.begin();batch.show()
+assert(!batch.mesh.visible)
+batch.begin();batch.add(sample(1),-89,1);batch.show()
+assert(batch.mesh.visible);assert.equal(g.drawRange.count,12)
+console.log('PASS adaptive frame budget, radar / render agreement, traffic batching, order and slot reuse')

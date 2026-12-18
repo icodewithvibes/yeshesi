@@ -16,7 +16,7 @@ let arc,previous=-1
 const resetDial=()=>{faces.clear();previous=-1}
 cell.addEventListener('load',resetDial)
 document.fonts.load('18px Michroma').then(resetDial,()=>{})
-function face(electric){
+function face(electric,formula){
  const make=()=>{
   const layer=document.createElement('canvas');layer.width=560;layer.height=390
   // The two static layers are small. Rasterize their blurred ticks once
@@ -39,7 +39,7 @@ function face(electric){
   if(n%8===0){
    plate.save();plate.translate(x*221,y*221+8);plate.transform(.94,0,-.34,1,0,0)
    plate.font='23px Michroma, sans-serif';plate.textAlign='center'
-   plate.fillStyle='#f7fbff';plate.fillText(String(n/(electric?4:8)),0,0);plate.restore()
+   plate.fillStyle='#f7fbff';plate.fillText(String(n/(electric||formula?4:8)),0,0);plate.restore()
   }
   plate.save();glow.save();plate.rotate(ang);glow.rotate(ang)
   plate.strokeStyle='#dfedff72';plate.lineWidth=1.08
@@ -57,13 +57,14 @@ function face(electric){
  plate.fillText(electric?'MOTOR ×1000':'RPM ×1000',0,0);plate.restore()
  return [plate.canvas,glow.canvas]
 }
-export function dial(rpm,electric=false){
+export function dial(rpm,electric=false,formula=false){
  arc??=$('dial').getContext('2d')
- const mark=Math.round(Math.min(1,rpm/(electric?16000:8000))*64)
- if(previous===mark+100*electric)return
- previous=mark+100*electric
- if(!faces.has(electric))faces.set(electric,face(electric))
- const [base,lit]=faces.get(electric)
+ const mark=Math.round(Math.min(1,rpm/(electric||formula?16000:8000))*64)
+ const key=formula?2:+electric
+ if(previous===mark+100*key)return
+ previous=mark+100*key
+ if(!faces.has(key))faces.set(key,face(electric,formula))
+ const [base,lit]=faces.get(key)
  arc.clearRect(0,0,560,390);arc.drawImage(base,0,0)
  if(!mark)return
  arc.save()

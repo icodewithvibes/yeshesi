@@ -1,11 +1,12 @@
 // Only publish the public driver card and best scores. Saves never come from the board.
+import {specs} from './sim.js'
 import {roomsDB} from './relay.js'
 export const validName=s=>typeof s==='string'&&/^[a-zA-Z0-9_]{3,16}$/.test(s)
 export function named(profile){
  return validName(profile?.[2])?profile[2]:'Pilot '+profile[0].slice(-4).toUpperCase()
 }
 const number=(x,max)=>Number.isInteger(x)&&x>=0&&x<=max
-const valid=r=>validName(r?.name)&&/^[a-z0-9]{8}$/.test(r.driver)&&number(r.rank,6)&&number(r.car,15)&&number(r.points,999999999)&&r.points>0&&number(r.day,1e6)
+const valid=r=>validName(r?.name)&&/^[a-z0-9]{8}$/.test(r.driver)&&number(r.rank,6)&&number(r.car,specs.length-1)&&number(r.points,999999999)&&r.points>0&&number(r.day,1e6)
 export class Live {
  constructor(career,count){
   this.c=career;this.count=count;this.active=false
@@ -26,7 +27,7 @@ export class Live {
  }
  async connect(){
   const db=await roomsDB()
-  const root='g/nse/r/r-yh5_'
+  const root=globalThis.bench?'g/nse/r/r-yh8_test_':'g/nse/r/r-yh5_'
   const room=db.ref(root+'lobby'),ref=room.push()
   this.board=db.ref(root+'scores')
   if(this.waiting){this.watch(this.waiting);this.waiting=null}

@@ -5,9 +5,28 @@ import {fitted} from './fitment.js'
 const factory=[
  [5,.062,-.018,.106], [5,.087,.041,.155], [5,.052,.19,.143],
  [5,.07,.082,.19], [10,.041,.016,.074], [5,.062,.189,.207],
- [10,.051,-.066,0], [8,.04,.074,.126], [15,.071,.298,0]
+ [10,.051,-.066,0], [8,.04,.074,.126], [15,.071,.298,0],null,
+ [7,.066,.092,.11], [5,.079,-.069,.082], [10,.047,.173,.067]
 ]
 const tau=Math.PI*2
+// Share the two vertices at each angular step. Each machined edge keeps
+// its own normals, while a curved face interpolates smoothly all the way
+// round the wheel or tailpipe. A cap uses one centre, no collapsed quads.
+function revolve(b,N,pt){
+ return (outer,inner,a,z,col,kind=25)=>{
+  const base=b.p.length/3,hub=base+N
+  const red=(col>>16)/255,green=(col>>8&255)/255,blue=(col&255)/255
+  const vertex=p=>{b.p.push(...p);b.uv.push(0,0);b.c.push(red,green,blue,kind)}
+  for(let j=0;j<N;j++)vertex(pt(outer,tau*j/N,a))
+  if(inner===0)vertex(pt(0,0,z))
+  else for(let j=0;j<N;j++)vertex(pt(inner,tau*j/N,z))
+  for(let j=0;j<N;j++){
+   const next=(j+1)%N
+   if(inner===0)b.idx.push(base+j,base+next,hub)
+   else b.idx.push(base+j,base+next,hub+next,base+j,hub+next,hub+j)
+  }
+ }
+}
 function wheel(b,i,d,side,a,style,simple,rim){
  const first=b.p.length/3,hub=d.track[a],r=d.radius[a],w=d.tire[a]
  const edge=(hub+w*.5-.006)*side,z=a?d.rear:d.front
@@ -21,17 +40,44 @@ function wheel(b,i,d,side,a,style,simple,rim){
    b.p[k+2]=z+(b.p[k+2]-z)*lambda
   }
  }else{
-  const N=20
+  const [arms,sweep,fork]=style===6?factory[i-6]||[6,.05,.086]:
+   [[5,.084,0],[12,.011,.222],[7,.042,.121],[10,.032,-.146],[6,.091,0],[5,.079,.146]][style]||[6,.063,.07]
+  // Keep the selected spoke count, polished lips, recessed discs and
+  // fixed caliper on the lightweight highway version of the wheel.
+  const N=24
   const pt=(u,t,dx)=>[edge+side*dx,r+r*u*Math.sin(t),z+r*u*Math.cos(t)]
-  for(let j=0;j<N;j++){
-   const a=tau*j/N,c=tau*(j+1)/N
-   const ring=(r0,r1,x0,x1,col,kind)=>b.quad(pt(r0,a,x0),pt(r0,c,x0),pt(r1,c,x1),pt(r1,a,x1),col,kind)
-   ring(1,1,-w,-.019,0x19191e,59)
-   ring(1,.94,-.019,.002,0x202329,58)
-   ring(.94,.742,.002,.003,0x191c22,58)
-   ring(.742,.705,.006,.007,0x999da6,25)
-   ring(.705,.16,.006,-.028,j%2?0x292c32:0x777a85,j%2?13:28)
-   ring(.16,0,-.025,-.025,0x727580,28)
+  const ring=revolve(b,N,pt)
+  ring(1,1,-w,-.019,0x19191e,59)
+  ring(1,.94,-.019,.002,0x202329,58)
+  ring(.94,.742,.002,.003,0x191c22,58)
+  ring(.742,.705,.006,.007,0x999da6,25)
+  ring(.705,.687,.007,-.032,0x8a8b98,28)
+  ring(.687,.593,-.068,-.068,0x191b21,13)
+  ring(.593,.138,-.067,-.067,0x686973,60)
+  ring(.143,.067,.012,.016,0x93969e,28)
+  ring(.067,0,.016,.016,0x28282e,13)
+  const split=style===2||style===5||style===3||style===6&&i===6
+  for(let j=0;j<arms;j++){
+   const a=tau*j/arms
+   const spread=Math.min(.316,1.56/arms)
+   const wide=Math.min(spread*.97,sweep*2.18+.021)
+   const twist=style===1?.292:style===3?.141:style===6?fork*.45:.042
+   const b0=a+side*twist
+   const pt0=pt(.109,a-wide*1.83,.009),pt1=pt(.109,a+wide*1.83,.009)
+   const web0=pt(.414,b0-wide*.79,-.012),web1=pt(.414,b0+wide*.79,-.012)
+   b.quad(pt0,pt1,web1,web0,0xa9acb2,28)
+   const lug=(angle,half)=>{
+    const left=pt(.696,angle-half,.003),right=pt(.696,angle+half,.003)
+    b.quad(web0,web1,right,left,0xa4a9b3,28)
+    b.quad(web0,left,pt(.696,angle-half,-.019),pt(.414,b0-wide*.79,-.031),0x424754,25)
+   }
+   if(split){lug(b0-spread*.68,wide*.31);lug(b0+spread*.68,wide*.31)}
+   else lug(b0+side*twist*.56,wide*.61)
+  }
+  b.box(edge-side*.052,r,z+(a?1:-1)*r*.483,.036,r*.441,r*.19,0xb82518,26)
+  for(let j=0;j<5;j++){
+   const t=tau*j/5
+   b.quad(pt(.081,t-.182,.017),pt(.081,t+.182,.017),pt(.135,t+.10,.017),pt(.135,t-.10,.017),0xacafb6,25)
   }
  }
  for(let j=first;j<b.p.length/3;j++){
@@ -42,20 +88,17 @@ function wheel(b,i,d,side,a,style,simple,rim){
 function tailpipes(b,i,d,side,lite){
  const [x0,r,n]=d.tip
  if(!n)return
- const N=lite?10:26,elliptic=i===11?1.44:i===9?1.18:1
+ const N=lite?16:28,elliptic=i===11?1.44:i===9?1.18:1
  for(let k=0;k<n;k++){
   const x=side*(x0+k*.147),z=d.outletZ-(i===13?.002:.009)*k
-  const pt=(u,a,dz)=>[x+side*r*elliptic*u*Math.cos(a),.237+r*u*Math.sin(a),z+dz+.012*Math.sin(a)-.014*Math.cos(a)]
-  for(let j=0;j<N;j++){
-   const a=tau*j/N,c=tau*(j+1)/N
-   const ring=(r0,r1,z0,z1,col,kind=25)=>b.quad(pt(r0,a,z0),pt(r0,c,z0),pt(r1,c,z1),pt(r1,a,z1),col,kind)
-   ring(.986,1,-.17,-.007,0x858994)
-   if(!lite)ring(1,.965,-.007,0,0xcad2de)
-   ring(lite?1:.965,.845,lite?-.007:0,.001,0xc2cad5)
-   ring(.845,.799,.001,-.011,0x5a616a)
-   ring(.799,.68,-.011,-.018,0x17181c,13)
-   ring(.68,0,-.018,-.021,0x05070b,13)
-  }
+  const pt=(u,a,dz)=>[x+side*r*elliptic*u*Math.cos(a),(d.outletY??.237)+r*u*Math.sin(a),z+dz+.012*Math.sin(a)-.014*Math.cos(a)]
+  const ring=revolve(b,N,pt)
+  ring(.986,1,-.17,-.007,0x858994)
+  if(!lite)ring(1,.965,-.007,0,0xcad2de)
+  ring(lite?1:.965,.845,lite?-.007:0,.001,0xc2cad5)
+  ring(.845,.799,.001,-.011,0x5a616a)
+  ring(.799,.68,-.011,-.018,0x17181c,13)
+  ring(.68,0,-.018,-.021,0x05070b,13)
  }
 }
 
@@ -138,14 +181,14 @@ export function assemble(b,i,cfg,lite,rim){
   }
   const [fy,fz,ry,rz]=d.mark,[mx,my,mz]=d.word
   mark(0,fy,fz,-.105,.086,47,d.slope[0])
-  mark(0,ry,rz,.106,.084,47,d.slope[1])
+  if(i!==10)mark(0,ry,rz,.106,.084,47,d.slope[1])
   mark(mx,my,mz,.275,.051,48,d.slope[2],mx?.095:0)
   for(const s of [-1,1])for(const u of [-1,1])b.face(s*(w*.5-.018),y+u*.048,d.plateZ+.004,.007,.006,0x7c828c,25)
   wing(b,d,i,cfg.wing)
  }
  for(const s of [-1,1]){
   for(const a of [0,1])wheel(b,i,d,s,a,cfg.rims??6,small,rim)
-  tailpipes(b,i,d,s,small)
+  tailpipes(b,i,d,s,lite)
   const [hx,hy]=d.head,[tx,ty]=d.tail
   if(lite)b.face(s*(tx+.045),ty+.013,d.lampZ[1],.104,.028,0xff9b24,s>0?18:17)
   b.face(s*tx,ty,d.lampZ[1],.002,.002,0xff160a,20)

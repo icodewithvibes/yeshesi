@@ -1,5 +1,6 @@
 import * as T from './three.js'
 import {clamp,districts,zone,lane,mod} from './sim.js'
+import {dashboardSong} from './radio.js'
 import {trafficGlyph} from './radar.js'
 
 // Driver's eye at the origin. Creases, seams and luminaires are constructed
@@ -95,7 +96,7 @@ export function truckCabin(cabin,tools){
  block(mirror,black,0,.066,-.042,.042,.12,.036,.008)
  block(mirror,trim,0,0,-.008,.266,.079,.024,.014)
  block(mirror,rubber,0,0,.009,.265,.076,.015,.012)
- mesh(mirror,new T.PlaneGeometry(.256,.064),new T.MeshBasicMaterial({map:cabin.rear.texture}),0,0,.022)
+ mesh(mirror,new T.PlaneGeometry(.256,.064),cabin.rearMaterial(),0,0,.022)
  batch(mirror)
  // A folded hood plane follows the same slope as the outside panel. It responds
  // to impact through the shared deformation material.
@@ -192,7 +193,7 @@ export function truckInstruments(cabin,d,v){
   trafficGlyph(g,road(t.x,y),y,w,friend?1:t.brake>.1?2:0)
  }
  for(const t of d.traffic)marker(t,false)
- if(d.remote)marker(d.remote,true)
+ for(const o of d.remotes||[])if(!o.away&&!o.pending&&!o.stale)marker(o,true)
  g.translate(road(d.x,286),286);g.rotate(d.yaw+d.spin)
  g.beginPath();g.moveTo(0,-20);g.lineTo(-18,14);g.lineTo(0,10);g.lineTo(18,14);g.closePath()
  g.fillStyle='#8bd8ff';g.strokeStyle='white';g.lineWidth=3;g.fill();g.stroke()
@@ -200,10 +201,11 @@ export function truckInstruments(cabin,d,v){
  g.fillStyle='#0d151fe8';g.fillRect(276,0,396,56)
  text(districts[zone(d.s)],295,35,20,'#f2f5fc',540,356)
  g.fillStyle='#0b1018';g.fillRect(0,354,672,50)
- text('Cyphertruck',22,386,21,'#dee9fa',580,202)
+ text('Kybertruck',22,386,21,'#dee9fa',580,202)
  text(d.points.toLocaleString()+' pts',294,386,21,'#d6e4f9',500,179)
  g.textAlign='right'
  text((Math.max(0,d.s-d.start)/(cfg.units?1000:1609.344)).toFixed(1)+(cfg.units?' km':' mi'),648,386,21,'#d6e4f9',500,148)
+ if(!d.parked)dashboardSong(g,290,62,366,272)
  const glass=g.createLinearGradient(0,0,672,404)
  glass.addColorStop(0,'#ddecff1f');glass.addColorStop(.435,'#ddecff05');glass.addColorStop(.439,'#ddecff00')
  g.fillStyle=glass;g.fillRect(0,0,672,404)

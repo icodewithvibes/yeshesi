@@ -56,6 +56,7 @@
 #hud #dash[data-metric] #unit{font-size:5.05cqw}
 [data-state=run][data-camera="1"] #hud #dash{display:none}
 [data-state=circuit] #hud #dash{display:block}
+[data-state=circuit][data-camera="1"] #hud #dash{display:none}
 #hud #pause{
  right:2.8vw;top:max(15.8vh,81px);background:transparent;border:none;
  min-height:36px;min-width:36px;opacity:.58;display:grid;place-items:center;

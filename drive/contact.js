@@ -2,13 +2,13 @@ import {fitted} from './fitment.js'
 import {pickup} from './pickup.js'
 // Planar rigid bodies. Lateral x and distance along the road s are in metres.
 // Heading and angular velocity are positive when turning right.
-export const mass=[1560,1490,1320,2190,1145,1670,2433,1761,1530,2080,1565,2110,1755,1995,2162,3130]
+export const mass=[1560,1490,1320,2190,1145,1670,2433,1761,1530,2080,1565,2110,1755,1995,2162,3130,1390,1385,1247]
 const widths=[.946,.985,.906,.99,.918,.977,.956,.945,.955,.999,.941,.966,.956,1.025,.975,pickup.width]
 const lengths=[2.31,2.29,2.15,2.48,2.04,2.46,2.42,2.434,2.34,2.577,2.302,2.512,2.375,2.286,2.528,pickup.half]
 for(const [i,body] of Object.entries(fitted)){widths[i]=body.W;lengths[i]=body.L}
 const limit=(x,a,b)=>Math.min(b,Math.max(a,x))
 export function chassis(i){
- return {model:i,width:widths[i],half:lengths[i],damage:0,spin:0,spinRate:0,lat:0,contact:0}
+ return {model:i,width:widths[i],half:lengths[i],damage:0,spin:0,spinRate:0,sliding:0,lat:0,contact:0}
 }
 // Two nibbles per panel (left/right bumper halves and front/rear door sections).
 export const dent=(bits,i)=>((bits>>>(4*i))&15)/15
@@ -24,10 +24,16 @@ export function crush(car,x,s,force){
   car.damage=((car.damage&~(15<<shift))|(depth<<shift))>>>0
  }
 }
-function body(car){
- const angle=(car.yaw??car.rot??0)+car.spin,c=Math.cos(angle),s=Math.sin(angle)
- const inv=1/mass[car.model],w=car.width-.021,h=car.half-.055
+export function body(car){
+ const angle=(car.yaw??car.rot??0)+(car.spin||0),c=Math.cos(angle),s=Math.sin(angle)
+ const inv=1/(mass[car.model]*(car.kit?.weight||1)),w=car.width-.021,h=car.half-.055
  return {car,c,s,w,h,inv,inertia:3*inv/(w*w+h*h)}
+}
+// Local contact rectangle in road coordinates, ordered clockwise from front left.
+export function footprint(car){
+ const {c,s,w,h}=body(car)
+ const corner=(dx,dz)=>[car.x+dx*c+dz*s,car.s+dz*c-dx*s]
+ return [corner(-w,h),corner(w,h),corner(w,-h),corner(-w,-h)]
 }
 function radius(o,x,z){
  return o.w*Math.abs(o.c*x-o.s*z)+o.h*Math.abs(o.s*x+o.c*z)
@@ -49,7 +55,7 @@ export function apply(car,q){
 // shared tangent interval gives the moment arm for a bumper or door impact.
 export function solve(a,b,fresh=true){
  const dx=b.x-a.x,dz=b.s-a.s
- if(Math.abs(dz)>5.7||Math.abs(dx)>5.4)return null
+ if(Math.abs(dz)>6.2||Math.abs(dx)>6.2)return null
  const A=body(a),B=body(b)
  let depth=Infinity,nx=0,nz=0
  for(const o of [A,B])for(let j=0;j<2;j++){
@@ -80,7 +86,82 @@ export function solve(a,b,fresh=true){
  }
  return {a:delta(A,ax,az,-1),b:delta(B,bx,bz,1),speed,slide}
 }
+// Remote cars update at display cadence, unlike local traffic at 100 Hz.
+// Check the path through a long frame so a fast rear-end collision cannot
+// first appear as a side overlap, or miss a car entirely. Skip respawns.
+export function saveHull(car){
+ if(car.pending||car.stale||car.away){car.lastHull=null;return}
+ const prev=car.lastHull??={}
+ prev.s=car.s;prev.x=car.x;prev.yaw=car.yaw+car.spin
+}
+function crossing(car){
+ const o=Object.create(car)
+ const last=car.lastHull,theta=car.yaw+car.spin-last.yaw
+ o.spin=0
+ const angle=Math.atan2(Math.sin(theta),Math.cos(theta))
+ return t=>{
+  o.x=last.x+(car.x-last.x)*t;o.s=last.s+(car.s-last.s)*t
+  o.yaw=last.yaw+angle*t
+  return o
+ }
+}
+export function betweenFrames(a,b,dt,fresh=true){
+ const A=a.lastHull,B=b.lastHull
+ if(!fresh||!A||!B||a.discontinuous||b.discontinuous||!dt||
+    Math.abs(a.s-A.s)>19||Math.abs(b.s-B.s)>19)return solve(a,b,fresh)
+ const x=b.x-a.x,z=b.s-a.s,l=B.x-A.x,h=B.s-A.s
+ if(z>6.2&&h>6.2||z< -6.2&&h< -6.2||x>6.2&&l>6.2||x< -6.2&&l< -6.2)return null
+ const distance=Math.max(Math.abs(x-l),Math.abs(z-h))
+ if(distance<.25)return solve(a,b)
+ const steps=Math.min(72,Math.ceil(distance/.24)),left=crossing(a),right=crossing(b)
+ for(let j=1;j<steps;j++){
+  const t=j/steps
+  const hit=solve(left(t),right(t))
+  if(!hit)continue
+  // The velocities should already have changed for the remaining fraction
+  // of the frame. Correct positions once, using the same bounded packet.
+  const after=(1-t)*Math.min(.1,dt)
+  for(const q of [hit.a,hit.b]){
+   q[0]=limit(q[0]+q[2]*after,-4,4)
+   q[1]=limit(q[1]+q[3]*after,-5,5)
+  }
+  return hit
+ }
+ return solve(a,b)
+}
+// A corner impact can exceed the tyres' restoring torque. Let angular
+// momentum carry the chassis until it can regain grip. A centered impact
+// has no lever arm, so it can never trigger a canned spin.
+export function unseat(car,q,wet=0){
+ const rate=Math.abs(car.spinRate),speed=car.v
+ if(rate<2.7||speed<13||q[7]<.098||Math.abs(q[4])<1.7)return
+ const water=[0,.12,.24,0,.32][wet]||0
+ const rear=limit(-q[6]*.76+Math.abs(q[5])*.4,0,1)
+ const free=limit((rate-2.55)*.15+water+.14*rear,.08,.75)
+ const k=limit((speed-10)/32,.25,1)
+ car.sliding=Math.max(car.sliding,free*k/(car.kit?.grip||1))
+}
 export function settle(car,dt){
+ if(car.sliding>0){
+  const steer=car.steer||0
+  const correction=Math.max(0,-Math.sign(car.spinRate)*steer)
+  car.sliding=Math.max(0,car.sliding-dt*(1+correction*.76))
+  car.spinRate*=Math.exp(-dt*(.86+1.48*correction))
+  car.spin+=car.spinRate*dt
+  // Lose speed through the contact patches while travelling broadside.
+  car.v=Math.max(0,car.v-dt*(2+Math.abs(Math.sin(car.spin))*10.6))
+  return
+ }
+ const base=Math.round(car.spin/(Math.PI*2))*Math.PI*2
+ if(base)car.spin-=base
+ if(Math.abs(car.spin)>1.28){
+  // Pass the point of no return under the car's own angular momentum.
+  const advance=car.spin*car.spinRate>0&&Math.abs(car.spin)+Math.abs(car.spinRate)*.45>Math.PI
+  if(advance){car.spin+=car.spinRate*dt;car.spinRate*=Math.exp(-dt*.6);return}
+  car.spinRate-=dt*(13.5*car.spin+4.6*car.spinRate)
+  car.spinRate=limit(car.spinRate,-5.9,5.9);car.spin+=car.spinRate*dt
+  return
+ }
  car.spinRate-=dt*(32*car.spin+6.6*car.spinRate)
  car.spin+=car.spinRate*dt
 }

@@ -1,18 +1,33 @@
 import {fitCircuit} from './radar.js'
 import {TrackView,gt,length,sample,survey} from './circuit.js'
 import {dial} from './instruments.js'
-import {approach,clamp,specs} from './sim.js'
+import {clamp,mod} from './sim.js'
+import {slot,pilot,roll,contact,turns,recover,coast} from './formula.js'
+import {pack,receive as acceptPose,resolve} from './race-sync.js'
+import {symbol} from './menus.js'
+import {Budget} from './pacing.js'
 import {validName} from './live.js'
 import {roomsDB} from './relay.js'
 import {roomCode} from './duo.js'
 const $=id=>document.getElementById(id)
-const format=t=>Math.floor(t/60)+':'+(t%60).toFixed(2).padStart(5,'0')
-const slot=(r,i)=>({...r,x:i%2?2.7:-2.7,s:-6-i*6.5,v:0,yaw:0,lat:0,brake:0,gear:1,rpm:920,slip:0,load:0,shake:0,cut:0,lap:1})
-const paints=['#c5defd','#cdd2d8','#ededed','#dfdfdf','#e4e5ef','#f6f9fe']
+export const format=t=>{
+ const ticks=Math.round(t*100)
+ return Math.floor(ticks/6000)+':'+(ticks%6000*.01).toFixed(2).padStart(5,'0')
+}
+const cover=i=>window.media?.['drive/formula'+i+'.jpg']||'drive/formula'+i+'.jpg'
+const selection='yeshesi.grid.2'
+const roomPrefix=()=>'g/nse/r/r-yh8_'+(globalThis.bench?'test_':'')+'formula_'
 export class Race{
  constructor(road,audio,live,ui){
   this.road=road;this.cfg=road.cfg;this.audio=audio;this.live=live;this.ui=ui
-  this.type=0;this.laps=1;this.cpu=3;this.hood=false;this.mode='solo'
+  this.type=0;this.laps=1;this.cpu=3;this.hood=false;this.mode='solo';this.budget=new Budget()
+  try{
+   const [type,laps,cpu,hood]=JSON.parse(localStorage.getItem(selection))
+   if(Number.isInteger(type)&&gt[type])this.type=type
+   if([1,2,3].includes(laps))this.laps=laps
+   if(Number.isInteger(cpu)&&cpu>=0&&cpu<=5)this.cpu=cpu
+   this.hood=hood===true
+  }catch{}
   const path=survey()
   this.pos=fitCircuit(path)
   this.outline=new Path2D()
@@ -20,13 +35,28 @@ export class Race{
   this.outline.closePath()
   addEventListener('pagehide',()=>this.leave())
  }
- menu(){
+ save(){
+  try{localStorage.setItem(selection,JSON.stringify([this.type,this.laps,this.cpu,this.hood]))}catch{}
+ }
+ viewKey(){this.hood=!this.hood;document.body.dataset.camera=+this.hood;this.save()}
+ menu(focus=''){
   this.leave()
-  const list=gt.map((g,i)=>'<button data-gt="'+i+'" aria-pressed="'+(i===this.type)+'"><img alt="" src="'+(window.media?.['drive/car'+g.model+'.jpg']||'drive/car'+g.model+'.jpg')+'">'+g.name+'</button>').join('')
-  this.ui.dialog('<small>ITALY &nbsp; / &nbsp; 5.793 KM</small><h2>Monza</h2><div class="racers">'+list+'</div><div class="raceSetup"><button id="laps">'+this.laps+' lap'+(this.laps===1?'':'s')+'</button><button id="bots">'+this.cpu+' CPU rivals</button></div><button id="startGT" class="wide primary">Race solo</button><button id="matchGT" class="wide">Find a public race</button><div class="actions"><button id="privateGT">Host friends</button><button id="joinGT">Join by code</button></div><p>Up to six drivers. Public races start with two or more players and fill the rest of the grid with CPU rivals for one lap.</p><button class="wide" id="exitGT">Back to garage</button>')
-  for(const b of document.querySelectorAll('[data-gt]'))b.onclick=()=>{this.type=+b.dataset.gt;this.menu()}
-  $('laps').onclick=()=>{this.laps=this.laps%3+1;this.menu()}
-  $('bots').onclick=()=>{this.cpu=(this.cpu+1)%6;this.menu()}
+  this.save()
+  const list=gt.map((g,i)=>'<button data-gt="'+i+'" aria-pressed="'+(i===this.type)+'"><img alt="" src="'+cover(i)+'"><strong>'+g.name+'</strong><small>'+g.trait+'</small></button>').join('')
+  this.ui.dialog('<div class="gridSheet"><header class="gridTitle"><div><div class="overline">Formula &nbsp; / &nbsp; Italian GP</div><h2>Monza</h2><p>5.793 km &nbsp; · &nbsp; 11 turns &nbsp; · &nbsp; Manual steering</p></div><canvas id="lapShape" width="640" height="192"></canvas><button aria-label="Back to garage" id="exitGT">'+symbol('close')+'</button></header>'+
+   '<div class="racers">'+list+'</div><div class="raceSetup"><button id="laps">Distance <b>'+this.laps+' lap'+(this.laps===1?'':'s')+'</b></button><button id="bots">CPU rivals <b>'+this.cpu+'</b></button><button id="gridCamera">View <b>'+(this.hood?'Cockpit':'Chase')+'</b></button></div>'+
+   '<div class="actions"><button class="primary" id="startGT">'+(this.cpu?'Race CPU':'Solo time trial')+'</button><button id="matchGT">Find a race</button><button id="privateGT">Host friends</button><button id="joinGT">Join by code</button></div>'+
+   '<p>Up to six drivers. Public races run one lap and start with two players. The CPU fills the rest of the grid.</p></div>')
+  const ctx=$('lapShape').getContext('2d')
+  ctx.strokeStyle='#aeb7c9';ctx.lineWidth=4;ctx.stroke(this.outline)
+  const start=sample(0)
+  ctx.fillStyle='white';ctx.beginPath();ctx.arc(...this.pos(start.x,start.z),7,0,Math.PI*2);ctx.fill()
+  for(const b of document.querySelectorAll('[data-gt]'))b.onclick=()=>{this.type=+b.dataset.gt;this.menu('[data-gt="'+this.type+'"]')}
+  $('laps').onclick=()=>{this.laps=this.laps%3+1;this.menu('#laps')}
+  $('bots').onclick=()=>{this.cpu=(this.cpu+1)%6;this.menu('#bots')}
+  $('gridCamera').onclick=()=>{this.viewKey();this.menu('#gridCamera')}
+  if(focus)document.querySelector(focus)?.focus({preventScroll:true})
+  else $('startGT').focus({preventScroll:true})
   $('startGT').onclick=()=>{this.mode='solo';this.skew=0;this.start([this.seat()],this.laps,this.cpu,Date.now()+3100)}
   $('matchGT').onclick=()=>this.lobby('public')
   $('privateGT').onclick=()=>this.lobby('host',roomCode())
@@ -42,7 +72,9 @@ export class Race{
   clearInterval(this.keep);clearTimeout(this.launch);this.launch=null
   this.active=false;this.waiting=false;this.token=(this.token||0)+1
   this.room?.off();this.mine?.remove().catch(()=>{})
-  this.room=this.mine=null
+  this.room=this.mine=null;this.leader=null
+  this.rows=[];this.seats=[]
+  if($('raceNames'))$('raceNames').replaceChildren()
   this.audio.mute()
  }
  async lobby(mode,code){
@@ -58,7 +90,7 @@ export class Race{
    if(this.token!==token)return
    const now=()=>Date.now()+this.skew
    const stamp=firebase.database.ServerValue.TIMESTAMP
-   const room=this.room=db.ref('g/nse/r/r-yh5_gt_'+(code||'open'))
+   const room=this.room=db.ref(roomPrefix()+(code||'open'))
    const mine=this.mine=room.push()
    const me={...this.seat(),id:mine.key,born:now(),host:mode==='host'}
    this.gridId=me.id
@@ -86,20 +118,27 @@ export class Race{
      let p
      try{
       const card=JSON.parse(value.profile.slice(1))
-      const pose=value.pose?JSON.parse(value.pose.slice(1)):{}
-      p={...card,...pose,_t:value._t,flag:value.flag,running:value.running}
+      const state=value.pose?JSON.parse(value.pose.slice(1)):null
+      p={id:card.id,name:card.name,host:card.host===true,type:card.type,state,_t:value._t,flag:value.flag,running:value.running}
      }catch{return}
      if(p?.id===ch.key&&validName(p.name)&&Number.isInteger(p.type)&&gt[p.type]&&Number.isFinite(p._t)&&Math.abs(p._t-now())<18000)rows.push(p)
     })
     if(this.active){
-     for(const r of this.rows){
-      if(r===this.me||r.bot)continue
+     const participants=this.rows.filter(r=>!r.bot)
+     for(const r of participants){
+      if(r===this.me)continue
       const other=rows.find(v=>v.id===r.id)
       if(!other){if(!r.finish)r.left=true;continue}
-      const {x,v,s,finish}=other
-      if(![x,v,s].every(Number.isFinite)||Math.abs(x)>8||v<0||v>85||s< -55||s>this.total+1)continue
-      r.left=false;r.target={x,v,s,time:other._t}
-      if(finish>0&&Number.isFinite(finish)&&s>=this.total)r.finish=finish
+      const msg=other.state
+      if(!msg||msg.grid!==this.matchId||!Number.isFinite(msg.time)||Math.abs(msg.time-now())>4000)continue
+      acceptPose(r,msg.p,msg.time,this.total)
+     }
+     this.leader=participants.find(r=>!r.left&&!r.finish)??this.me
+     if(this.leader!==this.me){
+      const msg=rows.find(p=>p.id===this.leader.id)?.state
+      if(msg?.grid===this.matchId&&Array.isArray(msg.cpu)&&Math.abs(msg.time-now())<4000){
+       for(const r of this.rows)if(r.bot)acceptPose(r,msg.cpu[r.botIndex],msg.time,this.total)
+      }
      }
      return
     }
@@ -110,7 +149,7 @@ export class Race{
     try{flag=JSON.parse(leader.flag?.slice(1))}catch{}
     this.seats=open.slice(0,6)
     $('lineup').textContent=this.seats.map(p=>p.name).join('   ·   ')
-    if(flag&&Array.isArray(flag.order)&&flag.order.length<=6&&flag.order.includes(me.id)&&Number.isFinite(flag.go)&&Math.abs(flag.go-now())<12000&&[1,2,3].includes(flag.laps)&&Number.isInteger(flag.cpu)&&flag.cpu>=0&&flag.cpu<=5){
+    if(flag&&Array.isArray(flag.order)&&flag.order.length<=6&&flag.order.length>=2&&new Set(flag.order).size===flag.order.length&&flag.order.includes(me.id)&&Number.isFinite(flag.go)&&Math.abs(flag.go-now())<12000&&[1,2,3].includes(flag.laps)&&Number.isInteger(flag.cpu)&&flag.cpu>=0&&flag.cpu<=5){
      const grid=flag.order.map(id=>rows.find(r=>r.id===id))
      if(grid.every(Boolean)){
       this.start(grid,flag.laps,flag.cpu,flag.go)
@@ -132,101 +171,136 @@ export class Race{
   this.elapsed=0;this.simTime=0;this.sent=0;this.finishTime=0;this.notice='';this.soloPause=0
   this.rows=grid.map((r,i)=>slot({name:r.name,type:r.type,id:r.id},i))
   this.me=this.rows.find(r=>r.id===(this.mine?this.gridId:this.live.c.driver))
-  this.me.cfg={car:gt[this.me.type].model,wet:0}
-  this.me.car=specs[this.me.cfg.car]
-  for(let n=0;n<cpu&&this.rows.length<6;n++)this.rows.push(slot({bot:true,name:'CPU '+(n+1),type:(n+1)%3,pace:.83+.025*n},this.rows.length))
+  this.matchId=grid[0].id;this.leader=this.rows[0]
+  for(let n=0;n<cpu&&this.rows.length<6;n++){
+   this.rows.push(slot({bot:true,botIndex:n,name:'CPU '+(n+1),type:(this.leader.type+n+1)%4,pace:.804+n*.029},this.rows.length))
+  }
+  // Start a solo driver in the pack, with the quickest rivals on
+  // either side. Online grids keep the host and guests together.
+  if(!this.mine&&this.rows.length>=2){
+   const first=this.rows.splice(1,Math.ceil((this.rows.length-1)*.6))
+   this.rows.unshift(...first)
+   this.rows=this.rows.map((r,i)=>slot(r,i))
+   this.me=this.rows.find(r=>!r.bot)
+   this.leader=this.me
+  }
   this.view??=new TrackView(this.road)
-  this.view.grid(this.rows)
+  this.view.grid(this.rows,this.me)
+  this.budget.reset()
+  this.frameCount=this.frameAge=0;this.reward=0
+  this.audioAt=0;this.hudAt=0
   this.audio.start();this.ui.run()
+  document.body.dataset.camera=+this.hood
   $('signal').textContent='';$('checkBody').hidden=true
   $('points').removeAttribute('data-wide')
-  $('where').textContent='MONZA';$('notes').textContent='WASD   Drive   /   Space   Brake   /   C   View   /   Esc   Race menu'
- }
- step(r,k,dt){
-  if(r.finish||r.left)return
-  if(!r.bot&&r!==this.me){
-   const p=r.target;if(!p)return
-   const lag=clamp((Date.now()+this.skew-p.time)*.001,0,.21)
-   r.s=approach(r.s,p.s+p.v*lag,18,dt);r.x=approach(r.x,p.x,17,dt);r.v=p.v
-   return
-  }
-  const profile=gt[r.type],pt=sample(r.s),safe=pt.safe*Math.sqrt(profile.grip/15.4)
-  let {steer,gas,brake}=k
-  if(r.bot){
-   const target=safe*r.pace
-   gas=clamp((target-r.v)*.42+.26);brake=clamp((r.v-target)*.6)
-   let line=clamp(Math.sin(r.s*.008+r.type*2.3)*1.4+pt.bend*98,-3.4,3.4)
-   for(const a of this.rows)if(a!==r&&!a.left&&a.s>r.s&&a.s-r.s<17&&Math.abs(a.x-r.x)<2.15)line=clamp(a.x+(a.x<0?2.6:-2.6),-4.6,4.6)
-   steer=clamp((line-r.x)*.44,-.72,.72)
-  }
-  const speed=r.v
-  r.load=approach(r.load,gas,11,dt);r.brake=approach(r.brake,brake,16,dt)
-  r.cut=Math.max(0,r.cut-dt)
-  const ratio=[0,21,33,45,58,71,86]
-  if(speed>ratio[r.gear]&&r.gear<6){r.gear++;r.cut=.095;if(r===this.me)this.audio.event('shift',1)}
-  else if(r.gear>1&&speed<ratio[r.gear-1]*.81)r.gear--
-  r.rpm=approach(r.rpm,1050+speed/ratio[r.gear]*6730,20,dt)
-  const excess=clamp((speed-pt.limit)/12)
-  const lateral=steer*Math.min(10,speed*.55)-Math.sign(pt.bend)*excess*11
-  r.lat=approach(r.lat,lateral,6.3,dt);r.x+=dt*r.lat
-  r.yaw=approach(r.yaw,Math.atan2(r.lat,Math.max(18,r.v))*.64,12,dt)
-  r.slip=excess;r.shake*=Math.exp(-7*dt)
-  const drive=r.cut?0:r.load*profile.acc*(1-.93*(speed/profile.speed)**1.6)
-  r.v=clamp(speed+dt*(drive*(1-r.brake)-r.brake*14.6-.38-21*excess-(Math.abs(r.x)>5.7?10:0)),0,profile.speed)
-  if(Math.abs(r.x)>6.52){
-   if(r.shake<.045&&r.v>10){r.v*=.8;r.shake=.48;if(r===this.me)this.audio.event('hit',.42,Math.sign(r.x))}
-   r.x=Math.sign(r.x)*6.48;r.lat*=-.35
-  }
-  r.s+=dt*r.v
-  if(r.s>=r.lap*length){
-   r.lap++
-   if(r.s>=this.total){r.s=this.total;r.finish=this.elapsed;r.v=0}
+  $('pop').textContent='';$('notes').textContent='WASD  Drive    /    Space  Brake    /    C  View    /    R  Recover    /    Esc  Menu'
+  $('raceNames').replaceChildren()
+  for(const r of this.rows){
+   if(r.bot||r===this.me)continue
+   r.tag=document.createElement('span');r.tag.textContent=r.name;$('raceNames').append(r.tag)
   }
  }
- publish(){
+ recover(){
+  if(this.active&&this.elapsed>0&&!this.me.finish)recover(this.me)
+ }
+ publish(now){
   if(!this.mine)return
-  const {s,v,x,finish}=this.me
-  this.mine.update({pose:'J'+JSON.stringify({s,v,x,finish:finish||0}),_t:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{})
+  const msg={time:now,grid:this.matchId,p:pack(this.me)}
+  if(this.me===this.leader)msg.cpu=this.rows.filter(r=>r.bot).map(pack)
+  this.mine.update({pose:'J'+JSON.stringify(msg),_t:firebase.database.ServerValue.TIMESTAMP}).catch(()=>{})
+  this.sent=now
+ }
+ step(dt,k,now){
+  const m=this.me,host=this.leader===m
+  const local=r=>r===m||r.bot&&host
+  const gear=m.gear
+  for(const r of this.rows){
+   if(local(r)){
+    roll(r,r.bot?pilot(r,this.rows):k,dt)
+    if(r===m&&r.hit){this.audio.event('hit',r.hit.force,r.hit.side);r.hit=null}
+    if(r.lap>this.lapCount&&!r.finish){
+     // Interpolate the transponder crossing within this physics tick.
+     r.cross=(now-this.go)*.001+dt-clamp((r.s-this.total)/Math.max(1,r.v),0,dt)
+     r.finish=r.cross+r.penalty
+     r.s=this.total
+    }
+   }else resolve(r,now,dt)
+  }
+  if(gear!==m.gear)this.audio.event('shift',1)
+  for(let i=0;i<this.rows.length;i++)for(let j=0;j<i;j++){
+   const a=this.rows[i],b=this.rows[j]
+   if((!local(a)&&a.stale)||(!local(b)&&b.stale))continue
+   if(local(a)||local(b))contact(a,b,local(a),local(b))
+  }
  }
  tick(dt,k){
   if(!this.active)return
-  const now=Date.now()+this.skew
-  this.elapsed=(now-this.go)/1000
-  const m=this.me
+  const now=Date.now()+this.skew,m=this.me
+  this.elapsed=(now-this.go)*.001
+  this.frameAge+=dt;this.frameCount++
+  if(this.frameAge>=1.12){
+   this.budget.observe(this.road,this.cfg.quality,this.frameCount/this.frameAge)
+   this.frameCount=this.frameAge=0
+  }
   if(this.elapsed>0){
    let remaining=Math.min(dt,this.elapsed)
-   while(remaining>.0001){
+   while(remaining>.00001){
     const step=Math.min(.01,remaining)
-    for(const r of this.rows)this.step(r,k,step)
+    this.step(step,k,now-remaining*1000)
     remaining-=step
    }
-   for(const r of this.rows)if(r!==m&&!r.left&&!r.finish&&!m.finish&&Math.abs(r.s-m.s)<4.46&&Math.abs(r.x-m.x)<1.88){
-    const side=Math.sign(m.x-r.x)||1
-    if(r.s>m.s&&r.s-m.s>3.45&&m.v>r.v){m.v=Math.max(0,r.v-.7);m.s=r.s-4.48;m.shake=.27}
-    else {m.x=clamp(m.x+side*dt*4,-6.4,6.4);m.lat+=side*dt*6}
-   }
-   if(!m.finish&&now-this.sent>73){this.publish();this.sent=now}
+   if(!m.finish&&now-this.sent>=49)this.publish(now)
   }
-  const order=this.rows.filter(r=>!r.left).sort((a,b)=>a.finish&&b.finish?a.finish-b.finish:b.s-a.s)
+  const order=this.rows.filter(r=>!r.left).sort((a,b)=>a.finish&&b.finish?a.finish-b.finish:a.finish?-1:b.finish?1:b.s-a.s)
   const place=order.indexOf(m)+1
   if(m.finish&&!this.finishTime){
-   this.finishTime=m.finish;this.publish()
-   const key='yeshesi.monza.'+this.lapCount+'.'+this.type
+   this.finishTime=m.finish;this.publish(now)
+   const key='yeshesi.formula.'+this.lapCount+'.'+this.type
    try{if(+localStorage.getItem(key)>m.finish||!localStorage.getItem(key))localStorage.setItem(key,m.finish)}catch{}
+   this.standings=Math.max(m.cross+1.76,m.cross+Math.min(4.5,m.penalty+.39))
   }
-  this.audio.tick(m,this.cfg.volume*.25,this.hood)
-  this.view.draw(this.rows,m,this.hood)
-  $('dist').textContent='LAP '+Math.min(m.lap,this.lapCount)+' / '+this.lapCount
-  $('score').textContent='P'+place;$('chain').textContent='/ '+order.length
-  $('challenge').textContent=format(this.finishTime||Math.max(0,this.elapsed))
-  $('ttl').style.setProperty('--ttl',100-clamp(m.s/this.total)*100+'%')
-  $('speed').textContent=Math.round(m.v*(this.cfg.units?3.6:2.23694));$('gear').textContent=m.gear;dial(m.rpm)
-  const safe=sample(m.s).safe
-  const note=this.elapsed<0?String(Math.ceil(-this.elapsed)):this.elapsed<.85?'GO':m.finish?'FINISH   /   P'+place:m.v>safe+1?'BRAKE':m.v>safe-3&&safe<68?'LIFT':''
-  if(note!==this.notice){$('pop').textContent=note;this.notice=note}
-  $('pop').style.opacity=+!!note;$('notes').style.opacity=+(this.elapsed<4)
-  this.map()
-  if(m.finish&&this.elapsed>m.finish+1.55){this.active=false;this.audio.mute();this.ui.result(order)}
+  const finishers=this.rows.some(r=>r.finish)
+  const view=finishers?this.rows.map(r=>coast(r,this.elapsed,this.total)):this.rows
+  const driver=view[m.index]
+  if(now-(this.audioAt||0)>18){
+   this.audio.tick(driver,this.cfg.volume*.25,this.hood)
+   this.audioAt=now
+  }
+  this.view.draw(view,driver,this.hood,this.elapsed,dt)
+  if(now-(this.hudAt||0)>28){
+   this.hudAt=now
+   const dist=mod(m.s,length)
+   const bend=turns.findIndex(t=>t[0]>=dist-6)
+   const next=turns[Math.max(0,bend)],range=mod(next[0]-m.s,length)
+   const wrong=Math.cos(m.yaw)<0&&m.v>2||m.v< -3
+   $('where').textContent=range<366?'T'+(Math.max(0,bend)+1)+'   /   '+next[1].toUpperCase():'MONZA   /   ITALY'
+   $('dist').textContent='LAP '+Math.min(m.lap,this.lapCount)+' / '+this.lapCount+'    '+format(this.finishTime||Math.max(0,this.elapsed))
+   $('score').textContent='P'+place;$('chain').textContent='/ '+order.length
+   $('challenge').textContent=(m.penalty?'+'+m.penalty+' S    ':'')+(range<366?(next[2]<0?'LEFT':'RIGHT')+'   '+Math.round(range)+' M':gt[m.type].badge)
+   $('ttl').style.setProperty('--ttl',100-clamp(m.s/this.total)*100+'%')
+   $('speed').textContent=Math.round(Math.abs(driver.v)*(this.cfg.units?3.6:2.23694))
+   $('gear').textContent=m.v<-.28?'R':m.gear;dial(driver.rpm,false,true)
+   const safe=sample(m.s+Math.max(5,m.v*.185)).safe
+   const note=this.elapsed<0?String(Math.ceil(-this.elapsed)):this.elapsed<.85?'GO':m.finish?'FINISH   /   P'+place:
+    m.reset>.08?'REJOINING':wrong?'WRONG WAY   /   R TO RESET':m.stuck>2||m.off>1.82?'R   /   RECOVER':m.warning>0?'TRACK LIMITS    +2 S':
+    m.v>safe+1?'BRAKE':m.v>safe-5&&safe<82?'LIFT':''
+   if(note!==this.notice){$('pop').textContent=note;this.notice=note}
+   $('pop').style.opacity=+!!note;$('notes').style.opacity=+(this.elapsed<3)
+   this.map()
+  }
+  for(let i=0;i<this.rows.length;i++){
+   const r=this.rows[i]
+   if(!r.tag)continue
+   const v=this.view.cars[i].position.clone()
+   v.y+=1.56;v.project(this.view.camera)
+   r.tag.hidden=!this.view.cars[i].visible||r.stale||r.left||Math.abs(v.x)>.96||v.y>.62||v.y<-.52||v.z>1||v.z<0||Math.abs(m.s-r.s)>115
+   if(!r.tag.hidden)r.tag.style.transform='translate('+Math.round((v.x+1)*.5*innerWidth)+'px,'+Math.round((1-v.y)*.5*innerHeight)+'px) translate(-50%,-100%)'
+  }
+  if(m.finish&&this.elapsed>this.standings){
+   this.active=false;this.audio.mute()
+   this.reward=this.live.c.racePay(this.lapCount,place,order.length,m.penalty)
+   this.ui.result(order,this.reward)
+  }
  }
  map(){
   const c=$('map').getContext('2d')
@@ -240,8 +314,8 @@ export class Race{
    c.fillRect(x-4+i*4,y-8+j*4,4,4)
   }
   const dot=r=>{
-   const p=sample(r.s),self=r===this.me
-   const centre=this.pos(p.x+r.x*Math.cos(p.h),p.z+r.x*Math.sin(p.h))
+   const self=r===this.me
+   const centre=this.pos(r.px,r.pz)
    c.beginPath();c.arc(...centre,self?9:6,0,Math.PI*2)
    c.fillStyle=self?'#8fd5ff':r.bot?'#b8c4ce':'white';c.fill()
    c.strokeStyle=self?'white':'#0a192c';c.lineWidth=2;c.stroke()
