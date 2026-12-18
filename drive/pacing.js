@@ -39,6 +39,15 @@ export function sustainedRate(frames,span,peak){
  return frames*1000/Math.max(1,span)
 }
 
+// A lower preset can afford one extra scene render in a driving frame.
+// On a slow display, both timers often become overdue together. Service
+// the earlier deadline and keep the other timer intact for the next frame.
+// Bits 1 and 2 select the road and the car paint or rear mirror, respectively.
+export function reflectionPass(roadAge,roadInterval,otherAge,otherInterval){
+ const road=roadAge-roadInterval,other=otherAge-otherInterval
+ return road>0&&road>=other?1:other>0?2:0
+}
+
 // Draw at the display clock between 10 ms physics ticks. Keep the next
 // integral tick and every transmitted pose exact, including during replays.
 export function present(road,d,view,t,dt,remainder,map){

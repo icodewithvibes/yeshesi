@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {Batch,palette} from '../drive/mesh.js'
-import {Budget,present,sustainedRate,measuredWindow} from '../drive/pacing.js'
+import {Budget,reflectionPass,present,sustainedRate,measuredWindow} from '../drive/pacing.js'
 import {Distant} from '../drive/distant.js'
 
 const approx=(actual,expected)=>assert(Math.abs(actual-expected)<1e-5,`${actual} vs ${expected}`)
@@ -30,6 +30,30 @@ for(const [mode,min] of [[1,.6875],[0,.625]]){
  budget.observe(road,2,20)
  assert.deepEqual(road,{scale:1,economy:false})
 }
+
+// Real camera time drives both reflection clocks. A missed deadline may
+// delay one view, never force two more scene renders on the same frame.
+for(const pair of [[31,30],[31,57],[23,17],[23,32],[57,58],[57,57]]){
+ for(const fps of [16,24,30,36,40,47,60,90,120,144,240]){
+  const step=1000/fps,last=[0,0],counts=[0,0]
+  let now=0
+  for(let n=0;n<fps*6;n++){
+   now+=step*(n%7===0?1.35:n%7===1?.65:1)
+   const pass=reflectionPass(now-last[0],pair[0],now-last[1],pair[1])
+   assert(pass>=0&&pass<=2)
+   if(pass){
+    const j=pass-1
+    assert(now-last[j]>pair[j])
+    last[j]=now;counts[j]++
+   }
+   for(let j=0;j<2;j++)assert(now-last[j]<=pair[j]+step*1.36)
+  }
+  for(let j=0;j<2;j++)assert(counts[j]>.74*6000/(pair[j]+step*2))
+ }
+}
+assert.equal(reflectionPass(-1,31,55,30),2)
+assert.equal(reflectionPass(55,31,-1,30),1)
+assert.equal(reflectionPass(-1,31,-1,30),0)
 
 // Only temporary render positions may change between ticks. The radar must
 // see those same positions and the simulation must survive a thrown render.

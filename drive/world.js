@@ -1,3 +1,4 @@
+import {reflectionPass} from './pacing.js'
 import {Distant} from './distant.js'
 import {fitted} from './fitment.js'
 import {roadSilhouette} from './road-cars.js'
@@ -680,12 +681,19 @@ export class Road {
   const glassDelay=cheap?(low?.057:this.scale<.85?.045:.031):paced?.023:.016
   const glassAge=time-(this.wetAt??-1)
   const tube=Math.abs(mod(d.s,1728)-864)<117
-  const glass=menu?!seating&&!drivingSeat:U.wet.value>0&&!tube&&(glassAge>glassDelay||this.lastView!==view)
+  let glass=menu?!seating&&!drivingSeat:U.wet.value>0&&!tube&&(glassAge>glassDelay||this.lastView!==view)
   const probeAge=time-this.lastCapture
-  const needProbe=(menu||view===0)&&probeAge>probeEvery
-  const probe=needProbe&&(!paced||!glass||probeAge>probeEvery*1.68||this.wasMenu!==menu)
-  const mirrorAge=time-this.cabin.lastMirror
-  const rear=(drivingSeat||cockpit&&!menu)&&mirrorAge>(cheap?.057:.032)&&(!paced||!glass||mirrorAge>(cheap?.086:.053))
+  const mirrorAge=time-this.cabin.lastMirror,mirrorEvery=cheap?.057:.032
+  let probe=(menu||view===0)&&probeAge>probeEvery
+  let rear=(drivingSeat||cockpit&&!menu)&&mirrorAge>mirrorEvery
+  if(paced&&glass&&(probe||rear)&&this.wasMenu===menu&&this.lastView===view){
+   // Never show a newly allocated texture until it has been filled.
+   if(this.wetAt>=0&&(probe?this.lastCapture>=0:this.cabin.lastMirror>=0)){
+    const pass=reflectionPass(glassAge,glassDelay,probe?probeAge:mirrorAge,probe?probeEvery:mirrorEvery)
+    if(pass===1)probe=rear=false
+    else glass=false
+   }
+  }
   const behind=rear?(paced?188:234):probe?136:105
   this.track.forEach((m,i)=>{
    let z=mod(d.s-i*96+1728,3456)-1728
@@ -762,7 +770,7 @@ export class Road {
    U.probe.value=this.envRT.texture
   }
   U.probeReady.value=+capture
-  if(glass&&(!paced||!(probe||rear)||glassAge>1.61*glassDelay||this.lastView!==view)){
+  if(glass){
    this.lastView=view;this.wetAt=time
    const width=cheap?(menu?536:low?352:448):Math.min(paced?560:832,Math.floor(U.buf.value.x*.5))
    this.poolRT.setSize(width,Math.round(width/cam.aspect))
