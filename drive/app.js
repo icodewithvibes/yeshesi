@@ -937,6 +937,7 @@ async function boot(){
   addEventListener('pagehide',()=>{stopSearch();duo.close()})
   if(location.search.includes('bench'))window.bench={requests,get race(){return race},live,career,duo,road,d,cfg,frameTimes:()=>frameTimes,phase:()=>phase,audio,playerState}
   road.render(d,cfg.camera,true,0,0);state('menu');updateMenu();requestAnimationFrame(loop)
+  if(cfg.volume>0)audio.prepare()
   document.fonts.ready.then(primeInstruments)
   if(!live.name)registration()
   else{live.enter(live.name);welcome()}

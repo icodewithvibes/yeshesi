@@ -12,6 +12,8 @@ The road map draws the same oriented vehicle footprints the contact solver uses.
 
 Use Sport for faster response or Street to give braking and lateral grip more influence. Traffic can follow, indicate, change lanes, give way and abandon a move if the gap closes. Flash the lights with **H** to ask for space.
 
+Passing traffic, friends and Formula rivals move through stereo space. Pitch follows the speed at which the gap closes. Tire spray, air displacement, the tunnel return and the engine note have separate sources. Up to three nearby cars play at once. The mono sound bank is original synthesis. Rebuild it with `python tools/acoustics.py` using NumPy and FFmpeg with libvorbis.
+
 ## Play together
 
 **Online → Find match** searches for open highway seats. It can also send a request with your nickname and car to a solo driver or a private group. A driver can press **Y** to accept or **U** to decline. The first answer settles the request. A host who accepts during Free drive or Cruise can keep driving. Turn off **Settings → Driving → Join requests** to stop receiving these prompts.

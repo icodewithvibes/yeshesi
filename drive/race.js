@@ -265,7 +265,7 @@ export class Race{
   const view=finishers?this.rows.map(r=>coast(r,this.elapsed,this.total)):this.rows
   const driver=view[m.index]
   if(now-(this.audioAt||0)>18){
-   this.audio.tick(driver,this.cfg.volume*.25,this.hood)
+   this.audio.tick(driver,this.cfg.volume*.25,this.hood,view)
    this.audioAt=now
   }
   this.view.draw(view,driver,this.hood,this.elapsed,dt)
