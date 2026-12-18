@@ -37,6 +37,6 @@ export function driverNames(root,road,d){
   used.push({x,y,half})
   tag.hidden=false
   tag.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0) translate(-50%,-100%) scale('+scale.toFixed(2)+')'
-  tag.style.opacity=clamp((112-z)*.04,0,1)*clamp((1.45-edge)*4,0,1)
+  tag.style.opacity=clamp((112-z)*.04,0,1)*clamp((1.45-edge)*4,0,1)*(o.uncertain?.46:1)
  }
 }

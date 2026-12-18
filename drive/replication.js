@@ -107,9 +107,8 @@ export class Motion{
    yaw=a.yaw+wrap(c.yaw-a.yaw)*t;roll=a.roll+(c.roll-a.roll)*t
    pitch=a.pitch+(c.pitch-a.pitch)*t;bounce=a.bounce+(c.bounce-a.bounce)*t
   }else{
-   // Predict the translation to the same time as the camera. Varying the
-   // network buffer must never add seconds of artificial closing speed.
-   const age=clamp((cursor-b.stamp)*.001,0,.60),prev=q.at(-2)
+   // Advance to the same instant as the camera even during a short gap.
+   const age=clamp((cursor-b.stamp)*.001,0,.78),prev=q.at(-2)
    const hz=prev?1000/(b.stamp-prev.stamp):0
    const hit=prev&&b.pulse&&b.pulse!==prev.pulse
    const acc=prev&&!hit?clamp((b.v-prev.v)*hz,-15,13):0
@@ -126,7 +125,7 @@ export class Motion{
    roll=b.roll+(prev&&!hit?clamp((b.roll-prev.roll)*hz,-.52,.52)*arc:0)
    pitch=b.pitch;bounce=b.bounce
   }
-  const first=this.cut||o.pending||o.stale||o.away&&!b.away
+  const first=this.cut||o.pending||o.stale||o.away&&!b.away||dt>.19
   this.cut=false
   o.discontinuous=first
   if(first||Math.abs(s-o.s)>32){
@@ -144,7 +143,11 @@ export class Motion{
    o.pitch=approach(o.pitch,pitch,26,dt);o.bounce=approach(o.bounce,bounce,26,dt)
   }
   o.x=clamp(o.x,-7.44,7.44);o.v=v;o.lat=lat
-  o.stale=now-this.lastAt>580;o.pending=false;o.away=!!b.away
+  // Brief losses coast with the pack. Once contact would rest on a
+  // guess, stop resolving collisions and wait for a fresh position.
+  const silence=cursor-b.stamp
+  o.uncertain=silence>335
+  o.stale=silence>765||now-this.lastAt>760;o.pending=false;o.away=!!b.away
   o.pulse=b.pulse
   o.brake=b.brake;o.damage=b.damage;o.rank=b.rank;o.points=b.points;o.jet=b.jet
  }

@@ -224,7 +224,10 @@ export class Duo{
   this.roster=[card(0,this.cfg,this.ui.profile())]
   for(const link of this.links.values())if(link.slot>=1)this.roster.push(link.card)
   this.send({roster:this.roster,rev:this.rosterId,epoch:this.epoch})
-  if(this.code.startsWith('m')&&!this.board)this.board=advertise(this.code,()=>this.count)
+  if(this.code.startsWith('m')){
+   if(this.board)this.board.refresh()
+   else this.board=advertise(this.code,()=>this.count)
+  }
  }
  syncRoster(rows,rev){
   if(!Number.isSafeInteger(rev)||rev<=this.rosterId||!Array.isArray(rows)||rows.length<2||rows.length>seats||
@@ -385,6 +388,9 @@ export class Duo{
   const origin=this.host?d.s:(o.stream.current?.s??d.s)
   if(!validPose(m.p,origin)||!Number.isSafeInteger(m.n)||m.n<=o.stream.rx)return
   const bias=align(link,m,this.slot,now)??link.offset??link.floor
+  // A burst of queued relay updates can arrive after a Wi-Fi stall. Do
+  // not wake a stale car on a position from before the interruption.
+  if(Number.isFinite(bias)&&now-m.stamp-bias>385)return
   if(!o.stream.add(m.p,m.n,m.stamp,now,link.ping,bias))return
   this.rx=m.n;this.packet=o.stream.current
   this.rival(o,m.p)
@@ -450,7 +456,7 @@ export class Duo{
   this.ui.status('REGROUPED')
  }
  collide(a,b,now,dt){
-  if(a.pending||b.pending||a.away||b.away||a.stale||b.stale||Math.abs(a.s-b.s)>6.2+Math.min(dt,.1)*206)return
+  if(a.uncertain||b.uncertain||a.pending||b.pending||a.away||b.away||a.stale||b.stale||Math.abs(a.s-b.s)>6.2+Math.min(dt,.1)*206)return
   const key=(a.slot||0)*seats+b.slot
   const lock=this.locks.get(key)
   if(lock&&now<lock.until)return
@@ -470,7 +476,7 @@ export class Duo{
   // deliver the RAF callback long after that instant. Using callback time
   // here made the apparent gap depend on both devices' rendering costs.
   const now=display-fraction*1000,d=this.d
-  const span=this.frameAt==null?dt:clamp((now-this.frameAt)*.001,0,.1)
+  const span=this.frameAt==null?dt:clamp((now-this.frameAt)*.001,0,.25)
   this.frameAt=now
   for(const o of d.remotes){
    o.stream.sample(o,now,span,this.host?o.channel?.relay:this.channel?.relay)
@@ -483,7 +489,7 @@ export class Duo{
     for(let j=0;j<i;j++)this.collide(d.remotes[j],a,now,span)
    }
    saveHull(d)
-   for(const o of d.remotes)saveHull(o)
+   for(const o of d.remotes){if(o.uncertain)o.lastHull=null;else saveHull(o)}
   }else{
    const lead=this.cars.get(0)
    // A correction or a pause can leave a single old packet far away.
@@ -510,7 +516,7 @@ export class Duo{
     frame={epoch:this.epoch,n:this.seq++,stamp:Math.round(now*10)/10,p:pose(this.d,this.ui.profile()[1]),sent:Math.round(clock()*10)/10}
     if(this.host){
      frame.crew=[]
-     for(const o of this.cars.values())if(!o.pending&&!o.stale)frame.crew.push([o.slot,pose(o,o.rank)])
+     for(const o of this.cars.values())if(!o.pending&&!o.stale&&!o.uncertain)frame.crew.push([o.slot,pose(o,o.rank)])
      if(now-this.listAt>1250){frame.roster=this.roster;frame.rev=this.rosterId;this.listAt=now}
     }else if(Number.isFinite(link.floor))frame.transit=link.floor
    }

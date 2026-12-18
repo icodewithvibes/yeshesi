@@ -31,8 +31,10 @@ export class Relay{
   this.time=db.ref('.info/serverTimeOffset')
   this.offset=s=>this.skew=s.val()||0
   this.time.on('value',this.offset)
+  this.inflight=0
   this.sync=async s=>{
-   if(this.closed||!s.val())return
+   this.connected=!!s.val()
+   if(this.closed||!this.connected)return
    try{
     await ref.onDisconnect().remove()
     if(this.closed)return
@@ -77,13 +79,18 @@ export class Relay{
    deliver(packet){if(channel.open)events.data?.(packet)},
    send(m){
     if(!channel.open||owner.closed)return
+    // Coalesce poses under backpressure. Never throttle control, join or
+    // damage messages. The next tick always contains a complete fresh pose.
+    if(m.p&&(!owner.connected||owner.inflight>=5))return
     const shared=owner.host&&!!m.p
     // A shared host state needs only one write regardless of driver count.
     if(shared&&owner.frame===m)return
     if(shared)owner.frame=m
     const target=m.p?'pose':(m.ping||m.pong?'ping':'control')+(owner.host?to:'')
     const data='J'+JSON.stringify({to:shared?'*':to,serial:++owner.serial,packet:m})
-    ref.update({[target]:data,_t:firebase.database.ServerValue.TIMESTAMP}).catch(()=>channel.close())
+    if(m.p)owner.inflight++
+    const write=ref.update({[target]:data,_t:firebase.database.ServerValue.TIMESTAMP}).catch(()=>channel.close())
+    if(m.p)write.then(()=>{owner.inflight--})
    },
    close(){
     if(!channel.open)return

@@ -476,25 +476,31 @@ function music(){
  radioMenu($('musicList'),leave)
 }
 $('music').onclick=music
-let cancelSearch,retrySearch
+let cancelSearch,retrySearch,retryMatch
 function stopSearch(){
- cancelSearch?.();cancelSearch=null;clearTimeout(retrySearch)
+ cancelSearch?.();cancelSearch=null;retryMatch=null;clearTimeout(retrySearch)
 }
-function findMatch(){
+function findMatch(unavailable=new Map()){
  stopSearch();duo.close();section='room'
  dialog('<h2>Find a highway match</h2><p id="status">Searching for open seats…</p><button class="wide" id="cancel">Cancel search</button>')
  $('cancel').onclick=back
  cancelSearch=search(career.driver,(code,host)=>{
   $('status').textContent='Match found · Connecting…'
+  retryMatch=()=>{
+   if(!cancelSearch||duo.active||section!=='room')return
+   // Don't repeatedly dial a stale public ad after a full or departed host.
+   if(code.startsWith('m'))unavailable.set(code,performance.now()+11500)
+   findMatch(unavailable)
+  }
+  retrySearch=setTimeout(retryMatch,17000)
   duo.open(code,host)
-  retrySearch=setTimeout(()=>{if(!duo.active&&cancelSearch)findMatch()},17000)
- },msg=>{if($('status'))$('status').textContent=msg},{name:live.name,model:cfg.car,picture:live.picture})
+ },msg=>{if($('status'))$('status').textContent=msg},{name:live.name,model:cfg.car,picture:live.picture},unavailable)
 }
 function rooms(){
  section='room'
  dialog('<h2>Drive together</h2><p>Join an open highway or ask to enter a private or solo drive. Up to seven drivers can share the road.</p><button id="findMatch" class="wide primary">Find match</button><button id="create" class="wide">Create private room</button><p>Or join with a room code</p><input id="code" placeholder="5 digits" inputmode="numeric" spellcheck="false" maxlength="5" autocomplete="off" aria-label="Room code"><div class="actions"><button id="cancel">Back</button><button id="join" class="primary">Join</button></div><p id="status">7 drivers · Direct connection with automatic relay</p>')
  $('cancel').onclick=back
- $('findMatch').onclick=findMatch
+ $('findMatch').onclick=()=>findMatch()
  $('create').onclick=()=>connect(true)
  $('join').onclick=()=>connect(false)
  $('code').value=recentCode
@@ -883,7 +889,7 @@ function loop(t){
  }
  if(phase==='pause'||phase==='result'||(panel.open&&!portraitDirty&&(section==='career'||section==='music'||section==='room'||section==='picture'||section==='register')))return
  if(phase==='run'){
-  acc+=dt
+  acc+=duo.active?Math.min(.25,elapsed/1000):dt
   const ticks=wheelInput.steps(acc)
   moved=ticks>0
   const axis=input.steer
@@ -924,7 +930,7 @@ async function boot(){
   road.primeCockpit()
   duo=new Duo(d,{
    paused:()=>phase==='pause'||phase==='inspect',
-   code(s){recentCode=s;if($('code')&&panel.open){$('code').value=s;$('copy').disabled=$('invite').disabled=!(duo.peer?.open||duo.relayReady)}},
+   code(s){if(s.startsWith('m'))return;recentCode=s;if($('code')&&panel.open){$('code').value=s;$('copy').disabled=$('invite').disabled=!(duo.peer?.open||duo.relayReady)}},
    profile:()=>[career.driver,career.rank,live.name,live.picture],
    name(id,name,picture){live.names.set(id,name);live.pictures.set(id,picture)},
    roster(){if(phase==='pause'&&section==='paused')paused()},
@@ -935,7 +941,7 @@ async function boot(){
    restore(s){restoreRoad=s},
    hold(on){if(on)pause(true);else if(phase==='pause'||phase==='inspect')drive(false,true)},
    status(s){if(duo.code?.startsWith('m')&&s.includes(duo.code))s=phase==='run'?'Driver left · Solo':'Connecting drivers…';if($('status')&&panel.open)$('status').textContent=s;else popup(s)},
-   lost(s){if(cancelSearch)return findMatch();if(phase==='menu'){rooms();$('status').textContent=s}else{popup(s,3);$('signal').textContent='';if(phase==='pause'){$('panel').querySelector('h2').textContent='Driver left · Solo'}}}
+   lost(s){if(retryMatch)return retryMatch();if(phase==='menu'){rooms();$('status').textContent=s}else{popup(s,3);$('signal').textContent='';if(phase==='pause'){$('panel').querySelector('h2').textContent='Driver left · Solo'}}}
   })
   requests=new Requests(duo,allowMember=>{
    if(!live.name||!live.connected||cfg.invites||location.protocol==='file:'||document.hidden)return false

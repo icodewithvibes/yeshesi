@@ -38,7 +38,7 @@ const url=process.argv[2]||'http://127.0.0.1:8241/',prefix=process.env.OUT||'pai
     if(!m.p&&!m.ping&&!m.pong)return receive(m,link)
     if(m.p&&!(m.n%18))return
     const n=m.n||0
-    setTimeout(()=>{if(duo.links.has(link.c))receive(m,link)},18+Math.sin(n*.8)**2*38)
+    setTimeout(()=>{if(duo.links.has(link.c))receive(m,link)},Math.max(18+Math.sin(n*.8)**2*38,window.holdAt&&performance.now()>=holdAt?holdAt+1080-performance.now()+(performance.now()-holdAt)*.08:0))
    }
   },i)
   await p.click('#online')
@@ -56,7 +56,7 @@ const url=process.argv[2]||'http://127.0.0.1:8241/',prefix=process.env.OUT||'pai
   const {d,road:r,duo}=bench
   d.traffic=[]
   let u=0
-  window.runs=[]
+  window.runs=[];window.holdAt=performance.now()+12100
   d.step=dt=>{
    d.age+=dt;u+=dt
    const phase=Math.max(0,u-11.3)
@@ -88,6 +88,7 @@ const url=process.argv[2]||'http://127.0.0.1:8241/',prefix=process.env.OUT||'pai
   console.log(JSON.stringify(stat));results.push(stat)
  }
  assert(!errors.length)
+ assert(results[2].peak<4,'A delayed packet pulled a friend back into the player')
  assert(results.every(s=>s.step95<(s.mode==='cruise'?.12:.24)))
  }finally{await b.close()}
 })().catch(e=>{console.error(e);process.exitCode=1})
