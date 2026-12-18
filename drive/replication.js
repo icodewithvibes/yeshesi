@@ -56,8 +56,8 @@ export function actor(a){
 export function pose(o,rank){
  return [dec(o.s),fine(o.x),dec(o.v),dec(o.lat),fine(wrap(o.yaw+o.spin)),fine(o.roll+(o.kick||0)*.61),dec(o.brake),o.points,o.damage>>>0,rank,+(o.jet>.25),+!!o.away,o.age!=null?(o.age-o.crashAt<.68?o.pulse:0):o.pulse||0,fine(o.pitch||0),fine(o.bounce||0)]
 }
-export function validPose(a,s){
- return Array.isArray(a)&&a.length===15&&a.every(Number.isFinite)&&integer(a[12],2147483647)&&Math.abs(a[13])<1&&Math.abs(a[14])<1&&Math.abs(a[0]-s)<5000&&Math.abs(a[1])<8.5&&
+export function validPose(a){
+ return Array.isArray(a)&&a.length===15&&a.every(Number.isFinite)&&integer(a[12],2147483647)&&Math.abs(a[13])<1&&Math.abs(a[14])<1&&Math.abs(a[0])<=1e8&&Math.abs(a[1])<8.5&&
   a[2]>=0&&a[2]<=170&&Math.abs(a[3])<22&&Math.abs(a[4])<4&&Math.abs(a[5])<1&&a[6]>=0&&a[6]<=1&&
   integer(a[7],999999999)&&integer(a[8],4294967295)&&integer(a[9],6)&&integer(a[10],1)&&integer(a[11],1)
 }

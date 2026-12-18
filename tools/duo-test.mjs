@@ -54,9 +54,32 @@ assert.deepEqual(peer.d.remote.graphics,hub.cfg.graphics)
 assert(hostLink.out.find(p=>p.welcome).roster.every(row=>row[11].every(layer=>layer[0]<=8)))
 assert.notEqual(hub.d.x,peer.d.x)
 guestLink.out.length=0
+// A guest cannot restart the other driver, even with a legacy request.
+const hostStart=hub.d.s
+hub.d.points=740
+hostLink.receive({restart:true,epoch:1})
+assert.equal(hub.epoch,1)
+assert.equal(hub.d.points,740)
+Object.assign(peer.d,{s:hostStart+830,points:822,chain:4})
+const travelled=peer.d.s-peer.d.start
 peer.restart()
-peer.hold(true)
-assert.deepEqual(guestLink.out,[{restart:true,epoch:1}])
+assert.equal(peer.d.s,hostStart+830,'no safe host pose yet')
+hub.tick(.01);flush()
+peer.tick(.01);flush()
+peer.ui.wait=true;peer.hold(true);flush()
+assert(hub.ui.wait)
+peer.restart();flush()
+assert(!hub.ui.wait&&!peer.ui.wait)
+assert.equal(peer.epoch,1)
+assert.equal(hub.d.points,740)
+assert.equal(hub.d.s,hostStart)
+assert(Math.abs(peer.d.s-hostStart)<10)
+assert.equal(peer.d.s-peer.d.start,travelled)
+assert.equal(peer.d.points,822)
+assert.equal(peer.d.chain,0)
+assert(!guestLink.out.some(m=>m.restart))
+hub.restart();flush()
+peer.ui.wait=true;peer.hold(true)
 flush()
 assert(peer.ui.wait&&hub.ui.wait)
 assert.equal(peer.epoch,2)
@@ -69,7 +92,8 @@ guestLink.receive({...packet,n:17,stamp:94,p:[peer.d.s+55,...packet.p.slice(1)]}
 assert.equal(peer.packet.s,hub.d.s+3)
 guestLink.receive({...packet,n:19,stamp:88})
 assert.equal(peer.rx,18)
-assert(!validPose([...packet.p.slice(0,14),Infinity],hub.d.s))
+assert(!validPose([...packet.p.slice(0,14),Infinity]))
+assert(!validPose([1e9,...packet.p.slice(1)]))
 guestLink.receive({epoch:2,hold:false})
 hub.ui.wait=false
 hub.restart();flush()
@@ -106,6 +130,28 @@ const intruder=client(7)
 connect(intruder)
 assert.match(intruder.ui.message,/full/i)
 assert.equal(hub.count,seats)
+// Long gaps in either direction, out-of-order welcomes and a guest-only
+// pause used to clear the chain and move the local car back to slot zero.
+const parked=members[3],channel=parked.channel,original=parked.d.s
+const driverState=()=>['s','x','v','start','chain','combo','points','damage','spin','tank'].map(k=>parked.d[k])
+Object.assign(parked.d,{chain:12,combo:7,points:1836,damage:68,spin:.16,tank:.72})
+for(const gap of [-102.1,235.1,-7600,16400]){
+ parked.d.s=original+gap
+ const expected=driverState()
+ const lead=parked.cars.get(0)
+ const start=performance.now()
+ for(let n=1;n<=160;n++){
+  const ms=n*20
+  lead.stream.add(pose({...hub.d,s:original,v:0},1),lead.stream.rx+1,(lead.stream.current?.stamp??0)+20,start+ms,0)
+  parked.tick(.02,start+ms)
+  assert.deepEqual(driverState(),expected)
+ }
+ parked.hold(true);parked.hold(false)
+ channel.receive(hostLink.out.find(m=>m.welcome))
+ assert.deepEqual(driverState(),expected)
+}
+parked.d.s=original
+flush()
 const styled=card(1,{...peer.cfg,wing:2,rims:5,rimColor:0x7c80aa,tips:0x82869c,tint:2,lamps:1,caliper:0xe5aaa5,logo:0x76bed8,logoScale:115,fiber:6,upgrades:{aero:2}},peer.ui.profile())
 assert(validCard(styled))
 for(const [k,v] of Object.entries({wing:2,rims:5,rimColor:0x7c80aa,tips:0x82869c,tint:2,lamps:1,caliper:0xe5aaa5,logo:0x76bed8,logoScale:115,fiber:6,aero:2}))assert.equal(actor(styled)[k],v)

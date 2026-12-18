@@ -28,7 +28,7 @@ export function pauseSheet(d,duo,career,speed,label,roomList){
  '<div class="pauseSplit"><div class="session">'+picture('drive/car'+cfg.car+'.jpg')+'<span class="sessionCar">'+car.name+'</span><div class="sessionResult"><div class="sessionScore">'+d.points.toLocaleString()+' <small>pts</small></div><div class="sessionEarn">'+earned+(career.runPrizes.length?'<br>'+career.runPrizes.length+' new item'+(career.runPrizes.length===1?'':'s')+' in Rewards':'')+'</div></div></div>'+
  '<div class="pauseActions">'+menuAction('resume','resume','Resume','Esc')+
  menuAction('inspectBody','inspect',d.damage?'Inspect & repair':'Inspect car','V')+menuAction('config','setup','Settings')+menuAction('pauseMusic','music','Music','J')+
- menuAction('restart','retry','Restart','R')+menuAction('home','garage','Garage')+'</div></div>'+
+ menuAction('restart','retry',duo.active?(duo.host?'Restart all':'Regroup'):'Restart','R')+menuAction('home','garage','Garage')+'</div></div>'+
  '<div class="sessionStats">'+stats.map(([k,n])=>'<div><b>'+n+'</b><small>'+k+'</small></div>').join('')+'</div>'+roomList
 }
 const titles={density:'Traffic',grip:'Handling',manual:'Gearbox',launch:'Start',quality:'Graphics',projection:'Windshield',units:'Units',fps:'Frame rate',flow:'Traffic speed',volume:'Game audio',invites:'Join requests',lyrics:'Music display'}

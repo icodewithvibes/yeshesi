@@ -256,7 +256,7 @@ export class Duo{
   else this.ui.start()
   this.d.follower=!this.host;this.d.away=false;this.d.lastHull=null
   this.locks.clear();this.rx=-1;this.posted=this.trafficAt=this.sentRelay=this.relayTraffic=this.listAt=-3000
-  this.frameAt=null;this.splitTime=0;this.hitSeq=this.tapSeq=this.lastHit=0
+  this.frameAt=null;this.hitSeq=this.tapSeq=this.lastHit=0
   this.d.remotes=[];this.d.remote=null
  }
  space(slot,lead=this.d){
@@ -353,21 +353,18 @@ export class Duo{
   }
   if(!this.active||slot<0)return
   if(!this.host&&Number.isSafeInteger(m.reset)&&m.reset>this.epoch){
-   const held=this.pendingPause
-   this.epoch=m.reset;this.pendingPause=this.restarting=false
-   // History belongs to one run. Old host samples can move a freshly
-   // restarted guest hundreds of metres before the first new frame arrives.
+   this.epoch=m.reset
+   // A deliberate room restart begins a new run and motion history.
    this.cars=new Map(this.roster.filter(a=>a[0]!==this.slot).map(a=>[a[0],actor(a)]))
    this.start();this.refresh()
    for(const t of d.traffic)t.synced=false
    ;[d.s,d.x,d.v]=m.spawn?.length===3&&m.spawn.every(Number.isFinite)&&Math.abs(m.spawn[0])<1e8&&Math.abs(m.spawn[1])<8&&m.spawn[2]>=0&&m.spawn[2]<170?m.spawn:[d.start,lane(2),29]
    d.start=d.s
-   if(held){this.ui.hold(true);this.hold(true)}
+   this.ui.status('Host restarted the drive')
    return
   }
   if(m.epoch!==this.epoch)return
   if(m.ask||m.done||m.reply){this.ui.ask?.(m,link);return}
-  if(this.host&&m.restart){if(this.count===2)this.restart();return}
   if(!this.host&&m.roster)this.syncRoster(m.roster,m.rev,m.art)
   const o=this.cars.get(slot)
   if(!o)return
@@ -387,15 +384,15 @@ export class Duo{
   }
   if(m.beam&&this.host){d.beams(o);return}
   if(typeof m.hold==='boolean'){
-   if(!this.host||this.count===2)this.ui.hold(m.hold)
+   // An individual pause can outlive a third driver leaving the room.
+   if(!this.host){if(!d.away)this.ui.hold(m.hold)}
+   else if(this.count===2&&!link.paused)this.ui.hold(m.hold)
    else link.paused=o.away=m.hold
    return
   }
-  // A guest can sit in the pause menu while the other drivers continue.
-  // Validate incoming positions against the last host position during that
-  // time. The local car can be kilometres behind the live pack on resume.
-  const origin=this.host?d.s:(o.stream.current?.s??d.s)
-  if(!validPose(m.p,origin)||!Number.isSafeInteger(m.n)||m.n<=o.stream.rx)return
+  // The highway is continuous. A driver's distance from the host is
+  // unrelated to whether their position is valid, even after a long stop.
+  if(!validPose(m.p)||!Number.isSafeInteger(m.n)||m.n<=o.stream.rx)return
   const bias=align(link,m,this.slot,now)??link.offset??link.floor
   // A burst of queued relay updates can arrive after a Wi-Fi stall. Do
   // not wake a stale car on a position from before the interruption.
@@ -408,7 +405,7 @@ export class Duo{
    for(const row of m.crew){
     if(!Array.isArray(row)||row.length!==2||row[0]===0)continue
     const car=this.cars.get(row[0])
-    if(car&&validPose(row[1],m.p[0])&&car.stream.add(row[1],m.n,m.stamp,now,link.ping,bias))this.rival(car,row[1])
+    if(car&&validPose(row[1])&&car.stream.add(row[1],m.n,m.stamp,now,link.ping,bias))this.rival(car,row[1])
    }
   }
   if(m.t){
@@ -422,31 +419,35 @@ export class Duo{
   }
  }
  trafficHit(car,gen,tap){this.send({epoch:this.epoch,car,gen:gen&65535,tap,id:++this.tapSeq})}
- hold(value){
-  if(this.restarting){this.pendingPause=value;return}
-  this.d.away=!this.host&&value&&this.count>2
-  if(!this.host&&this.count>2&&!value){
-   const lead=this.cars.get(0)
-   if(lead?.stream.current&&clock()-lead.stream.lastAt<580){
-    for(const car of this.d.remotes){
-     if(!car.stream.current)continue
-     car.pending=true;car.stream.sample(car,clock(),0,!!this.channel?.relay)
-    }
-    if(!lead.stale&&(this.d.s<lead.s-102||this.d.s>lead.s+235))this.regroup(lead)
-   }
+ catchUpRemotes(){
+  // Guests can pause independently in a group. Refresh other drivers
+  // without moving our car or sweeping collisions through the pause.
+  const now=clock()
+  for(const car of this.d.remotes){
+   car.lastHull=null;car.guard=null
+   if(!car.stream.current)continue
+   car.pending=true;car.stream.sample(car,now,0,!!this.channel?.relay)
   }
+  this.d.lastHull=null;this.frameAt=null
+ }
+ hold(value){
+  if(this.d.away&&!value)this.catchUpRemotes()
+  this.d.away=!this.host&&value&&this.count>2
   this.send({hold:value,epoch:this.epoch})
  }
  restart(){
   if(!this.host){
-   if(this.count>2){this.regroup(this.cars.get(0));this.ui.hold(false);this.hold(false);return}
-   if(!this.restarting){this.restarting=true;this.pendingPause=false;this.send({restart:true,epoch:this.epoch})}
+   // R / Regroup is the only way a guest can move back to the host.
+   // In a paused pair both cars are frozen at the last displayed position.
+   if(this.ui.paused?.()){this.ui.hold(false);this.hold(false)}
+   const moved=this.regroup(this.cars.get(0))
+   this.ui.status(moved?'REGROUPED':'Host location unavailable · Try again')
    return
   }
   ++this.epoch;this.start()
   for(const link of this.links.values())if(link.slot>0){
    const o=actor(link.card)
-   o.channel=link.c;link.lastTap=0
+   o.channel=link.c;link.lastTap=0;link.paused=false
    link.spawn=this.space(link.slot);[o.s,o.x,o.v]=link.spawn
    this.cars.set(link.slot,o)
    this.d.remotes.push(o)
@@ -455,16 +456,17 @@ export class Duo{
   this.refresh()
  }
  regroup(o){
-  if(!o||o.pending)return
+  if(!o||o.pending||o.stale||o.uncertain||o.away)return false
   const d=this.d
   const traveled=d.s-d.start
   ;[d.s,d.x,d.v]=this.space(this.slot,o)
-  d.start=d.s-traveled;d.clear();this.splitTime=0
+  d.start=d.s-traveled;d.clear();d.lastHull=null
+  for(const car of d.remotes)car.guard=null
   d.sliding=d.spin=d.spinRate=d.steer=d.lateralG=d.lat=d.yaw=d.roll=0
   d.releaseMount();d.pulse=d.shake=d.force=d.impact=d.kick=d.kickRate=d.bounce=d.bounceRate=0
   d.crashAt=-10
   for(const t of d.traffic){t.passed=t.s<=d.s;t.min=9;t.whoosh=t.passed}
-  this.ui.status('REGROUPED')
+  return true
  }
  collide(a,b,now,dt){
   if(a.uncertain||b.uncertain||a.pending||b.pending||a.away||b.away||a.stale||b.stale||Math.abs(a.s-b.s)>6.2+Math.min(dt,.1)*206)return
@@ -519,11 +521,6 @@ export class Duo{
     }
     saveHull(d)
    }
-   const lead=this.cars.get(0)
-   // A correction or a pause can leave a single old packet far away.
-   // Only regroup when the pack has actually separated.
-   this.splitTime=lead&&!lead.pending&&!lead.stale&&!lead.away&&(d.s<lead.s-102||d.s>lead.s+235)?(this.splitTime||0)+dt:0
-   if(this.splitTime>.85){this.regroup(lead);this.splitTime=0}
   }
   this.post(now,display)
  }
@@ -579,7 +576,7 @@ export class Duo{
   this.cars.clear();this.locks.clear();this.d.remotes=[];this.d.remote=null
   this.d.follower=this.d.away=false
   if(this.saved){this.ui.restore(this.saved);this.saved=null}
-  this.restarting=this.pendingPause=false;this.active=false
+  this.active=false
   p?.destroy()
  }
 }

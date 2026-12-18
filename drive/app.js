@@ -500,7 +500,6 @@ function paused(){
  }).join('')+(!duo.active?'<small>Open for rejoin</small>':'')+'</div>':''
  dialog(pauseSheet(d,duo,career,speed,label,roomList))
  if(portraitCar===cfg.car&&portrait)$('panel').querySelector('.session img')?.replaceWith(portrait)
- if(duo.active&&duo.count>2)$('restart').textContent=duo.host?'Restart all':'Regroup'
  $('pauseMusic').onclick=music
  $('inspectBody').onclick=inspect
  $('resume').onclick=()=>drive(false);$('config').onclick=setup;$('restart').onclick=()=>drive();$('home').onclick=garage
@@ -641,7 +640,7 @@ function preview(manual){
  const updates=[
   ['prize21.jpg','Earn gear as you drive','Daily goals unlock new vinyls and parts.','Open your balance to track goals. Each one unlocks something you don’t own, plus credits.'],
   ['over21.jpg','See the next opening','Press C to cycle to Overlook.','Look over traffic from a higher chase camera. The radar now follows the same positions as the cars.'],
-  ['crew21.jpg','Ride with six friends','Smoother passes and new impact sounds.','Find match can ask a solo driver to let you in. Fast passes blur and impacts depend on where you hit.'],
+  ['crew21.jpg','Drive at your own pace','Stay on your stretch of highway.','Pull ahead or fall back as far as you like. Guests can press R to regroup near the host. Only the host can restart everyone.'],
   ['build21.jpg','Fit your upgrades','Watch each part go in.','Preview a part up close. Fit earned stages for free and hold Shift to use installed nitrous.'],
   ['dash21.jpg','Take your music with you','Save a copy with your music.','In Music, add your own files once and choose Save game with music. The copy includes your tracks, covers and timed lyrics.']
  ]
