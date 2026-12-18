@@ -866,7 +866,7 @@ function loop(t){
  let moved=false
  if(phase==='inspect'){road.render(inspection,0,true,t*.001,dt);return}
  if(phase==='circuit'){
-  if(!panel.open)input.steer=clamp(input.steer+wheelInput.sample(t),-1,1)
+  if(!panel.open)input.steer=clamp(input.steer+wheelInput.sample(performance.now()),-1,1)
   if(panel.open)Object.assign(input,{steer:0,gas:0,brake:.46})
   race.tick(dt,input)
   return
@@ -876,9 +876,11 @@ function loop(t){
   acc+=dt
   moved=acc>=.01
   const axis=input.steer
+  let sampleTime=wheelInput.frame(performance.now(),acc)
   while(acc>=.01&&phase==='run'){
    acc-=.01
-   input.steer=clamp(axis+wheelInput.sample(t-acc*1000),-1,1)
+   input.steer=clamp(axis+wheelInput.sample(sampleTime),-1,1)
+   sampleTime+=10
    d.step(.01,input)
   }
   if(phase!=='run')return
